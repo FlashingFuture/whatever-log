@@ -1,7 +1,7 @@
 """브라우저의 사이트(세부 페이지)를 목표에 연결하는 규칙: 검증, 겹침 방지, 저장, 마이그레이션, 수행 시간."""
 
 import sqlite3
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -188,15 +188,12 @@ def test_the_database_enforces_one_goal_per_site(tmp_path) -> None:
         )
 
 
-def test_snapshots_keep_the_sites_of_that_day(tmp_path) -> None:
-    now = [datetime(2026, 11, 5, 12, 0, tzinfo=UTC)]
-    with GoalStore(tmp_path / "goals.db", now=lambda: now[0]) as store:
-        goal = store.create(**_fields(sites=[_site()], weekdays=list(range(7))))
-        (snapshot,) = store.snapshots(date(2026, 11, 5))  # 만들 때 그날이 기록된다
-        assert snapshot.sites == (SiteTarget("chrome.exe", "youtube.com"),)
-        now[0] += timedelta(days=1)
-        store.update(goal.id, **_fields(sites=[]))
-        assert store.snapshots(date(2026, 11, 5))[0].sites == (SiteTarget("chrome.exe", "youtube.com"),)
+def test_snapshots_keep_the_sites_of_that_day(store) -> None:
+    goal = store.create(**_fields(sites=[_site()], weekdays=list(range(7))))
+    (snapshot,) = store.snapshot_today(date(2026, 11, 5))
+    assert snapshot.sites == (SiteTarget("chrome.exe", "youtube.com"),)
+    store.update(goal.id, **_fields(sites=[]))
+    assert store.snapshots(date(2026, 11, 5))[0].sites == (SiteTarget("chrome.exe", "youtube.com"),)
 
 
 def test_a_version_1_database_is_migrated_and_keeps_its_links(tmp_path) -> None:

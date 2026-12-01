@@ -74,32 +74,3 @@ def test_float_noise_does_not_break_a_tie() -> None:
     _, summary = compute_progress(goals, {"z.exe": 0.1 + 0.2, "a.exe": 0.3})
 
     assert summary.top is not None and summary.top.process == "a.exe"
-
-
-def test_segments_count_each_process_only_where_it_was_linked() -> None:
-    from dataclasses import replace
-
-    from goals import compute_progress_by_segments
-
-    now = _goal(1, "공부", ("Zoom.exe",))
-    before = replace(now, processes=("Code.exe",))
-    segments = [
-        ([before], {"Code.exe": 100.0, "Zoom.exe": 7.0}, {}),  # 예전 연결: Code만 센다(그때의 Zoom 시간은 세지 않는다)
-        ([now], {"Code.exe": 50.0, "Zoom.exe": 30.0}, {}),  # 지금 연결: Zoom만 센다
-    ]
-    [progress], summary = compute_progress_by_segments([now], segments)
-
-    assert progress.active_seconds == 130.0
-    assert [(t.process, t.active_seconds) for t in progress.processes] == [("Zoom.exe", 30.0), ("Code.exe", 100.0)]  # 지금 연결이 먼저
-    assert summary.top is not None and summary.top.process == "Code.exe"
-
-
-def test_a_goal_without_segments_counts_nothing_but_keeps_its_current_links() -> None:
-    from goals import compute_progress_by_segments
-
-    goal = _goal(1, "공부", ("Code.exe",))
-    [progress], summary = compute_progress_by_segments([goal], [([], {"Code.exe": 100.0}, {})])
-
-    assert progress.active_seconds == 0.0
-    assert [(t.process, t.active_seconds) for t in progress.processes] == [("Code.exe", 0.0)]
-    assert summary.top is None

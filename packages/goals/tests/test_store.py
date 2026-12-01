@@ -309,7 +309,6 @@ def _snap(store, clock, day: date):
 
 
 def test_snapshot_records_only_goals_scheduled_for_that_weekday(store, clock) -> None:
-    clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)  # 목표는 그 주 월요일에 만든다
     store.create(**_fields(name="평일", weekdays=[0, 1, 2, 3, 4], processes=["Code.exe"]))
     store.create(**_fields(name="주말", weekdays=[5, 6], processes=["Zoom.exe"]))
 
@@ -323,7 +322,6 @@ def test_snapshot_records_only_goals_scheduled_for_that_weekday(store, clock) ->
 
 
 def test_todays_snapshot_follows_edits_until_the_day_passes(store, clock) -> None:
-    clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)  # 목표는 그 주 월요일에 만든다
     goal = store.create(**_fields(weekdays=[0], processes=["Code.exe"]))
     _snap(store, clock, MONDAY)
 
@@ -335,7 +333,6 @@ def test_todays_snapshot_follows_edits_until_the_day_passes(store, clock) -> Non
 
 def test_a_goal_removed_or_moved_off_today_leaves_todays_snapshot(store, clock) -> None:
     """오래된 행을 지우지 않고 값만 덮어쓰는 구현이면 사라진 목표가 오늘 스냅샷에 남는다."""
-    clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)  # 목표는 그 주 월요일에 만든다
     removed = store.create(**_fields(name="삭제", weekdays=[0], processes=["Zoom.exe"]))
     moved = store.create(**_fields(name="이동", weekdays=[0], processes=["Code.exe"]))
     _snap(store, clock, MONDAY)
@@ -347,12 +344,10 @@ def test_a_goal_removed_or_moved_off_today_leaves_todays_snapshot(store, clock) 
 
 
 def test_a_past_day_is_frozen_when_goals_change_later(store, clock) -> None:
-    clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)
     goal = store.create(**_fields(daily_target_minutes=120, weekdays=[0], processes=["Code.exe"]))
     _snap(store, clock, MONDAY)
 
     # 다음 날부터 목표를 바꾸고 삭제한다 — 월요일의 기록은 그대로여야 한다.
-    clock.now = datetime.combine(MONDAY + timedelta(days=1), time(12, 0), tzinfo=UTC)
     store.update(goal.id, **_fields(name="바뀜", daily_target_minutes=10, weekdays=[0], processes=["x.exe"]))
     store.delete(goal.id)
     _snap(store, clock, date(2026, 11, 3))
@@ -364,7 +359,6 @@ def test_a_past_day_is_frozen_when_goals_change_later(store, clock) -> None:
 
 def test_an_earlier_day_than_the_latest_snapshot_cannot_overwrite_a_frozen_day(store, clock) -> None:
     """호출부가 지난 날짜를 잘못 넘겨도 확정된 기록이 덮어써지지 않는다."""
-    clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)  # 목표는 그 주 월요일에 만든다
     store.create(**_fields(name="평일", weekdays=[0, 5], processes=["Code.exe"]))
     monday = _snap(store, clock, MONDAY)
     _snap(store, clock, SATURDAY)
@@ -377,7 +371,6 @@ def test_an_earlier_day_than_the_latest_snapshot_cannot_overwrite_a_frozen_day(s
 
 
 def test_a_day_far_from_the_clock_is_rejected(store, clock) -> None:
-    clock.now = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)  # 만든 날(11/4)이 기록되므로 그 뒤의 날만 다시 기록할 수 있다
     store.create(**_fields(weekdays=[0, 1, 2, 3, 4, 5, 6]))
     clock.now = datetime(2026, 11, 5, 12, 0, tzinfo=UTC)
 

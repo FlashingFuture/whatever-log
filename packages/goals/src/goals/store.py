@@ -132,23 +132,6 @@ CREATE TABLE IF NOT EXISTS goal_snapshots (
 
 {_SNAPSHOT_TARGETS_DDL};
 
--- 스냅샷을 기록한 날. 그날 적용된 목표가 하나도 없었어도(쉬는 요일) 기록한 날임을 남긴다 — 없으면 그날을 "기록 없음"으로 보고
--- 지금 설정으로 다시 계산해, 나중에 요일을 넓히면 지난 쉬는 날이 소급해서 목표량에 들어간다. 테이블만 더하므로 스키마 번호는 그대로다
--- (이 표를 모르는 이전 앱은 지금처럼 읽는다).
-CREATE TABLE IF NOT EXISTS goal_snapshot_days (
-    day TEXT PRIMARY KEY
-);
-
--- 기록한 날마다 그날 기간 안에 있던 **모든** 목표의 연결(요일과 무관). 수행 시간은 적용 요일이 아닌 날의 시간도 세므로(goals.progress), 쉬는 날에도
--- 그날의 연결이 필요하다 — goal_snapshot_targets는 그날 적용된 목표의 것만 있다. 목표가 지워져도 남는다(과거 기록).
-CREATE TABLE IF NOT EXISTS goal_day_links (
-    day TEXT NOT NULL,
-    goal_id INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
-    name TEXT NOT NULL,
-    PRIMARY KEY (day, goal_id, kind, name)
-);
-
 -- 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes 미만이면 알린다. target_name이 NULL이면 목표 전체가 대상이다.
 CREATE TABLE IF NOT EXISTS goal_alerts (
     id INTEGER PRIMARY KEY,
@@ -449,7 +432,6 @@ class GoalStore:
             today=today,
         )
         with self._write():
-            self._freeze_past_days()
             errors += self._conflicts(name, processes, sites, spec, errors, exclude_id=None)
             (count,) = self._conn.execute("SELECT COUNT(*) FROM goals").fetchone()
             if count >= MAX_GOALS:
@@ -475,7 +457,6 @@ class GoalStore:
                 ),
             ).lastrowid
             self._insert_targets(goal_id, spec)
-            self._snapshot_after_change()
             created = self.get(goal_id)  # 같은 트랜잭션 안에서 읽는다 — 방금 저장한 상태 그대로
         assert created is not None
         return created
@@ -506,7 +487,6 @@ class GoalStore:
             row = self._conn.execute("SELECT start_date, end_date FROM goals WHERE id = ?", (goal_id,)).fetchone()
             if row is None:
                 raise GoalNotFoundError(goal_id)
-            self._freeze_past_days()
             spec, errors = self._validate(
                 name,
                 daily_target_minutes,
@@ -554,7 +534,6 @@ class GoalStore:
             )
             self._conn.execute("DELETE FROM goal_targets WHERE goal_id = ?", (goal_id,))
             self._insert_targets(goal_id, spec)
-            self._snapshot_after_change()
             updated = self.get(goal_id)
         assert updated is not None
         return updated
@@ -562,7 +541,6 @@ class GoalStore:
     def delete(self, goal_id: int) -> None:
         """목표를 지운다(연결 정보도 같이). 지난 날의 스냅샷은 남는다. 없는 id면 GoalNotFoundError."""
         with self._write():
-            self._freeze_past_days()
             # 서버에 연결된 목표면 서버 삭제를 나중에 알릴 수 있게 ID를 남긴다(오프라인에서 지워도 사라지지 않는다).
             self._conn.execute(
                 "INSERT OR IGNORE INTO sync_deletions (remote_id) SELECT remote_id FROM goals "
@@ -572,7 +550,6 @@ class GoalStore:
             deleted = self._conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,)).rowcount
             if deleted == 0:
                 raise GoalNotFoundError(goal_id)
-            self._snapshot_after_change()
 
     # --- 알림 규칙과 보고서 일정(docs/goal-management.md) ---
     # 둘 다 이 PC에만 저장된다(서버로 보내지 않는다). 목표를 지우면 함께 지워진다(ON DELETE CASCADE).
@@ -902,7 +879,6 @@ class GoalStore:
             (dirty,) = self._conn.execute("SELECT dirty FROM goals WHERE id = ?", (goal_id,)).fetchone()
             if dirty:
                 return False
-            self._freeze_past_days()
             try:
                 self._conn.execute(
                     "UPDATE goals SET name = ?, name_key = ?, daily_target_minutes = ?, weekdays = ?, start_date = ?, end_date = ?, "
@@ -911,7 +887,6 @@ class GoalStore:
                 )
             except sqlite3.IntegrityError as error:
                 raise GoalValidationError(_integrity_errors(error)) from None
-            self._snapshot_after_change()
         return True
 
     def create_from_remote(
@@ -936,7 +911,6 @@ class GoalStore:
             (count,) = self._conn.execute("SELECT COUNT(*) FROM goals").fetchone()
             if count >= MAX_GOALS:
                 raise GoalValidationError([FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있습니다.")])
-            self._freeze_past_days()
             now = self._timestamp()
             try:
                 goal_id = self._conn.execute(
@@ -946,7 +920,6 @@ class GoalStore:
                 ).lastrowid
             except sqlite3.IntegrityError as error:
                 raise GoalValidationError(_integrity_errors(error)) from None
-            self._snapshot_after_change()
             created = self.get(goal_id)
         assert created is not None
         return created
@@ -1124,90 +1097,13 @@ class GoalStore:
         return errors
 
     # --- 하루 스냅샷 ---
-    # 목표 설정(이름·목표 시간·요일·기간·연결)을 바꾸는 쓰기는 모두 같은 트랜잭션 안에서 두 가지를 한다(docs/goal-management.md):
-    # 바꾸기 **직전**에 지난 날 중 기록이 없는 날을 그때의 설정으로 메우고(_freeze_past_days), 바꾼 **뒤**에 오늘을 새 설정으로 다시 쓴다
-    # (_snapshot_after_change). 마지막으로 바꾼 뒤의 날은 기록이 없어도 지금 설정이 곧 그날의 설정이라(goals.targets가 그렇게 읽는다)
-    # 하루마다 따로 기록할 필요가 없다 — 앱이 꺼져 있던 날도 다음에 바꿀 때 정확히 메워진다.
-
-    def _local_today(self) -> date:
-        """이 PC의 로컬 날짜(시계는 주입한 now). 하루 스냅샷의 "오늘"이다."""
-        return self._now().astimezone().date()
-
-    def _write_snapshot(self, day: date) -> None:
-        """(쓰기 트랜잭션 안) day의 스냅샷을 지금 목표 설정으로 다시 쓴다. 그날 적용되지 않는 목표(요일·기간 밖)는 넣지 않는다."""
-        key = day.isoformat()
-        recorded_at = self._timestamp()
-        self._conn.execute("INSERT OR IGNORE INTO goal_snapshot_days (day) VALUES (?)", (key,))
-        self._conn.execute("DELETE FROM goal_snapshots WHERE day = ?", (key,))
-        self._conn.execute("DELETE FROM goal_day_links WHERE day = ?", (key,))
-        for goal in self.list_goals():
-            if goal.covers(day):  # 그날의 연결은 요일과 무관하게 남긴다(수행 시간은 쉬는 날의 시간도 센다)
-                self._conn.executemany(
-                    "INSERT INTO goal_day_links (day, goal_id, kind, name) VALUES (?, ?, ?, ?)",
-                    [(key, goal.id, _KIND_PROCESS, process) for process in goal.processes]
-                    + [(key, goal.id, _KIND_SITE, _site_name(site)) for site in goal.sites],
-                )
-            if not goal.applies_on(day):  # 요일이 아니거나 기간 밖이면 그날의 목표가 아니다
-                continue
-            self._conn.execute(
-                "INSERT INTO goal_snapshots (day, goal_id, name, daily_target_minutes, recorded_at) VALUES (?, ?, ?, ?, ?)",
-                (key, goal.id, goal.name, goal.daily_target_minutes, recorded_at),
-            )
-            self._conn.executemany(
-                "INSERT INTO goal_snapshot_targets (day, goal_id, kind, name) VALUES (?, ?, ?, ?)",
-                [(key, goal.id, _KIND_PROCESS, process) for process in goal.processes]
-                + [(key, goal.id, _KIND_SITE, _site_name(site)) for site in goal.sites],
-            )
-
-    def _latest_snapshot_day(self) -> date | None:
-        """기록된 가장 늦은 스냅샷 날짜(없으면 None)."""
-        (latest,) = self._conn.execute(
-            "SELECT MAX(day) FROM (SELECT day FROM goal_snapshot_days UNION ALL SELECT day FROM goal_snapshots)"
-        ).fetchone()
-        return None if latest is None else date.fromisoformat(latest)
-
-    def snapshot_recorded(self, day: date) -> bool:
-        """그날의 스냅샷을 기록했는가. 기록했는데 목록이 비었으면 "그날 적용된 목표가 없었다"는 뜻이다(지금 설정으로 다시 계산하지 않는다)."""
-        key = day.isoformat()
-        row = self._conn.execute(
-            "SELECT EXISTS(SELECT 1 FROM goal_snapshot_days WHERE day = ?) OR EXISTS(SELECT 1 FROM goal_snapshots WHERE day = ?)",
-            (key, key),
-        ).fetchone()
-        return bool(row[0])
-
-    def _freeze_past_days(self, until: date | None = None) -> None:
-        """(쓰기 트랜잭션 안, 목표를 바꾸기 직전) 마지막 스냅샷 다음 날부터 어제까지를 **지금(바꾸기 전) 설정**으로 기록한다.
-
-        그 사이에는 목표를 바꾼 적이 없으므로(바꿀 때마다 그날이 기록된다) 지금 설정이 곧 그날들의 설정이다 — 메운 기록은 정확하다.
-        스냅샷이 하나도 없으면(이 기능 전의 데이터) 가장 먼저 만든 목표의 날부터 메운다. 그 전의 바뀐 이력은 알 수 없으니 지금 설정이 가장 나은
-        추정이고, 지금까지 화면이 보여 주던 값과 같다 — 앞으로 바꿔도 그 날들은 더 바뀌지 않는다.
-        """
-        today = self._local_today() if until is None else until
-        latest = self._latest_snapshot_day()
-        if latest is not None:
-            day = latest + timedelta(days=1)
-        else:
-            (earliest,) = self._conn.execute("SELECT MIN(created_at) FROM goals").fetchone()
-            if earliest is None:
-                return  # 목표가 없었다 — 지난 날에 적용된 목표도 없다
-            day = datetime.fromisoformat(earliest).astimezone().date()
-        while day < today:
-            self._write_snapshot(day)
-            day += timedelta(days=1)
-
-    def _snapshot_after_change(self) -> None:
-        """(쓰기 트랜잭션 안, 목표를 바꾼 뒤) 오늘의 스냅샷을 새 설정으로 다시 쓴다. 오늘은 그날 안에서 바꿀 때마다 다시 기록되고, 날짜가 지나면 확정된다.
-
-        시계가 뒤로 가서 오늘보다 늦은 날의 기록이 이미 있으면 쓰지 않는다(확정된 날을 덮지 않는다) — 목표 저장 자체는 그대로 성공한다.
-        """
-        today = self._local_today()
-        latest = self._latest_snapshot_day()
-        if latest is None or latest <= today:
-            self._write_snapshot(today)
 
     def snapshot_today(self, today: date) -> list[GoalSnapshot]:
-        """오늘 적용되는 목표들의 현재 설정을 오늘의 스냅샷으로 기록한다(이미 있으면 덮어쓴다). 목표를 바꾸는 쓰기는 이것을 스스로 하므로
-        보통은 부를 일이 없다. 호출부는 "오늘"을 **로컬 시간대**로 정해 넘긴다.
+        """오늘 적용되는 목표들의 현재 설정을 오늘의 스냅샷으로 기록한다(이미 있으면 덮어쓴다).
+
+        목표를 바꿔도 지난 날의 달성률이 같이 바뀌지 않게 하려는 것이다. 오늘의 스냅샷은 그날 안에서
+        목표를 고칠 때마다 다시 기록되고, 날짜가 지나면 확정된다. 오늘 요일에 적용되지 않는 목표는
+        기록하지 않는다. 호출부는 "오늘"을 **로컬 시간대**로 정해 넘긴다(이 패키지는 시간대를 모른다).
 
         잘못된 날짜가 확정된 기록을 덮어쓰지 못하게 두 가지를 막는다(ValueError):
         - 이미 기록된 가장 늦은 날짜보다 이른 날짜(지난 날은 확정이다).
@@ -1219,35 +1115,30 @@ class GoalStore:
         clock_day = self._now().astimezone(UTC).date()
         if abs((today - clock_day).days) > 1:
             raise ValueError("today가 시계의 날짜와 하루를 넘게 차이 납니다. 로컬 날짜를 넘겨 주세요.")
+        day = today.isoformat()
+        recorded_at = self._timestamp()
         with self._write():
-            latest = self._latest_snapshot_day()
-            if latest is not None and today < latest:
-                raise ValueError(f"{latest.isoformat()}까지 기록된 스냅샷이 있어 더 이른 날({today.isoformat()})은 바꿀 수 없습니다(지난 날은 확정).")
-            # 마지막 기록과 오늘 사이의 빈 날을 먼저 메운다 — 오늘을 먼저 쓰면 그 날들은 영영 "기록 없음"으로 남아 나중 설정으로 다시 계산된다.
-            self._freeze_past_days(until=today)
-            self._write_snapshot(today)
+            (latest,) = self._conn.execute("SELECT MAX(day) FROM goal_snapshots").fetchone()
+            if latest is not None and day < latest:
+                raise ValueError(f"{latest}까지 기록된 스냅샷이 있어 더 이른 날({day})은 바꿀 수 없습니다(지난 날은 확정).")
+            self._conn.execute("DELETE FROM goal_snapshots WHERE day = ?", (day,))
+            for goal in self.list_goals():
+                if not goal.applies_on(today):  # 요일이 아니거나 기간 밖이면 그날의 목표가 아니다
+                    continue
+                self._conn.execute(
+                    "INSERT INTO goal_snapshots (day, goal_id, name, daily_target_minutes, recorded_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (day, goal.id, goal.name, goal.daily_target_minutes, recorded_at),
+                )
+                self._conn.executemany(
+                    "INSERT INTO goal_snapshot_targets (day, goal_id, kind, name) VALUES (?, ?, ?, ?)",
+                    [(day, goal.id, _KIND_PROCESS, process) for process in goal.processes]
+                    + [(day, goal.id, _KIND_SITE, _site_name(site)) for site in goal.sites],
+                )
         return self.snapshots(today)
 
-    def day_links(self, day: date) -> dict[int, tuple[tuple[str, ...], tuple[SiteTarget, ...]]] | None:
-        """그날 목표마다의 연결(프로세스, 사이트). 그날을 기록하지 않았으면 None — 마지막으로 바꾼 뒤의 날이라 지금 연결이 곧 그날의 연결이다.
-
-        기록한 날에 목표가 없으면(그날 기간 밖이었거나 연결이 없었거나 아직 없던 목표) 그 목표는 그날 센 것이 없다.
-        """
-        if not self.snapshot_recorded(day):
-            return None
-        grouped: dict[int, tuple[list[str], list[str]]] = {}
-        for goal_id, kind, name in self._conn.execute(
-            "SELECT goal_id, kind, name FROM goal_day_links WHERE day = ?", (day.isoformat(),)
-        ):
-            processes, sites = grouped.setdefault(goal_id, ([], []))
-            (processes if kind == _KIND_PROCESS else sites).append(name)
-        return {
-            goal_id: (_sorted_by_key(processes), _sites_from_names(sites))
-            for goal_id, (processes, sites) in grouped.items()
-        }
-
     def snapshots(self, day: date) -> list[GoalSnapshot]:
-        """그날의 스냅샷들(목표 id 순). 기록이 없거나 그날 적용된 목표가 없었으면 빈 목록 — 둘은 snapshot_recorded로 가린다."""
+        """그날의 스냅샷들(목표 id 순). 기록이 없으면 빈 목록. 한 문장으로 읽어 일관된 결과를 본다."""
         rows = self._conn.execute(
             "SELECT s.goal_id, s.name, s.daily_target_minutes, t.kind, t.name "
             "FROM goal_snapshots s "

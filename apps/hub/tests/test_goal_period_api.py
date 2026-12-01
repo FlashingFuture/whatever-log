@@ -182,19 +182,3 @@ def test_a_goal_without_a_period_still_counts_the_whole_range(server) -> None:
     with GoalStore(_Handler.goals_db_path) as store:
         store.create(name="무기한", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["chrome.exe"], known_processes=["chrome.exe"])
     assert _progress(server, TICK_DAY - timedelta(days=1), TICK_DAY + timedelta(days=1))["무기한"]["active_seconds"] == 15.0
-
-
-# --- 연결을 바꿔도 지난 날의 수행 시간은 그때의 연결로 센다 ---
-
-
-def test_relinking_later_does_not_change_the_time_counted_on_a_past_day(server) -> None:
-    """TICK_DAY에 chrome.exe를 연결해 두고 쓴 시간은, 다음 날 연결을 Code.exe로 바꿔도 그날의 수행 시간으로 남는다."""
-    clock = [datetime.combine(TICK_DAY, datetime.min.time()).astimezone() + timedelta(hours=12)]
-    with GoalStore(_Handler.goals_db_path, now=lambda: clock[0]) as store:
-        goal = store.create(name="공부", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["chrome.exe"], known_processes=["chrome.exe"])
-        clock[0] += timedelta(days=1)
-        store.update(goal.id, name="공부", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["Code.exe"], sites=[], known_processes=["Code.exe"])
-
-    progress = _progress(server, TICK_DAY - timedelta(days=1), TICK_DAY + timedelta(days=3))["공부"]
-    assert progress["active_seconds"] == 15.0
-    assert [(item["process"], item["active_seconds"]) for item in progress["processes"]] == [("Code.exe", 0.0), ("chrome.exe", 15.0)]

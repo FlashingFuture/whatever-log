@@ -14,14 +14,13 @@
 - 프로세스 이름은 대소문자를 구분하지 않고 맞춰 본다(process_key).
 - **기간이 있는 목표는 기간 안의 날만 센다**(목표량·수행 시간 모두): 입력으로 주는 활동 시간은 목표마다 그 목표의 기간과 구간의 교집합(`period_window`)에서 잰 것이어야 한다.
   기간이 없으면 구간 전체다.
-- **연결은 날마다 그날의 것**이다: 구간 안에서 연결을 바꿨으면 날마다 그때 연결했던 것의 시간만 센다(`compute_progress_by_segments`, 조각은 `goals.targets.counting_segments`).
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 
-from goals.models import Goal, SiteTarget
+from goals.models import Goal
 from goals.validation import process_key, site_key
 
 
@@ -104,57 +103,6 @@ def compute_progress(
     active_seconds_by_site의 키는 (브라우저 프로세스 이름, 도메인)이다. 사이트 연결이 없으면 생략한다.
     """
     return compute_progress_per_goal(goals, lambda _goal: (active_seconds_by_process, active_seconds_by_site))
-
-
-Segment = tuple[Sequence[Goal], Mapping[str, float], Mapping[tuple[str, str], float]]
-
-
-def compute_progress_by_segments(
-    goals: Sequence[Goal], segments: Iterable[Segment]
-) -> tuple[list[GoalProgress], ProgressSummary]:
-    """구간을 나눈 조각마다(그 조각에서 세는 목표와 **그 조각의 연결**, 그 조각의 활동 시간 표) 연결한 대상의 시간만 더해 목표마다 하나의 수행
-    시간으로 합친다(goals.targets.counting_segments). 연결을 바꾼 목표는 조각마다 그때 연결했던 것의 시간만 센다.
-
-    goals는 지금 목표들이다. 목표마다의 연결 목록(화면의 "연결한 프로세스·사이트")은 지금 연결에, 구간 안에서 예전에 연결했던 것을 덧붙인 것이다
-    (지금 연결은 시간이 0이어도 보인다). 조각에 없는 목표(그 날들에 기간 밖이었거나 아직 없던 목표)는 그 날들의 시간을 세지 않는다.
-    """
-    by_process: dict[int, dict[str, float]] = {goal.id: {} for goal in goals}
-    by_site: dict[int, dict[tuple[str, str], float]] = {goal.id: {} for goal in goals}
-    earlier_processes: dict[int, dict[str, str]] = {goal.id: {} for goal in goals}
-    earlier_sites: dict[int, dict[str, SiteTarget]] = {goal.id: {} for goal in goals}
-    for counting, active, active_sites in segments:
-        for goal in counting:
-            if goal.id not in by_process:
-                continue  # 지금 없는(지운) 목표
-            keys = {process_key(process) for process in goal.processes}
-            table = by_process[goal.id]
-            for name, seconds in active.items():
-                if process_key(name) in keys:
-                    table[name] = table.get(name, 0.0) + seconds
-            site_keys = {site_key(site.browser, site.domain) for site in goal.sites}
-            site_table = by_site[goal.id]
-            for (browser, domain), seconds in active_sites.items():
-                if site_key(browser, domain) in site_keys:
-                    site_table[(browser, domain)] = site_table.get((browser, domain), 0.0) + seconds
-            for process in goal.processes:
-                earlier_processes[goal.id].setdefault(process_key(process), process)
-            for site in goal.sites:
-                earlier_sites[goal.id].setdefault(site_key(site.browser, site.domain), site)
-
-    def with_earlier_links(goal: Goal) -> Goal:
-        """지금 연결 뒤에, 구간 안에서 예전에 연결했던 것(지금은 없는 것)을 덧붙인다."""
-        now_keys = {process_key(process) for process in goal.processes}
-        now_site_keys = {site_key(site.browser, site.domain) for site in goal.sites}
-        return replace(
-            goal,
-            processes=goal.processes
-            + tuple(name for key, name in earlier_processes[goal.id].items() if key not in now_keys),
-            sites=goal.sites + tuple(site for key, site in earlier_sites[goal.id].items() if key not in now_site_keys),
-        )
-
-    return compute_progress_per_goal(
-        [with_earlier_links(goal) for goal in goals], lambda goal: (by_process[goal.id], by_site[goal.id])
-    )
 
 
 def compute_progress_per_goal(
