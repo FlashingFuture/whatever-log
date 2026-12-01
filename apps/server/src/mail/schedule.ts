@@ -3,6 +3,7 @@
  * 규칙(docs/goal-management.md "보고서 구간"): 매일 = 전날 하루, 매주 = 지난 월~일, 매월 = 지난달.
  */
 
+import { DAY_MS, dayAt } from "../days.ts";
 import type { Frequency } from "./subscriptionInput.ts";
 
 export interface ScheduleLike {
@@ -27,8 +28,6 @@ export interface Occurrence {
   /** 보고서가 다루는 구간. */
   period: Period;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 그 시간대에서 이 순간의 날짜와 자정부터 지난 분. */
 export function localParts(
@@ -55,10 +54,9 @@ export function localParts(
 }
 
 const utcOf = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
-const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export function addDays(day: string, days: number): string {
-  return dayOf(utcOf(day) + days * DAY_MS);
+  return dayAt(utcOf(day) + days * DAY_MS);
 }
 
 /** 요일(월=0 … 일=6, 목표의 요일과 같은 번호). */

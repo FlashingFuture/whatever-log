@@ -1,9 +1,8 @@
+import { DAY_MS, parseDay } from "../days.ts";
 import { isUuid } from "./goalInput.ts";
 
 export const MAX_ENTRIES = 50;
 export const MAX_RANGE_DAYS = 400;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface ProgressEntry {
   goalId: string;
@@ -31,15 +30,6 @@ export type RangeParse =
   | { ok: false; message: string };
 
 const isInt = (value: unknown): value is number => Number.isInteger(value);
-
-/** `YYYY-MM-DD`가 실제 달력의 날짜인지(2026-02-30 같은 값은 거른다). 맞으면 그 날의 UTC 자정(ms). */
-function dayToMs(day: unknown): number | null {
-  if (typeof day !== "string" || !DAY_FORMAT.test(day)) return null;
-  const ms = Date.parse(`${day}T00:00:00.000Z`);
-  return Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== day
-    ? null
-    : ms;
-}
 
 /** 보낼 수 있는 날짜: 오늘(UTC)보다 하루 넘게 앞서지 않고, 400일보다 오래되지 않았다(시간대 차이를 하루 허용). */
 function dayAllowed(ms: number, now: Date): boolean {
@@ -97,7 +87,7 @@ export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
     if (typeof item.goal_id !== "string" || !isUuid(item.goal_id)) {
       return { ok: false, message: `${where}.goal_id는 UUID v4여야 합니다.` };
     }
-    const ms = dayToMs(item.day);
+    const ms = parseDay(item.day);
     if (ms === null || !dayAllowed(ms, now)) {
       return {
         ok: false,
@@ -192,7 +182,7 @@ export function parseRemoveProgress(
     if (typeof item.goal_id !== "string" || !isUuid(item.goal_id)) {
       return { ok: false, message: `${where}.goal_id는 UUID v4여야 합니다.` };
     }
-    const ms = dayToMs(item.day);
+    const ms = parseDay(item.day);
     if (ms === null || !dayAllowed(ms, now)) {
       return {
         ok: false,
@@ -218,8 +208,8 @@ export function parseRange(params: URLSearchParams): RangeParse {
   }
   const from = params.get("from");
   const to = params.get("to");
-  const fromMs = dayToMs(from);
-  const toMs = dayToMs(to);
+  const fromMs = parseDay(from);
+  const toMs = parseDay(to);
   if (fromMs === null || toMs === null) {
     return { ok: false, message: "from과 to는 YYYY-MM-DD여야 합니다." };
   }
