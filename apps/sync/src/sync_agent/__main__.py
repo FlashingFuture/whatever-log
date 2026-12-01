@@ -35,11 +35,10 @@ from cloud import (
 )
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
-from common.paths import data_path
+from common.paths import data_path, goals_db_path, recorder_db_path, sync_db_path
 from goals import META_DEVICE_ID, GoalStore, SchemaVersionError, StaleSyncError
 from goals import sync_status as status
 from goalsync import SyncReport, SyncState, sync_once
-from recorder.__main__ import DEFAULT_DB_PATH as DEFAULT_RECORDER_DB
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 
@@ -48,10 +47,11 @@ MIN_INTERVAL_SECONDS = 5.0
 MAX_BACKOFF_SECONDS = 3600.0
 
 _APP_DIR = Path(__file__).resolve().parent.parent.parent
-DEFAULT_STATE_PATH = data_path(_APP_DIR, "sync.db")
+DEFAULT_STATE_PATH = sync_db_path()
 DEFAULT_LOG_PATH = data_path(_APP_DIR, "sync.log", subdir="logs")
-# hub와 같은 목표 DB를 쓴다(apps/hub/goals.db). 둘 다 WAL 모드이고 쓰기는 BEGIN IMMEDIATE로 직렬화된다.
-DEFAULT_GOALS_DB = data_path(_APP_DIR.parent / "hub", "goals.db")
+DEFAULT_RECORDER_DB = recorder_db_path()
+# hub와 같은 목표 DB를 쓴다(common.paths.goals_db_path).
+DEFAULT_GOALS_DB = goals_db_path()
 
 
 def lock_path_for(state_db: Path) -> Path:

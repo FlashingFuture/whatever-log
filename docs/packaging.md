@@ -23,7 +23,7 @@ uv run whatever-log install        # 한 번만
   (예: Node가 없어 화면을 빌드하지 못해도 기록기 등록은 된다).
 - **`uninstall`은 이 설치본의 것만 지운다.** 다른 폴더(clone)가 등록한 자동 시작이나 만든 바로가기는 그대로 둔다(그쪽이 다음 로그인부터 안 뜨게 되므로). 못 끈 프로세스나 못 지운 바로가기는 지웠다고 하지 않고 `문제:`로 알리며 종료 코드 1로 끝난다(나머지 단계는 계속한다).
 - **`uninstall`은 데이터를 지우지 않는다.** 기록·목표(`recorder.db`, `goals.db`)와 로그인 정보는 그대로다. 로그인 정보는 앱에서 로그아웃하면 지워진다.
-- 자동 시작은 Registry Run 키(`HKCU\...\Run`)에 `pythonw.exe -m <supervisor>`로 등록한다(서비스는 Session 0 격리 때문에 쓰지 않는다 — `apps/recorder/src/recorder/autostart.py`).
+- 자동 시작은 Registry Run 키(`HKCU\...\Run`)에 `pythonw.exe -m <supervisor>`로 등록한다(서비스는 Session 0 격리 때문에 쓰지 않는다 — `recorder.supervisor`의 설명). 등록 대상과 값 이름은 `launcher.components`의 표, 등록 자체는 `supervision.autostart`.
   등록하는 것은 프로그램 자신이 아니라 **supervisor**다: 죽으면 다시 띄우고, 뜨자마자 계속 죽으면 포기한다(`packages/supervision`).
 
 ## 구성 요소와 프로세스

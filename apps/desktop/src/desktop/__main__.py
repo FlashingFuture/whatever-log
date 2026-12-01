@@ -45,11 +45,10 @@ from pathlib import Path
 from urllib.parse import urlparse, urlsplit
 
 import webview
-from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.paths import data_path
 from common.ports import HUB_PORT
 from supervision.log_setup import configure_logging
-from supervision.supervisor import supervise
+from supervision.supervisor import standard_exit_classifier, supervise
 
 from desktop.window_icon import apply_window_icon, set_app_user_model_id
 
@@ -136,16 +135,8 @@ def _message_page(message: str) -> str:
     return f'<body style="font-family: system-ui, sans-serif; margin: 2rem;">{lines}</body>'
 
 
-def _classify_hub_exit(exit_code: int) -> str | None:
-    """hub가 재시도해도 안 풀리는 종료 코드로 죽었으면 멈출 사유를, 크래시면
-    None을 돌려준다(recorder.supervisor._classify_exit와 같은 패턴)."""
-    if exit_code == 0:
-        return "hub가 정상 종료했습니다"
-    if exit_code == EXIT_ARGUMENT_ERROR:
-        return "hub 인자가 잘못되었습니다"
-    if exit_code == EXIT_ALREADY_RUNNING:
-        return "다른 hub가 이미 실행 중입니다"
-    return None
+#: hub가 재시도해도 안 풀리는 종료 코드로 죽었으면 멈출 사유를, 크래시면 None을 돌려준다(공통 기준).
+_classify_hub_exit = standard_exit_classifier("hub")
 
 
 def _wait_for_hub_port(port: int, timeout: float) -> None:

@@ -5,11 +5,10 @@ import urllib.request
 from unittest.mock import MagicMock, patch
 
 import pytest
+from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 
 from desktop.__main__ import (
     DEV_SERVER_URL,
-    EXIT_ALREADY_RUNNING,
-    EXIT_ARGUMENT_ERROR,
     _classify_hub_exit,
     _dev_server_is_up,
     _resolve_url,

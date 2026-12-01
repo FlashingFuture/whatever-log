@@ -1,4 +1,6 @@
 import json
+import logging
+import socket
 import sqlite3
 import sys
 import threading
@@ -167,6 +169,53 @@ def test_unknown_path_returns_404(running_server) -> None:
 
     assert exc_info.value.code == 404
     assert json.loads(exc_info.value.read())["error"]["code"] == "not_found"
+
+
+def test_a_known_path_with_another_method_returns_404(running_server) -> None:
+    """경로 표는 메서드까지 맞아야 처리 함수로 넘긴다(읽기 전용 API에 PUT을 보내도 집계를 돌리지 않는다)."""
+    request = urllib.request.Request(f"{running_server}/api/browsers", method="PUT")
+    with pytest.raises(urllib.error.HTTPError) as exc_info:
+        urllib.request.urlopen(request, timeout=2)
+
+    assert exc_info.value.code == 404
+
+
+def test_an_unexpected_error_in_a_handler_becomes_500_and_is_logged(running_server, monkeypatch, caplog) -> None:
+    """처리 함수가 예상 못 한 예외를 내도 연결을 끊지 않고 500(api_error 형식)으로 답하고, 원인은 hub 로그에 남는다."""
+
+    def broken(self) -> None:
+        raise RuntimeError("처리 중 고장")
+
+    monkeypatch.setattr(_Handler, "_get_browsers", broken)
+    with caplog.at_level(logging.ERROR, logger="hub"), pytest.raises(urllib.error.HTTPError) as exc_info:
+        urllib.request.urlopen(f"{running_server}/api/browsers", timeout=2)
+
+    assert exc_info.value.code == 500
+    error = json.loads(exc_info.value.read())["error"]
+    assert error["code"] == "internal"
+    assert "고장" not in error["message"]  # 내부 사정은 응답이 아니라 로그에만
+    assert any(record.exc_info and record.exc_info[0] is RuntimeError for record in caplog.records)
+
+
+def test_an_error_after_the_response_started_does_not_send_a_second_response(running_server, monkeypatch) -> None:
+    """응답을 보낸 뒤에 난 예외는 500을 덧붙이지 않는다(받은 응답이 깨지지 않는다)."""
+
+    def answers_then_breaks(self) -> None:
+        self._send_json(200, {"browsers": []})
+        raise RuntimeError("응답 뒤 고장")
+
+    monkeypatch.setattr(_Handler, "_get_browsers", answers_then_breaks)
+    # urllib은 Content-Length만큼만 읽어 뒤에 덧붙은 응답을 보지 못한다 — 소켓에서 연결이 닫힐 때까지 받은 바이트를 모두 본다.
+    port = urllib.parse.urlsplit(running_server).port
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+        connection.sendall(b"GET /api/browsers HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        received = b""
+        while chunk := connection.recv(4096):
+            received += chunk
+
+    head, _, body = received.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.0 200")
+    assert body == json.dumps({"browsers": []}).encode("utf-8")  # 뒤에 아무것도 붙지 않았다
 
 
 def test_main_exits_with_already_running_code_when_lock_is_held(tmp_path, monkeypatch) -> None:

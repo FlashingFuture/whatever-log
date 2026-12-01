@@ -15,6 +15,8 @@ import time
 from collections.abc import Callable
 from threading import Event
 
+from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
+
 from supervision.heartbeat import ENV_VAR, Heartbeat, HeartbeatWatch
 
 RESTART_DELAY_SECONDS = 5.0
@@ -26,6 +28,26 @@ MAX_CONSECUTIVE_FAILURES = 5
 # 이 시간 이상 버티고 나서 죽은 거라면 크래시 루프가 아니라 "오래 쓰다가 가끔
 # 한 번씩 죽은 것"으로 보고 연속 실패 횟수를 리셋한다.
 MIN_STABLE_RUN_SECONDS = 60.0
+
+
+def standard_exit_classifier(program: str) -> Callable[[int], str | None]:
+    """앱 공통 종료 코드(`common.exit_codes`)로 `classify_exit`를 만든다 — 자식을 감시하는 곳마다 같은 기준을 쓰게 하려는 것.
+
+    정상 종료(0)는 더 돌 필요가 없고, 인자 오류는 같은 인자로 다시 띄워도 똑같이 실패하며, 이미 실행 중(다른 프로세스가 lock을 잡음)은 크래시가
+    아니라서 재시도하면 로그만 쌓인다 — 셋 다 재시작하지 않는다. 그 외는 미리 분류할 수 없어(디스크 가득 등) None을 돌려 크래시로 보게 한다.
+    앱에만 있는 종료 코드가 생기면 그 앱이 이 결과를 감싸서 더 분류한다. `program`은 로그에 남길 이름이다.
+    """
+
+    def classify(exit_code: int) -> str | None:
+        if exit_code == 0:
+            return f"{program}: 정상 종료했습니다"
+        if exit_code == EXIT_ARGUMENT_ERROR:
+            return f"{program}: 인자가 잘못되었습니다"
+        if exit_code == EXIT_ALREADY_RUNNING:
+            return f"{program}: 다른 인스턴스가 이미 실행 중입니다"
+        return None
+
+    return classify
 
 
 def supervise(

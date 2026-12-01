@@ -751,6 +751,7 @@ name = "supervision"
 version = "0.1.0"
 source = { editable = "packages/supervision" }
 dependencies = [
+    { name = "common" },
     { name = "filelock" },
 ]
 
@@ -760,7 +761,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "filelock", specifier = ">=4.2.4" }]
+requires-dist = [
+    { name = "common", editable = "packages/common" },
+    { name = "filelock", specifier = ">=4.2.4" },
+]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.1.1" }]

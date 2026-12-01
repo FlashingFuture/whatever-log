@@ -3,7 +3,10 @@ import threading
 import time
 from unittest.mock import MagicMock, patch
 
-from supervision.supervisor import MAX_CONSECUTIVE_FAILURES, supervise
+import pytest
+from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
+
+from supervision.supervisor import MAX_CONSECUTIVE_FAILURES, standard_exit_classifier, supervise
 
 logger = logging.getLogger("test_supervision")
 
@@ -139,3 +142,21 @@ def test_stop_event_set_before_start_never_launches_the_process() -> None:
         supervise(["cmd"], logger=logger, classify_exit=lambda code: None, stop_event=stop_event)
 
     mock_popen.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "fragment"),
+    [(0, "정상 종료"), (EXIT_ARGUMENT_ERROR, "인자가 잘못되었습니다"), (EXIT_ALREADY_RUNNING, "이미 실행 중")],
+)
+def test_standard_classifier_stops_on_exits_a_restart_cannot_fix(exit_code, fragment) -> None:
+    """정상 종료·인자 오류·이미 실행 중은 다시 띄워도 소용이 없어 사유(프로그램 이름 포함)를 돌려준다."""
+    reason = standard_exit_classifier("기록기")(exit_code)
+
+    assert reason is not None
+    assert fragment in reason
+    assert "기록기" in reason
+
+
+@pytest.mark.parametrize("exit_code", [1, -9, 4])
+def test_standard_classifier_treats_other_exits_as_crashes(exit_code) -> None:
+    assert standard_exit_classifier("기록기")(exit_code) is None
