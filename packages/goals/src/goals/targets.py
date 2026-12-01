@@ -1,7 +1,8 @@
 """구간의 목표량 — 달성률(수행 시간 ÷ 목표량)의 분모. "그날 어떤 목표가 몇 분이었나"의 유일한 원본.
 
 정의:
-- 하루의 목표 설정 = 그날의 스냅샷이 있으면 그것(목표를 나중에 바꿔도 지난 날이 바뀌지 않는다), 없으면 지금 목표 중
+- 하루의 목표 설정 = 그날의 스냅샷을 기록했으면 그것(목표를 나중에 바꿔도 지난 날이 바뀌지 않는다. 그날 적용된 목표가 없었다는 기록이면
+  목표 없음), 기록하지 않았으면 지금 목표 중
   그 요일(월=0 … 일=6)에 적용되고 **기간 안**인 것(`Goal.applies_on`). 서버로 올리는 날짜별 달성(`goalsync.daily`)과 같은 규칙이다.
 - 구간의 목표량(분) = 구간의 각 날짜에 그날 적용된 목표의 하루 목표 분을 더한 것. 쉬는 요일(목표를 적용하지 않는 요일)은 더하지 않는다.
   아직 오지 않은 날(이번 주의 남은 날)도 그 요일에 적용되는 목표라면 더한다 — 구간 전체의 목표에 얼마나 다가갔는지를 보여 준다.
@@ -18,13 +19,15 @@ from goals.store import GoalStore
 
 
 def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[Goal]:
-    """그날 적용된 목표 설정. 스냅샷이 있으면 스냅샷, 없으면 지금 목표 중 그 요일에 적용되는 것.
+    """그날 적용된 목표 설정. 스냅샷을 기록한 날이면 스냅샷(비어 있으면 그날은 목표가 없었다), 아니면 지금 목표 중 그 요일에 적용되는 것.
+
+    기록하지 않은 날은 마지막으로 목표를 바꾼 뒤의 날이다 — 그 뒤로 바뀐 적이 없으니 지금 설정이 곧 그날의 설정이다(GoalStore의 하루 스냅샷).
 
     기간은 **지금 목표의 기간**으로 판단한다 — 스냅샷이 있는 날이어도 지금 기간 밖이면 그 목표는 그날의 목표가 아니다(기간 밖의 날은 목표량과
     달성 시간 모두에서 뺀다는 규칙이 스냅샷보다 우선한다. 스냅샷에는 기간이 없다). 지금 없는(지운) 목표의 스냅샷은 그대로 둔다.
     """
-    snapshots = store.snapshots(day)
-    if snapshots:
+    if store.snapshot_recorded(day):
+        snapshots = store.snapshots(day)
         by_id = {goal.id: goal for goal in current}
         snapshots = [snap for snap in snapshots if snap.goal_id not in by_id or by_id[snap.goal_id].covers(day)]
         return [

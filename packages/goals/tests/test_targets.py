@@ -123,7 +123,8 @@ def test_a_day_with_a_snapshot_uses_the_snapshot_even_if_the_goal_changed_later(
     """지난 날의 목표량이 목표를 고친 뒤에 바뀌면 지난 주 달성률이 소급해서 달라진다."""
     goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
     clock.now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
-    store.snapshot_today(MONDAY)  # 월요일의 목표량은 60으로 굳는다
+    store.snapshot_today(MONDAY)  # 월요일의 목표량은 60으로 굳는다(다음 날 바꾸면)
+    clock.now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
     store.update(goal.id, name="공부", daily_target_minutes=120, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
 
     targets = period_target_minutes(store, [MONDAY, MONDAY + timedelta(days=1)])
@@ -135,6 +136,7 @@ def test_a_snapshot_of_a_weekday_the_goal_no_longer_uses_still_counts_for_that_d
     goal = _make(store, "월요일만", 60, [0], "Code.exe")
     clock.now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
     store.snapshot_today(MONDAY)
+    clock.now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
     store.update(goal.id, name="월요일만", daily_target_minutes=60, weekdays=[4], processes=["Code.exe"], sites=[])  # 이제 금요일만
 
     assert period_target_minutes(store, [MONDAY])[goal.id] == 60  # 그날은 월요일 목표였다
@@ -175,3 +177,104 @@ def test_midnight_boundaries_are_the_callers_timezone(store) -> None:
 
     assert period_target_minutes(store, days) == {goal.id: 45}
     assert time(0) == start.timetz().replace(tzinfo=None)
+
+
+# --- 목표를 바꾸는 쓰기가 스스로 남기는 하루 스냅샷 ---
+
+
+def _at(clock, day: date) -> None:
+    """시계를 그날 정오(UTC)로 — 어느 시간대에서도 로컬 날짜가 그날이다(UTC-11 ~ UTC+11)."""
+    clock.now = datetime.combine(day, time(12, 0), tzinfo=UTC)
+
+
+def test_changing_a_goal_the_next_day_keeps_yesterdays_target_without_any_explicit_snapshot(store, clock) -> None:
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    _at(clock, MONDAY + timedelta(days=1))
+    store.update(goal.id, name="공부", daily_target_minutes=120, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
+
+    assert period_target_minutes(store, [MONDAY]) == {goal.id: 60}  # 어제는 그때의 설정
+    assert period_target_minutes(store, [MONDAY + timedelta(days=1)]) == {goal.id: 120}  # 오늘은 새 설정
+
+
+def test_days_the_app_was_closed_are_filled_with_the_settings_before_the_change(store, clock) -> None:
+    """월요일에 만들고 금요일에야 고쳤다 — 화·수·목은 그 사이 바뀐 적이 없으니 고치기 전 설정(60분)이 그날들의 설정이다."""
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    friday = MONDAY + timedelta(days=4)
+    _at(clock, friday)
+    store.update(goal.id, name="공부", daily_target_minutes=10, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
+
+    assert period_target_minutes(store, _week(MONDAY)[:4]) == {goal.id: 60 * 4}
+    assert [len(store.snapshots(day)) for day in _week(MONDAY)[:5]] == [1, 1, 1, 1, 1]
+    assert period_target_minutes(store, [friday]) == {goal.id: 10}
+
+
+def test_todays_record_follows_every_change_until_the_day_passes(store, clock) -> None:
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0], "Code.exe")
+    store.update(goal.id, name="공부", daily_target_minutes=30, weekdays=[0], processes=["Code.exe"], sites=[])
+
+    assert period_target_minutes(store, [MONDAY]) == {goal.id: 30}
+
+
+def test_data_from_before_snapshots_existed_is_frozen_from_the_first_goal_on_the_first_change(store, clock) -> None:
+    """이 기능 전의 goals.db(스냅샷 없음): 처음 바꿀 때 가장 먼저 만든 목표의 날부터 어제까지를 바꾸기 전 설정으로 굳힌다."""
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    store._conn.execute("DELETE FROM goal_snapshots")  # 옛 데이터 흉내(스냅샷도, 기록한 날도 없다)
+    store._conn.execute("DELETE FROM goal_snapshot_days")
+    _at(clock, MONDAY + timedelta(days=3))
+    store.update(goal.id, name="공부", daily_target_minutes=5, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
+
+    assert period_target_minutes(store, _week(MONDAY)[:3]) == {goal.id: 60 * 3}
+    assert store.snapshots(MONDAY - timedelta(days=1)) == []  # 목표가 생기기 전 날은 메우지 않는다
+
+
+def test_a_clock_that_went_back_does_not_block_saving_or_overwrite_a_later_day(store, clock) -> None:
+    _at(clock, MONDAY + timedelta(days=2))
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    _at(clock, MONDAY)  # 시계가 이틀 뒤로 갔다
+    store.update(goal.id, name="공부", daily_target_minutes=15, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
+
+    assert store.get(goal.id).daily_target_minutes == 15  # 저장은 된다
+    assert [snap.daily_target_minutes for snap in store.snapshots(MONDAY + timedelta(days=2))] == [60]  # 늦은 날의 기록은 그대로
+    assert store.snapshots(MONDAY) == []
+
+
+def test_changes_from_the_server_also_keep_past_days(store, clock) -> None:
+    _at(clock, MONDAY)
+    goal = store.create_from_remote(remote_id="r-1", name="공부", daily_target_minutes=60, weekdays=list(range(7)), revision=1)
+    thursday = MONDAY + timedelta(days=3)
+    _at(clock, thursday)  # 동기화 에이전트가 사흘 뒤에 서버의 변경을 적용했다
+    assert store.apply_remote(goal.id, name="공부", daily_target_minutes=90, weekdays=list(range(7)), revision=2)
+
+    assert period_target_minutes(store, _week(MONDAY)[:3]) == {goal.id: 60 * 3}  # 월·화·수는 그때의 설정
+    assert period_target_minutes(store, [thursday]) == {goal.id: 90}
+
+
+def test_a_rejected_change_records_nothing(store, clock) -> None:
+    from goals import GoalValidationError
+
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    store._conn.execute("DELETE FROM goal_snapshots")
+    store._conn.execute("DELETE FROM goal_snapshot_days")
+    _at(clock, MONDAY + timedelta(days=2))
+    with pytest.raises(GoalValidationError):
+        store.update(goal.id, name="", daily_target_minutes=60, weekdays=[0], processes=["Code.exe"], sites=[])
+
+    assert not store.snapshot_recorded(MONDAY)  # 실패한 저장은 트랜잭션째 되돌려진다
+
+
+def test_a_rest_day_stays_a_rest_day_after_the_goal_starts_covering_that_weekday(store, clock) -> None:
+    """평일 목표만 있던 토요일은 "그날 목표 없음"으로 기록된다 — 나중에 주말까지 넓혀도 지난 토요일이 소급해서 목표량에 들어가지 않는다."""
+    saturday = MONDAY + timedelta(days=5)
+    _at(clock, MONDAY)
+    goal = _make(store, "평일", 60, [0, 1, 2, 3, 4], "Code.exe")
+    _at(clock, saturday + timedelta(days=1))  # 일요일에 주말도 하기로 했다
+    store.update(goal.id, name="평일", daily_target_minutes=60, weekdays=list(range(7)), processes=["Code.exe"], sites=[])
+
+    assert store.snapshot_recorded(saturday) and store.snapshots(saturday) == []
+    assert period_target_minutes(store, [saturday]) == {goal.id: 0}
+    assert period_target_minutes(store, [saturday + timedelta(days=1)]) == {goal.id: 60}  # 오늘부터는 새 설정
