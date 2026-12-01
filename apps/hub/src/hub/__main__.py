@@ -20,7 +20,8 @@ import logging
 import re
 import sqlite3
 import sys
-from collections.abc import Collection
+from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -282,15 +283,11 @@ def _optional_text(value: object, limit: int) -> bool:
 _DEVICE_PATH = re.compile(r"/api/devices/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})")
 # 결과를 알 수 없는 실패(요청을 보냈지만 응답을 받지 못함)에 쓰는 상태 코드. 화면은 이것을 "지워졌는지 확인하라"로 안내한다.
 STATUS_OUTCOME_UNKNOWN = 504
-_PROCESS_PATH_PREFIX = "/api/processes/"
 _GOAL_PATH = re.compile(r"/api/goals/(\d{1,9})")
 # 알림 규칙(목표 아래)과 보고서 일정(목표당 하나)
 _ALERTS_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts")
 _ALERT_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts/(\d{1,9})")
 _SCHEDULE_PATH = re.compile(r"/api/goals/(\d{1,9})/report-schedule")
-_PROCESS_USAGE_SUFFIX = "/usage"
-_ICON_PATH_PREFIX = "/api/icons/"
-_SITE_ICON_PATH_PREFIX = "/api/site-icons/"
 # 아이콘은 키(경로+수정시각)가 바뀌어야 내용이 바뀐다 — 캐시 키가 ETag라 오래
 # 캐시해도 안전하고, 만료돼도 If-None-Match로 304만 받으면 된다.
 _ICON_MAX_AGE_SECONDS = 24 * 60 * 60
@@ -302,6 +299,87 @@ def _is_missing_site_schema(error: sqlite3.OperationalError) -> bool:
     """사이트 테이블/컬럼이 생기기 전의 옛 DB에서 난 오류인지(다른 DB 오류와 구분)."""
     message = str(error)
     return "no such table: sites" in message or "foreground_site_id" in message
+
+
+@dataclass(frozen=True)
+class _Route:
+    """hub API의 경로 하나: 메서드, 경로(전체 일치), 처리 함수(핸들러, 경로 일치 결과, 쿼리 문자열을 받는다)."""
+
+    method: str
+    path: re.Pattern[str]
+    handle: Callable[["_Handler", re.Match[str], str], None]
+
+
+def _exact(path: str) -> re.Pattern[str]:
+    return re.compile(re.escape(path))
+
+
+def _rest_of(prefix: str) -> re.Pattern[str]:
+    """`prefix` 뒤의 나머지 전부(빈 값·`/` 포함)를 첫 묶음으로 잡는다 — 아이콘 이름처럼 경로에 실린 값."""
+    return re.compile(re.escape(prefix) + "(.*)", re.DOTALL)
+
+
+# 경로 → 처리 함수. 전체 일치로 비교하고 경로끼리 겹치지 않아서, 순서는 읽기 편한 묶음일 뿐이다.
+# 새 API는 여기에 한 줄 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, 예상 못 한 예외는 _dispatch가 500으로 답한다.
+_ROUTES: tuple[_Route, ...] = (
+    # 사용량: 전체 집계(요약 포함), 한 프로세스의 칸별 집계, 한 브라우저의 사이트별 집계, 사이트를 기록하는 브라우저 목록
+    _Route("GET", _exact("/api/usage"), lambda h, m, q: h._get_usage(q)),
+    _Route("GET", re.compile(r"/api/processes/(.*)/usage", re.DOTALL), lambda h, m, q: h._get_process_usage(unquote(m[1]), q)),
+    _Route("GET", _exact("/api/sites"), lambda h, m, q: h._get_site_usage(q)),
+    _Route("GET", _exact("/api/browsers"), lambda h, m, q: h._get_browsers()),
+    # 아이콘 PNG(프로세스·사이트)
+    _Route("GET", _rest_of("/api/icons/"), lambda h, m, q: h._get_icon(unquote(m[1]))),
+    _Route("GET", _rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
+    # 목표에 연결할 수 있는(기록된) 프로세스·사이트
+    _Route("GET", _exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
+    _Route("GET", _exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
+    # 목표와 달성도
+    _Route("GET", _exact("/api/goals"), lambda h, m, q: h._get_goals()),
+    _Route("POST", _exact("/api/goals"), lambda h, m, q: h._write_goal(None)),
+    _Route("PUT", _GOAL_PATH, lambda h, m, q: h._write_goal(int(m[1]))),
+    _Route("DELETE", _GOAL_PATH, lambda h, m, q: h._delete_goal(int(m[1]))),
+    _Route("GET", _exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
+    _Route("GET", _exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
+    # 목표의 알림 규칙과 보고서 일정
+    _Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
+    _Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
+    _Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
+    _Route("DELETE", _ALERT_PATH, lambda h, m, q: h._delete_alert(int(m[1]), int(m[2]))),
+    _Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1]))),
+    _Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
+    _Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
+    # 계정(로그인·로그아웃·삭제)
+    _Route("GET", _exact("/api/account"), lambda h, m, q: h._send_account(200)),
+    _Route("POST", _exact("/api/account/login"), lambda h, m, q: h._start_login()),
+    _Route("DELETE", _exact("/api/account/login"), lambda h, m, q: h._cancel_login()),
+    _Route("POST", _exact("/api/account/logout"), lambda h, m, q: h._logout()),
+    _Route("POST", _exact("/api/account/delete"), lambda h, m, q: h._delete_account()),
+    # 목표 동기화와 기기
+    _Route("GET", _exact("/api/sync/plan"), lambda h, m, q: h._get_sync_plan()),
+    _Route("POST", _exact("/api/sync/apply"), lambda h, m, q: h._apply_sync()),
+    _Route("GET", _exact("/api/sync/status"), lambda h, m, q: h._get_sync_status()),
+    _Route("GET", _exact("/api/devices"), lambda h, m, q: h._get_devices()),
+    _Route("DELETE", _DEVICE_PATH, lambda h, m, q: h._delete_device(m[1], q)),
+    # 보고서 메일 구독
+    _Route("GET", _exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription()),
+    _Route("PUT", _exact("/api/mail/subscription"), lambda h, m, q: h._put_mail_subscription()),
+    _Route("DELETE", _exact("/api/mail/subscription"), lambda h, m, q: h._delete_mail_subscription(q)),
+    _Route("POST", _exact("/api/mail/subscription/status"), lambda h, m, q: h._set_mail_status()),
+    _Route("POST", _exact("/api/mail/test"), lambda h, m, q: h._send_test_mail()),
+    # 새 버전 알림과 바깥 링크 열기
+    _Route("GET", _exact("/api/update"), lambda h, m, q: h._send_json(200, h.update_checker.state())),
+    _Route("POST", _exact("/api/update/check"), lambda h, m, q: h._check_update()),
+    _Route("POST", _exact("/api/update/settings"), lambda h, m, q: h._set_update_settings()),
+    _Route("POST", _exact("/api/links/open"), lambda h, m, q: h._open_link()),
+)
+
+
+def _find_route(method: str, path: str) -> tuple[_Route | None, re.Match[str] | None]:
+    """메서드와 경로에 맞는 경로 표의 줄. 없으면 (None, None) — 호출부가 404로 답한다."""
+    for route in _ROUTES:
+        if route.method == method and (match := route.path.fullmatch(path)):
+            return route, match
+    return None, None
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -325,29 +403,41 @@ class _Handler(BaseHTTPRequestHandler):
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
 
-    def _send_json(
-        self, status: int, payload: dict, extra_headers: dict[str, str] | None = None
-    ) -> None:
+    # 이 요청에 응답을 보내기 시작했는가(최상위 안전망이 응답을 두 번 보내지 않게). _dispatch가 요청마다 되돌린다.
+    _response_started = False
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        """응답 시작을 기록해 두고 보낸다(_dispatch의 안전망이 이미 응답한 요청에 500을 덧붙이지 않게)."""
+        self._response_started = True
+        super().send_response(code, message)
+
+    def _send_allowed_origin(self) -> None:
+        """요청의 Origin이 허용 목록에 **정확히** 있을 때만 그 origin을 CORS 헤더로 돌려준다(DEFAULT_ALLOWED_ORIGINS 위의 설명)."""
+        origin = self.headers.get("Origin", "")
+        if origin in self.allowed_origins:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
+    def _send_json(self, status: int, payload: dict, extra_headers: dict[str, str] | None = None) -> None:
+        """JSON 응답. 허용된 UI의 요청이면 CORS 헤더를 붙인다."""
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         for name, value in (extra_headers or {}).items():
             self.send_header(name, value)
-        origin = self.headers.get("Origin", "")
-        if origin in self.allowed_origins:
-            self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Vary", "Origin")
+        self._send_allowed_origin()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_error(self, status: int, code: str, message: str, extra_headers: dict[str, str] | None = None) -> None:
+        """에러 응답(본문은 common.api_error 형식). 사람이 읽는 `message`에 내부 경로·스택을 싣지 않는다."""
+        self._send_json(status, api_error.error_body(code, message), extra_headers)
+
     def _send_empty(self, status: int) -> None:
         """본문 없는 응답(삭제 성공 등). CORS 헤더는 _send_json과 같은 규칙이다."""
         self.send_response(status)
-        origin = self.headers.get("Origin", "")
-        if origin in self.allowed_origins:
-            self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Vary", "Origin")
+        self._send_allowed_origin()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -355,164 +445,71 @@ class _Handler(BaseHTTPRequestHandler):
         """Host 헤더가 로컬 주소가 아니면 403으로 거부한다(모든 요청에 적용 — DNS 리바인딩 방어)."""
         if is_local_host(self.headers.get("Host", "")):
             return True
-        self._send_json(
-            403, api_error.error_body(api_error.FORBIDDEN, "허용되지 않은 호스트입니다.")
-        )
+        self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 호스트입니다.")
         return False
 
     def _send_bad_request(self, error: BadRequest) -> None:
         """BadRequest를 api_error 응답으로."""
-        self._send_json(error.status, api_error.error_body(error.code, error.message))
+        self._send_error(error.status, error.code, error.message)
 
     def _send_unavailable(self, what: str, error: Exception) -> None:
         """DB를 못 읽거나 쓸 때 503. 원인은 로그에만 남긴다."""
         logger.error("%s를 열지 못했습니다: %s", what, error)
-        self._send_json(
-            503, api_error.error_body(api_error.UNAVAILABLE, "database unavailable")
-        )
+        self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
 
     def do_OPTIONS(self) -> None:
         """CORS 사전 요청(preflight). 허용된 UI의 Origin에만 쓰기 메서드를 허용한다고 답한다."""
         if not self._host_is_local():
             return
-        origin = self.headers.get("Origin", "")
-        if origin not in self.allowed_origins:
-            self._send_json(
-                403, api_error.error_body(api_error.FORBIDDEN, "허용되지 않은 출처입니다.")
-            )
+        if self.headers.get("Origin", "") not in self.allowed_origins:
+            self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 출처입니다.")
             return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Vary", "Origin")
+        self._send_allowed_origin()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def do_GET(self) -> None:
+        """GET 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
+        self._dispatch("GET")
+
     def do_POST(self) -> None:
-        """POST: /api/goals(목표 만들기), /api/account/login·logout(계정), /api/links/open(바깥 링크 열기)."""
-        if not self._host_is_local():
-            return
-        path = urlparse(self.path).path
-        if path == "/api/goals":
-            self._write_goal(None)
-        elif _ALERTS_PATH.fullmatch(path):
-            self._write_alert(int(_ALERTS_PATH.fullmatch(path).group(1)), None)
-        elif path == "/api/account/login":
-            self._start_login()
-        elif path == "/api/account/logout":
-            self._logout()
-        elif path == "/api/links/open":
-            self._open_link()
-        elif path == "/api/sync/apply":
-            self._apply_sync()
-        elif path == "/api/account/delete":
-            self._delete_account()
-        elif path == "/api/update/check":
-            self._check_update()
-        elif path == "/api/update/settings":
-            self._set_update_settings()
-        elif path == "/api/mail/subscription/status":
-            self._set_mail_status()
-        elif path == "/api/mail/test":
-            self._send_test_mail()
-        else:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "not found"))
+        """POST 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
+        self._dispatch("POST")
 
     def do_PUT(self) -> None:
-        """PUT /api/goals/<id> — 목표를 통째로 바꾼다."""
-        if not self._host_is_local():
-            return
-        path = urlparse(self.path).path
-        match = _GOAL_PATH.fullmatch(path)
-        if match:
-            self._write_goal(int(match.group(1)))
-        elif _ALERT_PATH.fullmatch(path):
-            goal_id, alert_id = _ALERT_PATH.fullmatch(path).groups()
-            self._write_alert(int(goal_id), int(alert_id))
-        elif _SCHEDULE_PATH.fullmatch(path):
-            self._write_schedule(int(_SCHEDULE_PATH.fullmatch(path).group(1)))
-        elif path == "/api/mail/subscription":
-            self._put_mail_subscription()
-        else:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "not found"))
+        """PUT 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
+        self._dispatch("PUT")
 
     def do_DELETE(self) -> None:
-        """DELETE /api/goals/<id>(목표 삭제), /api/account/login(진행 중인 로그인 취소)."""
-        if not self._host_is_local():
-            return
-        path = urlparse(self.path).path
-        match = _GOAL_PATH.fullmatch(path)
-        if match:
-            self._delete_goal(int(match.group(1)))
-        elif _ALERT_PATH.fullmatch(path):
-            goal_id, alert_id = _ALERT_PATH.fullmatch(path).groups()
-            self._delete_alert(int(goal_id), int(alert_id))
-        elif _SCHEDULE_PATH.fullmatch(path):
-            self._delete_schedule(int(_SCHEDULE_PATH.fullmatch(path).group(1)))
-        elif path == "/api/account/login":
-            self._cancel_login()
-        elif _DEVICE_PATH.fullmatch(path):
-            self._delete_device(_DEVICE_PATH.fullmatch(path).group(1), urlparse(self.path).query)
-        elif path == "/api/mail/subscription":
-            self._delete_mail_subscription(urlparse(self.path).query)
-        else:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "not found"))
+        """DELETE 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
+        self._dispatch("DELETE")
 
-    def do_GET(self) -> None:
-        """경로별로 처리 함수에 나눠 준다.
+    def _dispatch(self, method: str) -> None:
+        """모든 API 요청의 공통 입구: Host 검사 → 경로 표에서 처리 함수 찾기(없으면 404) → 처리 중 예상 못 한 예외는 500.
 
-        /api/usage는 전체 집계(요약 포함), /api/browsers는 사이트를 기록하는 브라우저 목록, /api/processes/<이름>/usage는 한 프로세스의 칸별
-        집계, /api/icons/<이름>은 아이콘 PNG, /api/sites는 사이트(도메인)별 집계,
-        /api/site-icons/<도메인>은 사이트 아이콘 PNG다.
+        처리 함수는 자기가 아는 실패(입력 오류·DB 문제·로그인 필요 등)를 스스로 응답한다. 여기서 잡는 것은 그 밖의 예외다 — 잡지 않으면
+        BaseHTTPRequestHandler가 연결을 끊어 화면에는 원인 모를 연결 오류로 보이고, 콘솔 없는 hub에서는 원인도 남지 않는다.
         """
+        self._response_started = False
         if not self._host_is_local():
             return
         parsed = urlparse(self.path)
-        if parsed.path == "/api/usage":
-            self._get_usage(parsed.query)
-        elif parsed.path == "/api/goals":
-            self._get_goals()
-        elif _ALERTS_PATH.fullmatch(parsed.path):
-            self._get_alerts(int(_ALERTS_PATH.fullmatch(parsed.path).group(1)))
-        elif _SCHEDULE_PATH.fullmatch(parsed.path):
-            self._get_schedule(int(_SCHEDULE_PATH.fullmatch(parsed.path).group(1)))
-        elif parsed.path == "/api/account":
-            self._send_account(200)
-        elif parsed.path == "/api/sync/plan":
-            self._get_sync_plan()
-        elif parsed.path == "/api/sync/status":
-            self._get_sync_status()
-        elif parsed.path == "/api/devices":
-            self._get_devices()
-        elif parsed.path == "/api/mail/subscription":
-            self._get_mail_subscription()
-        elif parsed.path == "/api/update":
-            self._send_json(200, self.update_checker.state())
-        elif parsed.path == "/api/goals/progress":
-            self._get_goal_progress(parsed.query)
-        elif parsed.path == "/api/goals/all-devices":
-            self._get_goal_totals(parsed.query)
-        elif parsed.path == "/api/processes":
-            self._get_tracked_processes()
-        elif parsed.path == "/api/tracked-sites":
-            self._get_tracked_sites()
-        elif parsed.path == "/api/browsers":
-            self._get_browsers()
-        elif parsed.path == "/api/sites":
-            self._get_site_usage(parsed.query)
-        elif parsed.path.startswith(_SITE_ICON_PATH_PREFIX):
-            self._get_site_icon(unquote(parsed.path[len(_SITE_ICON_PATH_PREFIX) :]))
-        elif parsed.path.startswith(_PROCESS_PATH_PREFIX) and parsed.path.endswith(
-            _PROCESS_USAGE_SUFFIX
-        ):
-            name = parsed.path[len(_PROCESS_PATH_PREFIX) : -len(_PROCESS_USAGE_SUFFIX)]
-            self._get_process_usage(unquote(name), parsed.query)
-        elif parsed.path.startswith(_ICON_PATH_PREFIX):
-            self._get_icon(unquote(parsed.path[len(_ICON_PATH_PREFIX) :]))
-        else:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "not found"))
+        route, match = _find_route(method, parsed.path)
+        if route is None:
+            self._send_error(404, api_error.NOT_FOUND, "not found")
+            return
+        try:
+            route.handle(self, match, parsed.query)
+        except Exception:
+            logger.exception("%s %s를 처리하다 예상하지 못한 오류가 났습니다.", method, loggable_path(parsed.path))
+            if self._response_started:
+                self.close_connection = True  # 응답을 이미 보내기 시작했다 — 덧붙이지 않고 연결을 닫는다
+            else:
+                self._send_error(500, api_error.INTERNAL, "요청을 처리하지 못했습니다.")
 
     def _recorded_process_names(self) -> list[str] | None:
         """recorder가 기록한 프로세스 이름들. DB를 못 읽으면 503을 보내고 None."""
@@ -607,9 +604,7 @@ class _Handler(BaseHTTPRequestHandler):
             payload = self.account.snapshot()
         except Exception as error:  # 자격 증명 관리자 등 환경 문제 — 다른 API에 영향 없이 이 응답만 실패한다
             logger.error("계정 상태를 읽지 못했습니다: %s", type(error).__name__)
-            self._send_json(
-                503, api_error.error_body(api_error.UNAVAILABLE, "계정 상태를 읽지 못했습니다.")
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "계정 상태를 읽지 못했습니다.")
             return
         self._send_json(
             status,
@@ -649,26 +644,18 @@ class _Handler(BaseHTTPRequestHandler):
             return
         provider = body.get("provider")
         if set(body) != {"provider"} or not isinstance(provider, str):
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, "provider 칸 하나만 보내야 합니다.")
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "provider 칸 하나만 보내야 합니다.")
             return
         try:
             self.account.start_login(provider)
         except UnknownProvider:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, "지원하지 않는 로그인 방식입니다.")
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "지원하지 않는 로그인 방식입니다.")
             return
         except LoginInProgress:
-            self._send_json(
-                409, api_error.error_body(api_error.INVALID_REQUEST, "이미 로그인이 진행 중입니다.")
-            )
+            self._send_error(409, api_error.INVALID_REQUEST, "이미 로그인이 진행 중입니다.")
             return
         except SyncBusy:
-            self._send_json(
-                409, api_error.error_body(api_error.INVALID_REQUEST, "계정을 지우는 중이라 지금은 로그인할 수 없습니다. 잠시 뒤 다시 시도해 주세요.")
-            )
+            self._send_error(409, api_error.INVALID_REQUEST, "계정을 지우는 중이라 지금은 로그인할 수 없습니다. 잠시 뒤 다시 시도해 주세요.")
             return
         except AccountUnavailable:
             self._send_account_unavailable()
@@ -692,18 +679,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_account_unavailable()
             return
         except LogoutProblem as error:
-            self._send_json(500, api_error.error_body(api_error.INTERNAL, error.message))
+            self._send_error(500, api_error.INTERNAL, error.message)
             return
         self._send_account(200, {"revoked_on_server": revoked})
 
     def _send_sync_problem(self, problem: SyncProblem) -> None:
         """동기화 요청의 실패: 로그인이 필요하면 409, 결과를 알 수 없으면 504, 서버 문제면 503(사유는 사용자용 문장)."""
         if problem.signed_out:
-            self._send_json(409, api_error.error_body(api_error.INVALID_REQUEST, problem.message))
+            self._send_error(409, api_error.INVALID_REQUEST, problem.message)
         elif problem.uncertain:
-            self._send_json(STATUS_OUTCOME_UNKNOWN, api_error.error_body(api_error.UNAVAILABLE, problem.message))
+            self._send_error(STATUS_OUTCOME_UNKNOWN, api_error.UNAVAILABLE, problem.message)
         else:
-            self._send_json(503, api_error.error_body(api_error.UNAVAILABLE, problem.message))
+            self._send_error(503, api_error.UNAVAILABLE, problem.message)
 
     def _get_sync_plan(self) -> None:
         """GET /api/sync/plan — 로그인 직후 "무엇을 서버에 올릴까요?" 확인 창의 내용(서버 목록과 이 PC 목록을 견준 것)."""
@@ -739,12 +726,8 @@ class _Handler(BaseHTTPRequestHandler):
             or len(accepted) > MAX_SYNC_CHOICES
             or not all(isinstance(key, str) and 0 < len(key) <= MAX_SYNC_KEY_LENGTH for key in accepted)
         ):
-            self._send_json(
-                400,
-                api_error.error_body(
-                    api_error.INVALID_REQUEST,
-                    "accepted(항목 이름 목록), email·session(확인한 로그인) 칸만 보내야 합니다.",
-                ),
+            self._send_error(
+                400, api_error.INVALID_REQUEST, "accepted(항목 이름 목록), email·session(확인한 로그인) 칸만 보내야 합니다."
             )
             return
         try:
@@ -753,7 +736,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_account_unavailable()
             return
         except SyncBusy:
-            self._send_json(409, api_error.error_body(api_error.INVALID_REQUEST, "이미 동기화를 처리하는 중입니다."))
+            self._send_error(409, api_error.INVALID_REQUEST, "이미 동기화를 처리하는 중입니다.")
             return
         except SyncProblem as problem:
             self._send_sync_problem(problem)
@@ -808,10 +791,7 @@ class _Handler(BaseHTTPRequestHandler):
             or len(emails[0]) > MAX_EMAIL_LENGTH
             or not 0 < len(sessions[0]) <= MAX_SESSION_KEY_LENGTH
         ):
-            self._send_json(
-                400,
-                api_error.error_body(api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다."),
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다.")
             return
         confirmed = emails[0] or None  # 빈 값은 "이메일을 알 수 없는 로그인"이다
         try:
@@ -837,9 +817,7 @@ class _Handler(BaseHTTPRequestHandler):
             or not _optional_text(email, MAX_EMAIL_LENGTH)
             or not (isinstance(session, str) and 0 < len(session) <= MAX_SESSION_KEY_LENGTH)
         ):
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, "email과 session 칸만 보내야 합니다.")
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session 칸만 보내야 합니다.")
             return
         try:
             result = self.account.delete_account(self.goals_db_path, email, session)
@@ -847,7 +825,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_account_unavailable()
             return
         except SyncBusy:
-            self._send_json(409, api_error.error_body(api_error.INVALID_REQUEST, "다른 동기화 작업을 처리하는 중입니다."))
+            self._send_error(409, api_error.INVALID_REQUEST, "다른 동기화 작업을 처리하는 중입니다.")
             return
         except SyncProblem as problem:
             self._send_sync_problem(problem)
@@ -932,10 +910,7 @@ class _Handler(BaseHTTPRequestHandler):
             or len(emails[0]) > MAX_EMAIL_LENGTH
             or not 0 < len(sessions[0]) <= MAX_SESSION_KEY_LENGTH
         ):
-            self._send_json(
-                400,
-                api_error.error_body(api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다."),
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다.")
             return
         confirmed = emails[0] or None
 
@@ -951,9 +926,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send_account_unavailable(self) -> None:
         """계정 기능을 쓸 수 없는 환경(cloud 없음)의 요청에 503."""
-        self._send_json(
-            503, api_error.error_body(api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없습니다.")
-        )
+        self._send_error(503, api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없습니다.")
 
     # --- 새 버전 확인(docs/updates.md) ---
 
@@ -978,10 +951,7 @@ class _Handler(BaseHTTPRequestHandler):
         enabled = set(body) == {"enabled"} and isinstance(body["enabled"], bool)
         dismissed = set(body) == {"dismissed"} and isinstance(body["dismissed"], str) and len(body["dismissed"]) <= 64
         if not (enabled or dismissed):
-            self._send_json(
-                400,
-                api_error.error_body(api_error.INVALID_REQUEST, "enabled(true/false) 또는 dismissed(버전) 하나만 보내야 합니다."),
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "enabled(true/false) 또는 dismissed(버전) 하나만 보내야 합니다.")
             return
         try:
             state = (
@@ -990,10 +960,10 @@ class _Handler(BaseHTTPRequestHandler):
                 else self.update_checker.dismiss(body["dismissed"])
             )
         except ValueError:
-            self._send_json(400, api_error.error_body(api_error.INVALID_REQUEST, "dismissed는 버전이어야 합니다."))
+            self._send_error(400, api_error.INVALID_REQUEST, "dismissed는 버전이어야 합니다.")
             return
         except UpdateSettingsFailed as error:
-            self._send_json(503, api_error.error_body(api_error.UNAVAILABLE, str(error)))
+            self._send_error(503, api_error.UNAVAILABLE, str(error))
             return
         self._send_json(200, state)
 
@@ -1004,22 +974,16 @@ class _Handler(BaseHTTPRequestHandler):
             return
         link = body.get("link")
         if set(body) != {"link"} or not isinstance(link, str):
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, "link 칸 하나만 보내야 합니다.")
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "link 칸 하나만 보내야 합니다.")
             return
         outcome = self.link_opener(link)
         if outcome == LINK_OPENED:
             self._send_empty(204)
         elif outcome == LINK_FAILED:
             # 화면이 직접 열기를 시도할 수 있게 실패를 알린다(204로 답하면 열린 줄 안다).
-            self._send_json(
-                503, api_error.error_body(api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
         else:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
 
     def _get_goals(self) -> None:
         """저장된 목표 목록."""
@@ -1032,7 +996,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_json(200, {"goals": [goal_json(goal) for goal in goals]})
 
     def _not_found(self, what: str) -> None:
-        self._send_json(404, api_error.error_body(api_error.NOT_FOUND, f"{what} not found"))
+        self._send_error(404, api_error.NOT_FOUND, f"{what} not found")
 
     def _get_alerts(self, goal_id: int) -> None:
         """GET /api/goals/<id>/alerts — 목표의 알림 규칙들(만든 순서)."""
@@ -1158,18 +1122,13 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             start, end = _usage_bounds(parse_qs(raw_query))
         except ValueError as exc:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, str(exc))
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
         try:
             days = days_between(start, end)
         except (OverflowError, OSError, ValueError):
             # 이 PC의 시간대로 바꿀 수 없는 먼 날짜(Windows는 1970년 이전도 OSError)다. 처리하지 않으면 응답 없이 연결이 끊긴다.
-            self._send_json(
-                400,
-                api_error.error_body(api_error.INVALID_REQUEST, "start/end가 이 PC의 시간대로 바꿀 수 있는 날짜 범위를 벗어났습니다."),
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, "start/end가 이 PC의 시간대로 바꿀 수 있는 날짜 범위를 벗어났습니다.")
             return
         try:
             with GoalStore(self.goals_db_path) as store:
@@ -1227,7 +1186,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             start_day, end_day = _day_bounds(parse_qs(raw_query))
         except ValueError as exc:
-            self._send_json(400, api_error.error_body(api_error.INVALID_REQUEST, str(exc)))
+            self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
         try:
             result = self.account.goal_totals(self.goals_db_path, start_day, end_day)
@@ -1281,7 +1240,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(400, validation_error_body(error))
             return
         except GoalNotFoundError:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "goal not found"))
+            self._send_error(404, api_error.NOT_FOUND, "goal not found")
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -1300,7 +1259,7 @@ class _Handler(BaseHTTPRequestHandler):
             with GoalStore(self.goals_db_path) as store:
                 store.delete(goal_id)
         except GoalNotFoundError:
-            self._send_json(404, api_error.error_body(api_error.NOT_FOUND, "goal not found"))
+            self._send_error(404, api_error.NOT_FOUND, "goal not found")
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -1316,9 +1275,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             start, end = _usage_bounds(parse_qs(raw_query))
         except ValueError as exc:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, str(exc))
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
 
         try:
@@ -1329,10 +1286,7 @@ class _Handler(BaseHTTPRequestHandler):
                 conn.close()
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_json(
-                503,
-                api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
             return
 
         self._send_json(200, payload)
@@ -1361,9 +1315,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not process:
                 raise ValueError("process가 필요합니다.")
         except ValueError as exc:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, str(exc))
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
 
         try:
@@ -1375,10 +1327,7 @@ class _Handler(BaseHTTPRequestHandler):
         except sqlite3.OperationalError as exc:
             if not _is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_json(
-                    503,
-                    api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-                )
+                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
             payload = {
                 "start": start.isoformat(),
@@ -1387,10 +1336,7 @@ class _Handler(BaseHTTPRequestHandler):
             }
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_json(
-                503,
-                api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
             return
 
         self._send_json(200, payload)
@@ -1417,18 +1363,12 @@ class _Handler(BaseHTTPRequestHandler):
         except sqlite3.OperationalError as exc:
             if not _is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_json(
-                    503,
-                    api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-                )
+                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
             known = None
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_json(
-                503,
-                api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
             return
 
         self._send_icon(
@@ -1441,9 +1381,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             edges = _usage_edges(parse_qs(raw_query))
         except ValueError as exc:
-            self._send_json(
-                400, api_error.error_body(api_error.INVALID_REQUEST, str(exc))
-            )
+            self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
 
         try:
@@ -1459,16 +1397,11 @@ class _Handler(BaseHTTPRequestHandler):
                 conn.close()
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_json(
-                503,
-                api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
             return
 
         if payload is None:
-            self._send_json(
-                404, api_error.error_body(api_error.NOT_FOUND, "process not found")
-            )
+            self._send_error(404, api_error.NOT_FOUND, "process not found")
             return
         self._send_json(200, payload)
 
@@ -1495,20 +1428,14 @@ class _Handler(BaseHTTPRequestHandler):
         except sqlite3.OperationalError as exc:
             if "no such column: exe_path" not in str(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_json(
-                    503,
-                    api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-                )
+                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
             # 새 recorder가 컬럼을 추가하기 전의 옛 DB — hub는 읽기 전용이라 직접 고치지
             # 않고, 경로가 없는 것(아이콘 없음)으로 취급한다.
             row = None
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_json(
-                503,
-                api_error.error_body(api_error.UNAVAILABLE, "database unavailable"),
-            )
+            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
             return
 
         self._send_icon(
@@ -1522,19 +1449,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send_icon_denied(self) -> None:
         """UI가 아닌 곳의 아이콘 요청. "아이콘 없음"과 같은 모양의 404지만 캐시하지 않는다."""
-        self._send_json(
-            404,
-            api_error.error_body(api_error.NOT_FOUND, "icon not found"),
-            {"Cache-Control": "no-store"},
-        )
+        self._send_error(404, api_error.NOT_FOUND, "icon not found", {"Cache-Control": "no-store"})
 
     def _send_icon(self, icon: tuple[str, bytes] | None, max_age_seconds: int) -> None:
         """(키, PNG)를 캐시 헤더와 함께 보낸다. None이면 404(짧게 캐시)."""
         if icon is None:
-            self._send_json(
-                404,
-                api_error.error_body(api_error.NOT_FOUND, "icon not found"),
-                {"Cache-Control": f"private, max-age={_ICON_MISSING_MAX_AGE_SECONDS}"},
+            self._send_error(
+                404, api_error.NOT_FOUND, "icon not found", {"Cache-Control": f"private, max-age={_ICON_MISSING_MAX_AGE_SECONDS}"}
             )
             return
 
