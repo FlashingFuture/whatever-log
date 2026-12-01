@@ -12,7 +12,8 @@
 """
 
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta, tzinfo
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta, tzinfo
 
 from goals.models import Goal
 from goals.store import GoalStore
@@ -44,6 +45,43 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
             for snap in snapshots
         ]
     return [goal for goal in current if goal.applies_on(day)]
+
+
+def goals_counting_on(store: GoalStore, day: date, current: Sequence[Goal]) -> list[Goal]:
+    """그날 수행 시간을 세는 목표와 **그날의 연결**(goals.progress의 분자). 지금 있는 목표 중 그날 기간 안인 것이고, 요일과는 무관하다
+    (쉬는 날의 시간도 센다). 그날을 기록했으면 그날의 연결로, 아니면(마지막으로 바꾼 뒤의 날) 지금 연결로 센다.
+
+    연결을 나중에 바꿔도 지난 날의 수행 시간이 바뀌지 않게 하려는 것이다 — 목표량(goals_for_day)과 같은 원칙. 그날 아직 없던 목표는 센 것이 없다.
+    """
+    links = store.day_links(day)
+    counting: list[Goal] = []
+    for goal in current:
+        if not goal.covers(day):
+            continue
+        if links is None:
+            counting.append(goal)
+        elif goal.id in links:
+            processes, sites = links[goal.id]
+            counting.append(replace(goal, processes=processes, sites=sites))
+    return counting
+
+
+def counting_segments(store: GoalStore, days: Sequence[date], current: Sequence[Goal]) -> list[tuple[list[date], list[Goal]]]:
+    """연속된 날 중 세는 목표·연결이 같은 날끼리 묶는다(그날의 연결, goals_counting_on). 조각마다 활동 시간을 한 번만 재면 된다 —
+    연결을 바꾼 적이 없는 구간은 한 조각이다."""
+    segments: list[tuple[list[date], list[Goal]]] = []
+    for day in days:
+        counting = goals_counting_on(store, day, current)
+        if segments and segments[-1][1] == counting and segments[-1][0][-1] + timedelta(days=1) == day:
+            segments[-1][0].append(day)
+        else:
+            segments.append(([day], counting))
+    return segments
+
+
+def local_midnight(day: date, tz: tzinfo | None = None) -> datetime:
+    """그날 0시(tz 기준, 기본은 이 PC의 시간대) — days_between과 같은 날짜 경계. 서머타임 날도 그날의 자정을 직접 구한다."""
+    return datetime.combine(day, time.min, tzinfo=tz) if tz is not None else datetime.combine(day, time.min).astimezone()
 
 
 def days_between(start: datetime, end: datetime, tz: tzinfo | None = None) -> list[date]:

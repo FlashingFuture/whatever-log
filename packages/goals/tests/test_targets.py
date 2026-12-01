@@ -278,3 +278,64 @@ def test_a_rest_day_stays_a_rest_day_after_the_goal_starts_covering_that_weekday
     assert store.snapshot_recorded(saturday) and store.snapshots(saturday) == []
     assert period_target_minutes(store, [saturday]) == {goal.id: 0}
     assert period_target_minutes(store, [saturday + timedelta(days=1)]) == {goal.id: 60}  # 오늘부터는 새 설정
+
+
+# --- 수행 시간(분자)도 그날의 연결로 센다 ---
+
+
+def test_the_links_of_a_past_day_stay_after_relinking(store, clock) -> None:
+    from goals import goals_counting_on
+
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    tuesday = MONDAY + timedelta(days=1)
+    _at(clock, tuesday)
+    store.update(goal.id, name="공부", daily_target_minutes=60, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Zoom.exe"], sites=[])
+
+    current = store.list_goals()
+    assert [g.processes for g in goals_counting_on(store, MONDAY, current)] == [("Code.exe",)]
+    assert [g.processes for g in goals_counting_on(store, tuesday, current)] == [("Zoom.exe",)]
+    assert [g.processes for g in goals_counting_on(store, tuesday + timedelta(days=3), current)] == [("Zoom.exe",)]  # 기록 없는 날 = 지금 연결
+
+
+def test_a_rest_day_still_has_that_days_links(store, clock) -> None:
+    """월요일만 적용하는 목표라도 쉬는 날(일요일)의 시간은 센다 — 그날의 연결도 남아야 연결을 바꾼 뒤에 그날이 바뀌지 않는다."""
+    from goals import goals_counting_on
+
+    sunday = MONDAY + timedelta(days=6)
+    _at(clock, MONDAY)
+    goal = _make(store, "월요일만", 60, [0], "Code.exe")
+    _at(clock, sunday + timedelta(days=1))
+    store.update(goal.id, name="월요일만", daily_target_minutes=60, weekdays=[0], processes=["Zoom.exe"], sites=[])
+
+    assert store.snapshots(sunday) == []  # 그날 적용된 목표는 없었다
+    assert [g.processes for g in goals_counting_on(store, sunday, store.list_goals())] == [("Code.exe",)]
+
+
+def test_a_goal_that_did_not_exist_yet_counts_nothing_on_earlier_recorded_days(store, clock) -> None:
+    from goals import goals_counting_on
+
+    _at(clock, MONDAY)
+    _make(store, "먼저", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    _at(clock, MONDAY + timedelta(days=2))
+    later = _make(store, "나중", 60, [0, 1, 2, 3, 4, 5, 6], "Zoom.exe")  # 월·화는 이 목표 없이 굳는다
+
+    counting = goals_counting_on(store, MONDAY, store.list_goals())
+    assert later.id not in {g.id for g in counting}
+
+
+def test_days_with_the_same_links_are_measured_as_one_segment(store, clock) -> None:
+    from goals import counting_segments
+
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    week = _week(MONDAY)
+    assert [len(days) for days, _ in counting_segments(store, week, store.list_goals())] == [7]  # 바꾼 적이 없으면 한 번
+
+    _at(clock, MONDAY + timedelta(days=3))
+    store.update(goal.id, name="공부", daily_target_minutes=60, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Zoom.exe"], sites=[])
+    segments = counting_segments(store, week, store.list_goals())
+    assert [(len(days), [g.processes for g in goals]) for days, goals in segments] == [
+        (3, [("Code.exe",)]),  # 월~수: 그때의 연결
+        (4, [("Zoom.exe",)]),  # 목~일: 오늘(기록)과 그 뒤(기록 없음 = 지금) — 연결이 같아 한 조각
+    ]

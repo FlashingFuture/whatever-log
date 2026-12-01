@@ -139,6 +139,16 @@ CREATE TABLE IF NOT EXISTS goal_snapshot_days (
     day TEXT PRIMARY KEY
 );
 
+-- 기록한 날마다 그날 기간 안에 있던 **모든** 목표의 연결(요일과 무관). 수행 시간은 적용 요일이 아닌 날의 시간도 세므로(goals.progress), 쉬는 날에도
+-- 그날의 연결이 필요하다 — goal_snapshot_targets는 그날 적용된 목표의 것만 있다. 목표가 지워져도 남는다(과거 기록).
+CREATE TABLE IF NOT EXISTS goal_day_links (
+    day TEXT NOT NULL,
+    goal_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
+    name TEXT NOT NULL,
+    PRIMARY KEY (day, goal_id, kind, name)
+);
+
 -- 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes 미만이면 알린다. target_name이 NULL이면 목표 전체가 대상이다.
 CREATE TABLE IF NOT EXISTS goal_alerts (
     id INTEGER PRIMARY KEY,
@@ -1129,7 +1139,14 @@ class GoalStore:
         recorded_at = self._timestamp()
         self._conn.execute("INSERT OR IGNORE INTO goal_snapshot_days (day) VALUES (?)", (key,))
         self._conn.execute("DELETE FROM goal_snapshots WHERE day = ?", (key,))
+        self._conn.execute("DELETE FROM goal_day_links WHERE day = ?", (key,))
         for goal in self.list_goals():
+            if goal.covers(day):  # 그날의 연결은 요일과 무관하게 남긴다(수행 시간은 쉬는 날의 시간도 센다)
+                self._conn.executemany(
+                    "INSERT INTO goal_day_links (day, goal_id, kind, name) VALUES (?, ?, ?, ?)",
+                    [(key, goal.id, _KIND_PROCESS, process) for process in goal.processes]
+                    + [(key, goal.id, _KIND_SITE, _site_name(site)) for site in goal.sites],
+                )
             if not goal.applies_on(day):  # 요일이 아니거나 기간 밖이면 그날의 목표가 아니다
                 continue
             self._conn.execute(
@@ -1208,6 +1225,24 @@ class GoalStore:
                 raise ValueError(f"{latest.isoformat()}까지 기록된 스냅샷이 있어 더 이른 날({today.isoformat()})은 바꿀 수 없습니다(지난 날은 확정).")
             self._write_snapshot(today)
         return self.snapshots(today)
+
+    def day_links(self, day: date) -> dict[int, tuple[tuple[str, ...], tuple[SiteTarget, ...]]] | None:
+        """그날 목표마다의 연결(프로세스, 사이트). 그날을 기록하지 않았으면 None — 마지막으로 바꾼 뒤의 날이라 지금 연결이 곧 그날의 연결이다.
+
+        기록한 날에 목표가 없으면(그날 기간 밖이었거나 연결이 없었거나 아직 없던 목표) 그 목표는 그날 센 것이 없다.
+        """
+        if not self.snapshot_recorded(day):
+            return None
+        grouped: dict[int, tuple[list[str], list[str]]] = {}
+        for goal_id, kind, name in self._conn.execute(
+            "SELECT goal_id, kind, name FROM goal_day_links WHERE day = ?", (day.isoformat(),)
+        ):
+            processes, sites = grouped.setdefault(goal_id, ([], []))
+            (processes if kind == _KIND_PROCESS else sites).append(name)
+        return {
+            goal_id: (_sorted_by_key(processes), _sites_from_names(sites))
+            for goal_id, (processes, sites) in grouped.items()
+        }
 
     def snapshots(self, day: date) -> list[GoalSnapshot]:
         """그날의 스냅샷들(목표 id 순). 기록이 없거나 그날 적용된 목표가 없었으면 빈 목록 — 둘은 snapshot_recorded로 가린다."""
