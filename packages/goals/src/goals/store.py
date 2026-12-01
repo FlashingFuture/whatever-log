@@ -1175,14 +1175,14 @@ class GoalStore:
         ).fetchone()
         return bool(row[0])
 
-    def _freeze_past_days(self) -> None:
+    def _freeze_past_days(self, until: date | None = None) -> None:
         """(쓰기 트랜잭션 안, 목표를 바꾸기 직전) 마지막 스냅샷 다음 날부터 어제까지를 **지금(바꾸기 전) 설정**으로 기록한다.
 
         그 사이에는 목표를 바꾼 적이 없으므로(바꿀 때마다 그날이 기록된다) 지금 설정이 곧 그날들의 설정이다 — 메운 기록은 정확하다.
         스냅샷이 하나도 없으면(이 기능 전의 데이터) 가장 먼저 만든 목표의 날부터 메운다. 그 전의 바뀐 이력은 알 수 없으니 지금 설정이 가장 나은
         추정이고, 지금까지 화면이 보여 주던 값과 같다 — 앞으로 바꿔도 그 날들은 더 바뀌지 않는다.
         """
-        today = self._local_today()
+        today = self._local_today() if until is None else until
         latest = self._latest_snapshot_day()
         if latest is not None:
             day = latest + timedelta(days=1)
@@ -1223,6 +1223,8 @@ class GoalStore:
             latest = self._latest_snapshot_day()
             if latest is not None and today < latest:
                 raise ValueError(f"{latest.isoformat()}까지 기록된 스냅샷이 있어 더 이른 날({today.isoformat()})은 바꿀 수 없습니다(지난 날은 확정).")
+            # 마지막 기록과 오늘 사이의 빈 날을 먼저 메운다 — 오늘을 먼저 쓰면 그 날들은 영영 "기록 없음"으로 남아 나중 설정으로 다시 계산된다.
+            self._freeze_past_days(until=today)
             self._write_snapshot(today)
         return self.snapshots(today)
 

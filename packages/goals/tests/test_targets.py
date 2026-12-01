@@ -339,3 +339,37 @@ def test_days_with_the_same_links_are_measured_as_one_segment(store, clock) -> N
         (3, [("Code.exe",)]),  # 월~수: 그때의 연결
         (4, [("Zoom.exe",)]),  # 목~일: 오늘(기록)과 그 뒤(기록 없음 = 지금) — 연결이 같아 한 조각
     ]
+
+
+def test_setting_a_start_date_later_keeps_the_days_before_it(store, clock) -> None:
+    """기간 없던 목표에 목요일부터의 기간을 정해도 월~수는 그때처럼 센다 — 지난 날을 지금 기간으로 다시 거르지 않는다."""
+    from goals import goals_counting_on
+
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    thursday = MONDAY + timedelta(days=3)
+    _at(clock, thursday)
+    store.update(
+        goal.id, name="공부", daily_target_minutes=60, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[],
+        start_date=thursday.isoformat(), end_date=(thursday + timedelta(days=10)).isoformat(), today=thursday,
+    )
+
+    assert period_target_minutes(store, _week(MONDAY)[:3]) == {goal.id: 60 * 3}
+    assert [g.id for g in goals_counting_on(store, MONDAY, store.list_goals())] == [goal.id]
+    # 기록 없는 앞날은 지금 기간으로 정한다: 기간이 끝난 뒤의 날은 세지 않는다
+    after_end = thursday + timedelta(days=11)
+    assert period_target_minutes(store, [after_end]) == {goal.id: 0}
+    assert goals_counting_on(store, after_end, store.list_goals()) == []
+
+
+def test_snapshot_today_fills_the_gap_before_recording_today(store, clock) -> None:
+    """마지막 기록(월)과 오늘(토) 사이의 화~금을 먼저 메운다 — 오늘을 먼저 쓰면 그 날들은 영영 기록 없음으로 남는다."""
+    _at(clock, MONDAY)
+    goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
+    saturday = MONDAY + timedelta(days=5)
+    _at(clock, saturday)
+    store.snapshot_today(saturday)
+    store.update(goal.id, name="공부", daily_target_minutes=10, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
+
+    assert all(store.snapshot_recorded(day) for day in _week(MONDAY)[:6])
+    assert period_target_minutes(store, _week(MONDAY)[1:5]) == {goal.id: 60 * 4}

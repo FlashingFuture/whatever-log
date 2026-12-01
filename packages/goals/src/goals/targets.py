@@ -24,13 +24,12 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
 
     기록하지 않은 날은 마지막으로 목표를 바꾼 뒤의 날이다 — 그 뒤로 바뀐 적이 없으니 지금 설정이 곧 그날의 설정이다(GoalStore의 하루 스냅샷).
 
-    기간은 **지금 목표의 기간**으로 판단한다 — 스냅샷이 있는 날이어도 지금 기간 밖이면 그 목표는 그날의 목표가 아니다(기간 밖의 날은 목표량과
-    달성 시간 모두에서 뺀다는 규칙이 스냅샷보다 우선한다. 스냅샷에는 기간이 없다). 지금 없는(지운) 목표의 스냅샷은 그대로 둔다.
+    기간도 그날의 것이다: 기록은 그날 기간 안이던 목표만 담으므로, 기록한 날을 **지금 기간으로 다시 거르지 않는다** — 시작일을 오늘 이후로 옮겨도
+    지난 날의 목표량은 그대로다(시작일을 오늘 이후로만 정하게 한 것과 같은 원칙). 기록하지 않은 날만 지금 목표의 요일·기간으로 정한다.
+    지금 없는(지운) 목표의 스냅샷은 그대로 둔다.
     """
     if store.snapshot_recorded(day):
         snapshots = store.snapshots(day)
-        by_id = {goal.id: goal for goal in current}
-        snapshots = [snap for snap in snapshots if snap.goal_id not in by_id or by_id[snap.goal_id].covers(day)]
         return [
             Goal(
                 id=snap.goal_id,
@@ -48,18 +47,18 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
 
 
 def goals_counting_on(store: GoalStore, day: date, current: Sequence[Goal]) -> list[Goal]:
-    """그날 수행 시간을 세는 목표와 **그날의 연결**(goals.progress의 분자). 지금 있는 목표 중 그날 기간 안인 것이고, 요일과는 무관하다
-    (쉬는 날의 시간도 센다). 그날을 기록했으면 그날의 연결로, 아니면(마지막으로 바꾼 뒤의 날) 지금 연결로 센다.
+    """그날 수행 시간을 세는 목표와 **그날의 연결**(goals.progress의 분자). 요일과는 무관하다(쉬는 날의 시간도 센다).
+    그날을 기록했으면 그날 기간 안이던 목표와 그날의 연결로(지금 기간으로 다시 거르지 않는다 — goals_for_day와 같다), 아니면(마지막으로 바꾼 뒤의 날)
+    지금 목표 중 그날 기간 안인 것과 지금 연결로 센다.
 
     연결을 나중에 바꿔도 지난 날의 수행 시간이 바뀌지 않게 하려는 것이다 — 목표량(goals_for_day)과 같은 원칙. 그날 아직 없던 목표는 센 것이 없다.
     """
     links = store.day_links(day)
     counting: list[Goal] = []
     for goal in current:
-        if not goal.covers(day):
-            continue
         if links is None:
-            counting.append(goal)
+            if goal.covers(day):
+                counting.append(goal)
         elif goal.id in links:
             processes, sites = links[goal.id]
             counting.append(replace(goal, processes=processes, sites=sites))
