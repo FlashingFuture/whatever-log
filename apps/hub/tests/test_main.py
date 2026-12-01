@@ -1,5 +1,6 @@
 import json
 import logging
+import socket
 import sqlite3
 import sys
 import threading
@@ -204,9 +205,17 @@ def test_an_error_after_the_response_started_does_not_send_a_second_response(run
         raise RuntimeError("응답 뒤 고장")
 
     monkeypatch.setattr(_Handler, "_get_browsers", answers_then_breaks)
-    with urllib.request.urlopen(f"{running_server}/api/browsers", timeout=2) as response:
-        assert response.status == 200
-        assert json.loads(response.read()) == {"browsers": []}
+    # urllib은 Content-Length만큼만 읽어 뒤에 덧붙은 응답을 보지 못한다 — 소켓에서 연결이 닫힐 때까지 받은 바이트를 모두 본다.
+    port = urllib.parse.urlsplit(running_server).port
+    with socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
+        connection.sendall(b"GET /api/browsers HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        received = b""
+        while chunk := connection.recv(4096):
+            received += chunk
+
+    head, _, body = received.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.0 200")
+    assert body == json.dumps({"browsers": []}).encode("utf-8")  # 뒤에 아무것도 붙지 않았다
 
 
 def test_main_exits_with_already_running_code_when_lock_is_held(tmp_path, monkeypatch) -> None:
