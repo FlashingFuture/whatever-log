@@ -64,3 +64,28 @@ def test_a_goal_without_a_period_is_sent_for_every_day(tmp_path) -> None:
     _record_chrome_on(recorder_db, DAY)
     with _store(tmp_path) as store:
         assert [entry.day for entry in day_entries(store, recorder_db, [DAY])] == [DAY.isoformat()]
+
+
+def test_a_past_days_minutes_use_that_days_links_after_relinking(tmp_path) -> None:
+    recorder_db = tmp_path / "recorder.db"
+    _record_chrome_on(recorder_db, DAY)
+    clock = [datetime.combine(DAY, datetime.min.time(), tzinfo=LOCAL) + timedelta(hours=9)]
+    with GoalStore(tmp_path / "goals.db", now=lambda: clock[0]) as store:
+        goal = store.create(name="공부", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["chrome.exe"], known_processes=["chrome.exe"])
+        clock[0] += timedelta(days=1)
+        store.update(goal.id, name="공부", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["Code.exe"], sites=[], known_processes=["Code.exe"])
+        [entry] = day_entries(store, recorder_db, [DAY])
+        assert (entry.day, entry.minutes) == (DAY.isoformat(), 5)  # 그날은 chrome.exe가 연결돼 있었다
+
+
+def test_an_applied_goal_with_no_links_that_day_still_sends_its_target(tmp_path) -> None:
+    """그날 적용됐지만 연결이 없던 목표도 "목표 60분 중 0분" 줄을 보낸다(그날의 연결 표에는 줄이 없다)."""
+    recorder_db = tmp_path / "recorder.db"
+    _record_chrome_on(recorder_db, DAY)
+    clock = [datetime.combine(DAY, datetime.min.time(), tzinfo=LOCAL) + timedelta(hours=9)]
+    with GoalStore(tmp_path / "goals.db", now=lambda: clock[0]) as store:
+        goal = store.create(name="빈 목표", daily_target_minutes=60, weekdays=ALL_DAYS, processes=[])
+        clock[0] += timedelta(days=1)
+        store.update(goal.id, name="빈 목표", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["chrome.exe"], sites=[], known_processes=["chrome.exe"])
+        [entry] = day_entries(store, recorder_db, [DAY])
+        assert (entry.minutes, entry.target_minutes) == (0, 60)

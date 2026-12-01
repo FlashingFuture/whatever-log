@@ -46,10 +46,11 @@ from goals import (
     GoalStore,
     GoalValidationError,
     SchemaVersionError,
+    counting_segments,
     days_between,
-    period_window,
     is_valid_domain,
     is_valid_process_name,
+    local_midnight,
     period_target_minutes,
 )
 from hub.account_service import (
@@ -1175,44 +1176,45 @@ class _Handler(BaseHTTPRequestHandler):
                 goals = store.list_goals()
                 # 달성률의 분모: 구간의 각 날짜(이 PC의 시간대)에 그날 적용된 목표의 하루 목표 분을 더한 것(정의는 goals.targets)
                 targets = period_target_minutes(store, days)
+                # 분자: 날마다 그날의 연결로 센다. 연결(과 기간 안인 목표)이 같은 연속된 날은 한 조각이라, 바꾼 적이 없으면 한 번만 잰다.
+                segments = counting_segments(store, days, goals)
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
         try:
             conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
             try:
-                def sites_for(browsers: list[str], window_start: datetime, window_end: datetime) -> dict[str, list]:
-                    found: dict[str, list] = {}
-                    for browser in browsers:
+                measured = []
+                for segment_days, counting in segments:
+                    if not counting:
+                        continue  # 그 날들에 세는 목표가 없다(모두 기간 밖이거나 아직 없던 목표)
+                    window_start = max(start, local_midnight(segment_days[0]))
+                    window_end = min(end, local_midnight(segment_days[-1] + timedelta(days=1)))
+                    if window_start >= window_end:
+                        continue
+                    usage = usage_by_range(conn, window_start, window_end)
+                    sites: dict[tuple[str, str], float] = {}
+                    for browser in browsers_with_sites(counting):
                         try:
-                            found[browser] = site_usage_by_range(conn, browser, window_start, window_end)["by_site"]
+                            rows = site_usage_by_range(conn, browser, window_start, window_end)["by_site"]
                         except sqlite3.OperationalError as error:
                             if not _is_missing_site_schema(error):
                                 raise
-                            found[browser] = []  # 사이트 컬럼이 없는 옛 DB — 사이트 시간은 0이다
-                    return found
-
-                usage = usage_by_range(conn, start, end)
-                site_usage = sites_for(browsers_with_sites(goals), start, end)
-                # 기간이 있는 목표는 기간 안의 날만 센다: 구간과 기간의 겹침에서 그 목표의 사용량을 따로 잰다(겹치지 않으면 0).
-                windowed: dict[int, tuple] = {}
-                for goal in goals:
-                    if goal.start_date is None:
-                        continue
-                    window = period_window(goal, start, end)
-                    if window is None:
-                        windowed[goal.id] = (None, {})
-                        continue
-                    windowed[goal.id] = (
-                        usage_by_range(conn, *window),
-                        sites_for(browsers_with_sites([goal]), *window),
+                            rows = []  # 사이트 컬럼이 없는 옛 DB — 사이트 시간은 0이다
+                        for row in rows:
+                            sites[(browser, row["domain"])] = row["active_seconds"]
+                    measured.append(
+                        (counting, {row["process"]: row["active_seconds"] for row in usage["by_process"]}, sites)
                     )
             finally:
                 conn.close()
         except sqlite3.Error as error:
             self._send_unavailable("집계 DB", error)
             return
-        self._send_json(200, progress_payload(goals, usage, site_usage, targets, windowed))
+        self._send_json(
+            200,
+            progress_payload(goals, start.astimezone(UTC).isoformat(), end.astimezone(UTC).isoformat(), measured, targets),
+        )
 
     def _get_goal_totals(self, raw_query: str) -> None:
         """GET /api/goals/all-devices?from=YYYY-MM-DD&to=YYYY-MM-DD — 목표별 모든 기기의 수행 시간 합계(분, 끝날 포함).

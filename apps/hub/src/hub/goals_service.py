@@ -25,8 +25,9 @@ from goals import (
     ProgressSummary,
     ReportSchedule,
     TopTarget,
-    compute_progress_per_goal,
+    compute_progress_by_segments,
 )
+from goals.progress import Segment
 
 from common import api_error
 
@@ -212,45 +213,27 @@ def _date_json(day: Any) -> str | None:
 
 def progress_payload(
     goals: list[Goal],
-    usage: RangeUsage,
-    site_usage: Mapping[str, list[Any]] | None = None,
+    start: str,
+    end: str,
+    segments: list[Segment],
     targets: Mapping[int, int] | None = None,
-    windowed: Mapping[int, tuple[RangeUsage | None, Mapping[str, list[Any]]]] | None = None,
 ) -> dict[str, Any]:
-    """구간의 사용량(usage_by_range 결과)과 목표들로 목표별 수행 시간과 요약을 만든다.
+    """구간 [start, end)의 목표별 수행 시간과 요약을 만든다. start·end는 응답에 그대로 싣는 UTC ISO 시각이다.
 
-    site_usage는 브라우저 이름 → 그 브라우저의 사이트별 집계(site_usage_by_range의 by_site)다. 수행 시간의
-    정의(연결한 프로세스·사이트의 활성 시간 합)는 goals.compute_progress가 갖고 있다.
+    segments는 구간을 나눈 조각마다 (그 조각에서 세는 목표와 그 조각의 연결, 프로세스 이름 → 활성 초, (브라우저, 도메인) → 활성 초)다
+    (`goals.counting_segments`로 나누고 hub가 조각마다 잰다). 연결을 바꾼 목표는 날마다 그때 연결했던 것의 시간만 센다 — 정의는
+    goals.compute_progress_by_segments가 갖고 있다. 기간이 있는 목표는 기간 밖의 날이 조각에 들지 않아 그 날의 시간을 세지 않는다.
 
     targets는 목표 id → 구간의 목표량(분)이다(`goals.period_target_minutes`). 달성률(수행 시간 ÷ 목표량)의 분모라서 목표마다 `target_minutes`로
     싣고, 요약에는 그 합을 싣는다. 목표량을 모르면(주지 않음) 0이고, 0이면 화면은 달성률을 보이지 않는다.
-
-    windowed는 **기간이 있는 목표**의 목표 id → (그 목표의 기간 안에서만 잰 사용량, 사이트별 집계)다. 기간이 구간과 겹치지 않으면 사용량이 None(수행 시간 0).
-    기간이 있는 목표의 수행 시간은 기간 안의 날만 센다(목표량과 같은 규칙) — 이 목록에 없는 목표는 위의 전체 구간 사용량을 쓴다.
     """
-    active = {row["process"]: row["active_seconds"] for row in usage["by_process"]}
-    active_sites = {
-        (browser, row["domain"]): row["active_seconds"]
-        for browser, rows in (site_usage or {}).items()
-        for row in rows
-    }
-    def tables(goal: Goal) -> tuple[dict[str, float], dict[tuple[str, str], float]]:
-        """목표가 쓰는 활동 시간 표: 기간 창이 있으면 그 목표의 것, 없으면 전체 구간의 것."""
-        if windowed is None or goal.id not in windowed:
-            return active, active_sites
-        own_usage, own_sites = windowed[goal.id]
-        return (
-            {} if own_usage is None else {row["process"]: row["active_seconds"] for row in own_usage["by_process"]},
-            {(browser, row["domain"]): row["active_seconds"] for browser, rows in own_sites.items() for row in rows},
-        )
-
     progress: list[GoalProgress]
     summary: ProgressSummary
-    progress, summary = compute_progress_per_goal(goals, tables)
+    progress, summary = compute_progress_by_segments(goals, segments)
     by_id = {goal.id: goal for goal in goals}
     return {
-        "start": usage["start"],
-        "end": usage["end"],
+        "start": start,
+        "end": end,
         "goals": [
             {
                 "id": item.goal_id,
