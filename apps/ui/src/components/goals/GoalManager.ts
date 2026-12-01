@@ -9,6 +9,7 @@ import {
   type SiteLink,
   updateGoal,
 } from "../../api";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import {
   addProcess,
   addSite,
@@ -55,7 +56,7 @@ export interface GoalManagerProps {
 }
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorText(error, HUB_UNREACHABLE_TEXT);
 }
 
 function paragraph(text: string, className?: string): HTMLParagraphElement {

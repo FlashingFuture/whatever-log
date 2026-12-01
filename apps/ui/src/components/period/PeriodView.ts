@@ -1,3 +1,4 @@
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import {
   anchorForUnitChange,
   CURRENT_PERIOD_HINT,
@@ -335,5 +336,5 @@ function restoreFocus(root: HTMLElement, key: string | null): void {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorText(error, HUB_UNREACHABLE_TEXT);
 }

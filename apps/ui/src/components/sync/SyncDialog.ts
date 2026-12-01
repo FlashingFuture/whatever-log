@@ -7,6 +7,7 @@ import {
   type SyncPlan,
   type SyncResult,
 } from "../../api";
+import { errorText } from "../../lib/errorText";
 import { PRIVACY_DOC_URL } from "../../lib/links";
 import {
   errorLines,
@@ -55,9 +56,7 @@ function paragraph(text: string, className?: string): HTMLParagraphElement {
 }
 
 function message(error: unknown): string {
-  return error instanceof ApiError && error.message
-    ? error.message
-    : "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+  return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
 }
 
 function privacyLink(): HTMLAnchorElement {
