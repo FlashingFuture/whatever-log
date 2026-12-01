@@ -13,11 +13,10 @@ import logging
 import sys
 from pathlib import Path
 
-from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path
 from supervision.log_setup import configure_logging
-from supervision.supervisor import supervise
+from supervision.supervisor import standard_exit_classifier, supervise
 
 DEFAULT_LOG_PATH = data_path(Path(__file__).resolve().parents[2], "sync-supervisor.log", subdir="logs")
 
@@ -27,19 +26,8 @@ logger = logging.getLogger("sync_agent.supervisor")
 AUTOSTART_VALUE_NAME = "WhateverLogSync"
 
 
-def _classify_exit(exit_code: int) -> str | None:
-    """재시도해도 안 풀리는 종료 코드면 멈출 사유를, 크래시면 None을 돌려준다(recorder.supervisor와 같은 기준).
-
-    정상 종료(0)·인자 오류·이미 실행 중(다른 에이전트가 lock을 잡음)은 다시 띄워도 소용이 없다. 그 외는 크래시로 보고
-    supervise()가 재시도하되, 뜨자마자 계속 죽으면 포기한다.
-    """
-    if exit_code == 0:
-        return "동기화 에이전트가 정상 종료했습니다"
-    if exit_code == EXIT_ARGUMENT_ERROR:
-        return "동기화 에이전트 인자가 잘못되었습니다"
-    if exit_code == EXIT_ALREADY_RUNNING:
-        return "다른 동기화 에이전트가 이미 실행 중입니다"
-    return None
+#: 재시도해도 안 풀리는 종료 코드면 멈출 사유를, 크래시면 None을 돌려준다(공통 기준).
+_classify_exit = standard_exit_classifier("동기화 에이전트")
 
 
 def main() -> None:

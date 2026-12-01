@@ -13,12 +13,11 @@ import logging
 import sys
 from pathlib import Path
 
-from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path
 from supervision.heartbeat import Heartbeat
 from supervision.log_setup import configure_logging
-from supervision.supervisor import supervise
+from supervision.supervisor import standard_exit_classifier, supervise
 
 _APP_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_LOG_PATH = data_path(_APP_DIR, "notifier-supervisor.log", subdir="logs")
@@ -40,15 +39,8 @@ logger = logging.getLogger("notifier.supervisor")
 AUTOSTART_VALUE_NAME = "WhateverLogNotifier"
 
 
-def _classify_exit(exit_code: int) -> str | None:
-    """재시도해도 안 풀리는 종료 코드면 멈출 사유를, 크래시면 None을 돌려준다(다른 supervisor와 같은 기준)."""
-    if exit_code == 0:
-        return "알림 에이전트가 정상 종료했습니다"
-    if exit_code == EXIT_ARGUMENT_ERROR:
-        return "알림 에이전트 인자가 잘못되었습니다"
-    if exit_code == EXIT_ALREADY_RUNNING:
-        return "다른 알림 에이전트가 이미 실행 중입니다"
-    return None
+#: 재시도해도 안 풀리는 종료 코드면 멈출 사유를, 크래시면 None을 돌려준다(공통 기준).
+_classify_exit = standard_exit_classifier("알림 에이전트")
 
 
 def _interval_from(argv: list[str]) -> float:
