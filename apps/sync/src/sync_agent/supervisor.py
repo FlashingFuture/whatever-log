@@ -22,9 +22,6 @@ DEFAULT_LOG_PATH = data_path(Path(__file__).resolve().parents[2], "sync-supervis
 
 logger = logging.getLogger("sync_agent.supervisor")
 
-#: 로그인 시 자동 시작(Registry Run 키)에 등록할 때 쓰는 값 이름
-AUTOSTART_VALUE_NAME = "WhateverLogSync"
-
 
 #: 재시도해도 안 풀리는 종료 코드면 멈출 사유를, 크래시면 None을 돌려준다(공통 기준).
 _classify_exit = standard_exit_classifier("동기화 에이전트")

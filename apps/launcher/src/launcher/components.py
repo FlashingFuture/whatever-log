@@ -13,11 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
-from recorder.autostart import VALUE_NAME as RECORDER_RUN_VALUE
-from notifier.supervisor import AUTOSTART_VALUE_NAME as NOTIFIER_RUN_VALUE
 from supervision.autostart import module_command, pythonw_path
 from supervision.lock import AlreadyRunningError, acquire_lock
-from sync_agent.supervisor import AUTOSTART_VALUE_NAME as SYNC_RUN_VALUE
 
 #: 저장소 루트(자식 프로세스의 작업 폴더). apps/launcher/src/launcher/components.py 기준.
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -28,7 +25,10 @@ _STOP_WAIT_SECONDS = 5.0
 
 @dataclass(frozen=True)
 class Component:
-    """백그라운드로 도는 구성 요소 하나. 이름은 사용자에게 보이고, 모듈 이름은 프로세스를 알아보고 띄우는 데 쓴다."""
+    """백그라운드로 도는 구성 요소 하나. 이름은 사용자에게 보이고, 모듈 이름은 프로세스를 알아보고 띄우는 데 쓴다.
+
+    `run_key_value`는 로그인 시 자동 시작(Registry Run 키)의 값 이름이다. 이미 사용자 PC에 등록된 이름이라 바꾸면 옛 등록이 남는다.
+    """
 
     name: str
     label: str
@@ -41,9 +41,9 @@ class Component:
         return module_command(self.supervisor_module)
 
 
-RECORDER = Component("recorder", "기록기", "recorder.supervisor", "recorder", RECORDER_RUN_VALUE)
-SYNC = Component("sync", "동기화 에이전트", "sync_agent.supervisor", "sync_agent", SYNC_RUN_VALUE)
-NOTIFIER = Component("notifier", "알림 에이전트", "notifier.supervisor", "notifier", NOTIFIER_RUN_VALUE)
+RECORDER = Component("recorder", "기록기", "recorder.supervisor", "recorder", "WhateverLogRecorder")
+SYNC = Component("sync", "동기화 에이전트", "sync_agent.supervisor", "sync_agent", "WhateverLogSync")
+NOTIFIER = Component("notifier", "알림 에이전트", "notifier.supervisor", "notifier", "WhateverLogNotifier")
 COMPONENTS = (RECORDER, SYNC, NOTIFIER)
 
 

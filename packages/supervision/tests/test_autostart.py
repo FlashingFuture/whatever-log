@@ -82,6 +82,39 @@ def test_disable_and_status_use_the_given_name() -> None:
     winreg.QueryValueEx.assert_called_once_with(key, "MyValue")
 
 
+def test_enable_creates_the_run_key_when_the_profile_has_none() -> None:
+    """자동 시작 앱을 한 번도 등록한 적 없는 프로필엔 Run 키 자체가 없을 수 있다 — OpenKey가 아니라 CreateKeyEx로 연다."""
+    with patch("supervision.autostart.winreg") as winreg, patch("supervision.autostart.Path.exists", return_value=True):
+        winreg.CreateKeyEx.return_value.__enter__.return_value = MagicMock()
+        autostart.enable("MyValue", "the command")
+
+    winreg.CreateKeyEx.assert_called_once()
+    winreg.OpenKey.assert_not_called()
+
+
+def test_disable_is_quiet_when_the_value_or_the_run_key_is_missing() -> None:
+    """등록된 적이 없거나(값 없음) Run 키 자체가 없는 프로필에서도 해제는 조용히 끝난다."""
+    with patch("supervision.autostart.winreg") as winreg:
+        winreg.OpenKey.return_value.__enter__.return_value = MagicMock()
+        winreg.DeleteValue.side_effect = FileNotFoundError
+        autostart.disable("MyValue")
+
+    with patch("supervision.autostart.winreg") as winreg:
+        winreg.OpenKey.side_effect = FileNotFoundError
+        autostart.disable("MyValue")
+
+
+def test_is_enabled_is_false_when_the_value_or_the_run_key_is_missing() -> None:
+    with patch("supervision.autostart.winreg") as winreg:
+        winreg.OpenKey.return_value.__enter__.return_value = MagicMock()
+        winreg.QueryValueEx.side_effect = FileNotFoundError
+        assert autostart.is_enabled("MyValue") is False
+
+    with patch("supervision.autostart.winreg") as winreg:
+        winreg.OpenKey.side_effect = FileNotFoundError
+        assert autostart.is_enabled("MyValue") is False
+
+
 # --- 릴리스 번들의 실행 파일 이름 ---
 
 
