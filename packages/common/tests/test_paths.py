@@ -88,20 +88,34 @@ def test_every_app_resolves_the_shared_files_to_the_same_place(monkeypatch, tmp_
     import importlib
 
     import hub.__main__ as hub_main
+    import notifier.__main__ as notifier_main
     import recorder.__main__ as recorder_main
     import sync_agent.__main__ as sync_main
 
-    for module in (recorder_main, hub_main, sync_main):
+    for module in (recorder_main, hub_main, sync_main, notifier_main):
         importlib.reload(module)
     try:
-        assert hub_main.DEFAULT_DB_PATH == recorder_main.DEFAULT_DB_PATH == tmp_path / "recorder.db"
-        assert hub_main.DEFAULT_GOALS_DB_PATH == sync_main.DEFAULT_GOALS_DB == tmp_path / "goals.db"
+        recorder_db = tmp_path / "recorder.db"
+        assert recorder_main.DEFAULT_DB_PATH == hub_main.DEFAULT_DB_PATH == recorder_db
+        assert sync_main.DEFAULT_RECORDER_DB == notifier_main.DEFAULT_RECORDER_DB == recorder_db
+        goals_db = tmp_path / "goals.db"
+        assert hub_main.DEFAULT_GOALS_DB_PATH == sync_main.DEFAULT_GOALS_DB == notifier_main.DEFAULT_GOALS_DB == goals_db
         assert hub_main.DEFAULT_SYNC_DB_PATH == sync_main.DEFAULT_STATE_PATH == tmp_path / "sync.db"
         assert hub_main.DEFAULT_LOG_PATH == tmp_path / "logs" / "hub.log"
     finally:
         monkeypatch.undo()
-        for module in (recorder_main, hub_main, sync_main):
+        for module in (recorder_main, hub_main, sync_main, notifier_main):
             importlib.reload(module)
+
+
+def test_shared_databases_stay_in_their_owning_app_folder_in_development(monkeypatch) -> None:
+    """개발 모양에서는 공용 DB가 예전처럼 그 DB를 쓰는 앱 폴더에 있다(옮기면 개발 중이던 기록·목표가 안 보인다)."""
+    monkeypatch.setattr(paths, "data_dir", lambda *a, **k: None)
+    apps = paths.install_root() / "apps"
+
+    assert paths.recorder_db_path() == apps / "recorder" / "recorder.db"
+    assert paths.goals_db_path() == apps / "hub" / "goals.db"
+    assert paths.sync_db_path() == apps / "sync" / "sync.db"
 
 
 def test_version_comes_from_the_marker_in_a_bundle_and_is_marked_dev_otherwise(root) -> None:

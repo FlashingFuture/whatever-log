@@ -81,3 +81,27 @@ def data_path(legacy_dir: Path, name: str, *, subdir: str | None = None) -> Path
     if folder is None:
         return legacy_dir / name
     return (folder / subdir if subdir else folder) / name
+
+
+# 여러 앱이 앱 경계를 넘어 함께 여는 DB. 경로를 쓰는 앱(예: recorder의 `__main__`)을 import해서 얻으면 그 앱 전체가
+# 딸려 오고, 앱마다 따로 정하면 배포 모양에서 어긋난다 — 그래서 여기서 한 번만 정한다(`common.ports`와 같은 이유).
+# 개발 모양의 위치는 그 DB를 쓰는 앱의 폴더다. 호출할 때의 환경변수를 따르도록 상수가 아니라 함수로 둔다.
+
+
+def _app_dir(app: str) -> Path:
+    return install_root() / "apps" / app
+
+
+def recorder_db_path() -> Path:
+    """기록 DB(`recorder.db`)의 기본 경로. recorder가 쓰고 hub·동기화 에이전트·알림 에이전트가 읽는다."""
+    return data_path(_app_dir("recorder"), "recorder.db")
+
+
+def goals_db_path() -> Path:
+    """목표 DB(`goals.db`)의 기본 경로. hub가 주로 쓰고 동기화·알림 에이전트도 연다(모두 WAL, 쓰기는 BEGIN IMMEDIATE로 직렬화)."""
+    return data_path(_app_dir("hub"), "goals.db")
+
+
+def sync_db_path() -> Path:
+    """동기화 에이전트의 상태 DB(`sync.db`)의 기본 경로. 에이전트가 쓰고 hub는 이 PC의 기기 ID를 읽기 전용으로 확인한다."""
+    return data_path(_app_dir("sync"), "sync.db")

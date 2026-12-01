@@ -49,6 +49,11 @@ CROSS_CHECKS = {
     # 마이그레이션이 추가만 하는지 scripts/tests/test_migrations.py가 본다
     "apps/server/migrations/": ("scripts/tests",),
     "VERSION": ("scripts/tests",),
+    # 공용 DB 경로를 앱마다 같은 곳으로 푸는지 common의 시험이 앱 모듈을 불러와 본다(common은 앱에 의존하지 않아 의존 관계로는 안 잡힌다)
+    "apps/recorder/src/recorder/__main__.py": ("packages/common/tests/test_paths.py",),
+    "apps/hub/src/hub/__main__.py": ("packages/common/tests/test_paths.py",),
+    "apps/sync/src/sync_agent/__main__.py": ("packages/common/tests/test_paths.py",),
+    "apps/notifier/src/notifier/__main__.py": ("packages/common/tests/test_paths.py",),
 }
 
 # 화면·서버의 검사(pnpm --filter <이름> <스크립트>)
