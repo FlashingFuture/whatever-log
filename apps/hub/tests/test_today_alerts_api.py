@@ -68,7 +68,7 @@ def _add_alert(server, **fields) -> int:
 
 
 def test_without_rules_the_list_is_empty(server) -> None:
-    assert _today(server) == {"alerts": [], "notifier_running": False}
+    assert _today(server) == {"alerts": [], "goals_with_rules": [], "notifier_running": False}
 
 
 def test_each_rule_gets_todays_state_in_deadline_order(server) -> None:
@@ -77,8 +77,10 @@ def test_each_rule_gets_todays_state_in_deadline_order(server) -> None:
     missed = _add_alert(server, deadline="12:00", min_minutes=5)
     _add_alert(server, enabled=False)  # 꺼진 규칙은 목록에 없다
 
-    alerts = _today(server)["alerts"]
+    today = _today(server)
+    alerts = today["alerts"]
 
+    assert today["goals_with_rules"] == [server["goal_id"]]
     assert [(item["id"], item["state"], item["active_minutes"]) for item in alerts] == [
         (missed, "missed", 2),
         (met, "met", 2),
@@ -115,3 +117,10 @@ def test_the_notifier_is_running_only_while_its_heartbeat_is_fresh(server) -> No
     old = time.time() - 600
     os.utime(beat, (old, old))
     assert _today(server)["notifier_running"] is False
+
+
+def test_a_goal_whose_rules_do_not_apply_today_still_counts_as_having_rules(server) -> None:
+    """꺼졌거나 오늘이 적용 요일이 아닌 규칙만 있으면 목록은 비지만, 화면이 "알림이 없다"고 하지 않도록 그 목표를 알린다."""
+    _add_alert(server, enabled=False)
+
+    assert _today(server) == {"alerts": [], "goals_with_rules": [server["goal_id"]], "notifier_running": False}

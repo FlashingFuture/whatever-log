@@ -1,10 +1,12 @@
 import type { TodayAlerts } from "../../api";
 import {
   alertsForGoal,
+  cardKind,
   detailText,
   STATE_LABELS,
   targetText,
 } from "../../lib/todayAlerts";
+import { createButton } from "../common/Button";
 import styles from "./TodayAlerts.module.css";
 
 export interface TodayAlertsProps {
@@ -13,18 +15,18 @@ export interface TodayAlertsProps {
   goalId: number | null;
   /** 줄의 목표 이름을 눌렀다(그 목표의 개요 화면 — 알림 설정이 있는 곳). */
   onOpenGoal: (goalId: number) => void;
+  /** 규칙이 없을 때의 "알림 추가"(고른 목표면 그 목표의 개요, 목표 전체면 목표 관리). */
+  onAddAlert: () => void;
 }
 
 /**
  * 홈 왼쪽의 "오늘의 알림": 오늘 적용되는 알림 규칙마다 상태(채움·진행 중·놓침)와 지금까지의 시간. 알림이 오기 **전에** 오늘 무엇이 남았는지 보이게
- * 하는 읽기 전용 카드다 — 규칙을 바꾸는 곳은 목표 개요의 알림 설정 한 곳이다. 보일 규칙이 없으면 null(카드를 그리지 않는다).
+ * 하는 읽기 전용 카드다 — 규칙을 바꾸는 곳은 목표 개요의 알림 설정 한 곳이다. 규칙이 하나도 없으면 알림을 만들러 가는 안내를, 오늘 적용되는 규칙만
+ * 없으면 그렇다는 한 줄을 보인다(cardKind).
  * 알림 에이전트가 멈춰 있으면 알림이 가지 않는다는 것을 함께 알린다(docs/home-alerts-and-launch.md).
  */
-export function createTodayAlerts(props: TodayAlertsProps): HTMLElement | null {
+export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
   const alerts = alertsForGoal(props.data.alerts, props.goalId);
-  if (alerts.length === 0) {
-    return null;
-  }
   const root = document.createElement("section");
   root.className = styles.card;
   root.setAttribute("aria-label", "오늘의 알림");
@@ -33,6 +35,32 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement | null {
   title.className = styles.title;
   title.textContent = "오늘의 알림";
   root.append(title);
+
+  const kind = cardKind(
+    alerts.length,
+    props.data.goals_with_rules,
+    props.goalId,
+  );
+  if (kind !== "list") {
+    const text = document.createElement("p");
+    text.className = styles.empty;
+    text.textContent =
+      kind === "noRules"
+        ? "아직 알림이 없어요. 정한 시각까지 하지 못했을 때 알려 드릴 수 있어요."
+        : "오늘 적용되는 알림이 없어요.";
+    root.append(text);
+    if (kind === "noRules") {
+      const add = createButton({
+        label: "알림 추가",
+        onClick: () => props.onAddAlert(),
+      });
+      // 15초 갱신으로 카드가 다시 그려져도 포커스가 이 단추로 이어진다(PeriodView의 data-focus-key).
+      add.dataset.focusKey = "today-alert-add";
+      add.classList.add(styles.add);
+      root.append(add);
+    }
+    return root;
+  }
 
   if (!props.data.notifier_running) {
     const warning = document.createElement("p");

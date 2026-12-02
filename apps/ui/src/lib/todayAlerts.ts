@@ -31,6 +31,25 @@ export function alertsForGoal<T extends TodayAlertLike>(
     : alerts.filter((alert) => alert.goal_id === goalId);
 }
 
+/**
+ * 카드에 무엇을 보일지: 오늘 적용되는 규칙이 있으면 목록(`list`), 보는 범위(목표 전체 / 고른 목표)에 규칙이 하나도 없으면 알림을 만들러 가는 안내
+ * (`noRules` — 알림 기능이 있다는 것부터 보이게), 규칙은 있지만 오늘 적용되는 것이 없으면(꺼짐·다른 요일) 한 줄(`noneToday`).
+ */
+export function cardKind(
+  todayCount: number,
+  goalsWithRules: readonly number[],
+  goalId: number | null,
+): "list" | "noRules" | "noneToday" {
+  if (todayCount > 0) {
+    return "list";
+  }
+  const hasRules =
+    goalId === null
+      ? goalsWithRules.length > 0
+      : goalsWithRules.includes(goalId);
+  return hasRules ? "noneToday" : "noRules";
+}
+
 /** 무엇에 대한 규칙인지: 대상이 프로세스면 그 이름, 아니면 "목표 전체". */
 export function targetText(alert: TodayAlertLike): string {
   return alert.target_process ?? "목표 전체";

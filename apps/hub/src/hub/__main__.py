@@ -1053,7 +1053,12 @@ class _Handler(BaseHTTPRequestHandler):
         )
         age = heartbeat.age_seconds(self.notifier_heartbeat)
         running = age is not None and age <= NOTIFIER_SILENT_SECONDS
-        self._send_json(200, today_alerts_payload(states, notifier_running=running))
+        self._send_json(
+            200,
+            today_alerts_payload(
+                states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=running
+            ),
+        )
 
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
         """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다."""

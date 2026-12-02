@@ -101,16 +101,20 @@ export function mountUsagePage(
           onManageGoals: goals.open,
         }),
       );
-      const alertsCard =
-        todayAlerts === null
-          ? null
-          : createTodayAlerts({
-              data: todayAlerts,
-              goalId: settled,
-              onOpenGoal: (goalId) => navigate({ name: "goal", goalId }),
-            });
-      if (alertsCard !== null) {
-        side.push(alertsCard);
+      // 목표가 하나도 없으면 위의 "목표 만들기" 안내가 먼저다(알림은 목표에 붙는다).
+      if (todayAlerts !== null && progress?.goals.length !== 0) {
+        side.push(
+          createTodayAlerts({
+            data: todayAlerts,
+            goalId: settled,
+            onOpenGoal: (goalId) => navigate({ name: "goal", goalId }),
+            // 알림 규칙은 목표 개요 화면의 "알림·보고서 설정"에서 만든다. 목표 전체를 보는 중이면 목표 관리에서 목표를 고르게 한다.
+            onAddAlert: () =>
+              settled === null
+                ? goals.open()
+                : navigate({ name: "goal", goalId: settled }),
+          }),
+        );
       }
       return createDashboard(side, [
         createScopedUsageChart({

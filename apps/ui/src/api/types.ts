@@ -311,6 +311,8 @@ export interface TodayAlert {
 
 export interface TodayAlerts {
   alerts: TodayAlert[];
+  /** 규칙이 하나라도 있는 목표의 id들(꺼졌거나 오늘이 적용 요일이 아닌 규칙 포함). */
+  goals_with_rules: number[];
   /** 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다). */
   notifier_running: boolean;
 }

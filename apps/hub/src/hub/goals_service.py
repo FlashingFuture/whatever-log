@@ -145,8 +145,11 @@ def alert_json(alert: GoalAlert) -> dict[str, Any]:
     }
 
 
-def today_alerts_payload(states: list[AlertState], *, notifier_running: bool) -> dict[str, Any]:
-    """홈 "오늘의 알림"의 응답: 오늘 적용되는 규칙의 상태(마감 시각 순)와 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다)."""
+def today_alerts_payload(
+    states: list[AlertState], *, goals_with_rules: Collection[int], notifier_running: bool
+) -> dict[str, Any]:
+    """홈 "오늘의 알림"의 응답: 오늘 적용되는 규칙의 상태(마감 시각 순), 규칙이 하나라도 있는 목표들(꺼졌거나 오늘이 아닌 것 포함 — 화면이 "알림이 없다"와
+    "오늘 적용되는 알림이 없다"를 가른다), 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다)."""
     ordered = sorted(states, key=lambda item: (item.alert.deadline, item.goal_name.casefold(), item.alert.id))
     return {
         "alerts": [
@@ -163,6 +166,7 @@ def today_alerts_payload(states: list[AlertState], *, notifier_running: bool) ->
             }
             for item in ordered
         ],
+        "goals_with_rules": sorted(set(goals_with_rules)),
         "notifier_running": notifier_running,
     }
 

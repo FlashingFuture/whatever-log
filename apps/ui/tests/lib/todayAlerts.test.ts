@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   alertsForGoal,
+  cardKind,
   detailText,
   STATE_LABELS,
   type TodayAlertLike,
@@ -52,4 +53,12 @@ test("상태마다 풀어 쓴 글: 채움은 양만, 진행 중·놓침은 마�
     "23:00까지 2/5분 · 알림 보냄",
   );
   assert.deepEqual(Object.values(STATE_LABELS), ["채움", "진행 중", "놓침"]);
+});
+
+test("카드의 종류: 오늘 규칙이 있으면 목록, 보는 범위에 규칙이 없으면 안내, 규칙은 있지만 오늘 것이 없으면 한 줄", () => {
+  assert.equal(cardKind(2, [1], null), "list");
+  assert.equal(cardKind(0, [], null), "noRules");
+  assert.equal(cardKind(0, [1], null), "noneToday");
+  assert.equal(cardKind(0, [1], 1), "noneToday");
+  assert.equal(cardKind(0, [1], 2), "noRules"); // 다른 목표에만 규칙이 있다
 });
