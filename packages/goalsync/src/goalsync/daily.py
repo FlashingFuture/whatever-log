@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from aggregation.range import site_usage_by_range, usage_by_range
+from aggregation.range import active_seconds_by_target
 from goals import GoalStore, compute_progress, goals_counting_on, goals_for_day
 
 MINUTES_PER_DAY = 24 * 60
@@ -40,11 +40,6 @@ def local_day_bounds(day: date) -> tuple[datetime, datetime]:
 def _open_recorder(path: Path) -> sqlite3.Connection:
     """recorder.db를 읽기 전용으로 연다(recorder가 쓰는 도중에도 안전하다 — WAL)."""
     return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-
-
-def _is_missing_site_schema(error: sqlite3.OperationalError) -> bool:
-    message = str(error)
-    return "no such table: sites" in message or "foreground_site_id" in message
 
 
 def day_entries(
@@ -73,19 +68,9 @@ def day_entries(
             goals += [replace(goal, processes=(), sites=()) for goal in applicable if goal.id not in counted]
             targets = {goal.id: goal.daily_target_minutes for goal in goals}
             targets.update({goal.id: goal.daily_target_minutes for goal in applicable})
-            usage = usage_by_range(conn, start, end)
-            site_usage: dict[str, list] = {}
-            for browser in {site.browser for goal in goals for site in goal.sites}:
-                try:
-                    site_usage[browser] = site_usage_by_range(conn, browser, start, end)["by_site"]
-                except sqlite3.OperationalError as error:
-                    if not _is_missing_site_schema(error):
-                        raise
-                    site_usage[browser] = []
-            active = {row["process"]: row["active_seconds"] for row in usage["by_process"]}
-            active_sites = {
-                (browser, row["domain"]): row["active_seconds"] for browser, rows in site_usage.items() for row in rows
-            }
+            active, active_sites = active_seconds_by_target(
+                conn, start, end, (site.browser for goal in goals for site in goal.sites)
+            )
             progress, _ = compute_progress(goals, active, active_sites)
             applied = {goal.id for goal in applicable}
             for item in progress:

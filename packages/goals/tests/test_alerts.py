@@ -3,7 +3,17 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from goals import MAX_ALERTS_PER_GOAL, GoalNotFoundError, GoalStore, GoalValidationError, due_alerts
+from goals import (
+    ALERT_MET,
+    ALERT_MISSED,
+    ALERT_PENDING,
+    MAX_ALERTS_PER_GOAL,
+    GoalNotFoundError,
+    GoalStore,
+    GoalValidationError,
+    alert_states,
+    due_alerts,
+)
 from goals.store import SCHEMA_VERSION
 
 KST = timezone(timedelta(hours=9))
@@ -331,3 +341,64 @@ def test_a_fired_record_is_refused_when_the_rule_changed_after_it_was_evaluated(
 def test_a_fired_record_is_written_when_the_rule_is_unchanged(store, goal):
     alert = store.create_alert(goal.id, **_alert())
     assert store.mark_alert_fired(alert.id, date(2026, 11, 5), alert) is True
+
+
+# --- 오늘의 상태(홈의 "오늘의 알림") ---
+
+
+def _states(store, now, *, seconds_by_process=None, goal_seconds=None, fired=()):
+    return alert_states(
+        store.list_alerts(),
+        store.list_goals(),
+        now=now,
+        seconds_by_process=seconds_by_process or {},
+        goal_seconds=goal_seconds or {},
+        already_fired=fired,
+    )
+
+
+def test_a_rule_is_pending_before_the_deadline_missed_after_it_and_met_once_done(store, goal):
+    alert = store.create_alert(goal.id, **_alert(deadline="23:00", min_minutes=10))
+
+    [before] = _states(store, _evening(22, 59), goal_seconds={goal.id: 300})
+    [after] = _states(store, _evening(23, 0), goal_seconds={goal.id: 300})
+    [done] = _states(store, _evening(22, 0), goal_seconds={goal.id: 600})
+
+    assert (before.alert.id, before.state, before.active_seconds) == (alert.id, ALERT_PENDING, 300)
+    assert after.state == ALERT_MISSED
+    assert done.state == ALERT_MET
+
+
+def test_a_process_rule_counts_only_that_process_whatever_its_case(store, goal):
+    store.create_alert(goal.id, **_alert(target_process="Arknights.exe", min_minutes=1))
+
+    [state] = _states(store, _evening(12, 30), seconds_by_process={"ARKNIGHTS.EXE": 60, "Other.exe": 999})
+
+    assert (state.state, state.active_seconds) == (ALERT_MET, 60)
+
+
+def test_notified_comes_from_the_fired_record_and_only_unnotified_misses_are_due(store, goal):
+    alert = store.create_alert(goal.id, **_alert(deadline="23:00"))
+
+    [state] = _states(store, _evening(23, 30), fired={alert.id})
+
+    assert (state.state, state.notified) == (ALERT_MISSED, True)
+    assert _due(store, _evening(23, 30), fired={alert.id}) == []
+
+
+def test_rules_that_do_not_apply_today_are_left_out(store, goal, clock):
+    store.create_alert(goal.id, **_alert(enabled=False))
+    store.create_alert(goal.id, **_alert(weekdays=[0]))  # 월요일만 — 오늘은 목요일
+    store.create_alert(goal.id, **_alert(target_process="Arknights.exe"))
+    store.update(goal.id, name="게임", daily_target_minutes=30, weekdays=ALL_DAYS, processes=["Other.exe"], known_processes=["Other.exe"])
+
+    assert _states(store, _evening(23, 30)) == []
+
+
+def test_a_rule_made_after_its_deadline_is_skipped_today_unless_already_met(store, goal, clock):
+    clock.now = datetime(2026, 11, 5, 14, 30, tzinfo=UTC)  # KST 23:30에 만든다
+    store.create_alert(goal.id, **_alert(deadline="23:00", min_minutes=10))
+
+    assert _states(store, _evening(23, 45), goal_seconds={goal.id: 0}) == []
+    [met] = _states(store, _evening(23, 45), goal_seconds={goal.id: 600})
+    assert met.state == ALERT_MET

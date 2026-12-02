@@ -184,6 +184,26 @@ def validate_schedule(
     return ScheduleSpec(checked_enabled, frequency, checked_weekday, checked_day, checked_time)
 
 
+#: 오늘 적용되는 규칙의 상태 — 채움(최소 시간을 넘김) / 진행 중(마감 전이고 모자람) / 놓침(마감이 지났고 모자람).
+ALERT_MET = "met"
+ALERT_PENDING = "pending"
+ALERT_MISSED = "missed"
+
+
+@dataclass(frozen=True)
+class AlertState:
+    """오늘 적용되는 알림 규칙 하나의 지금 상태(홈의 "오늘의 알림"과 알림 에이전트가 함께 쓴다).
+
+    active_seconds는 대상의 오늘 활성 시간(초), notified는 오늘 이미 알렸는지(`goal_alert_log`)다.
+    """
+
+    alert: GoalAlert
+    goal_name: str
+    state: str
+    active_seconds: float
+    notified: bool
+
+
 @dataclass(frozen=True)
 class DueAlert:
     """지금 알려야 할 알림 하나. active_minutes는 대상의 오늘 활성 시간(분, 내림)이다."""
@@ -198,7 +218,7 @@ def _parse_time(text: str) -> time:
     return time(int(hours), int(minutes))
 
 
-def due_alerts(
+def alert_states(
     alerts: Collection[GoalAlert],
     goals: Collection[Goal],
     *,
@@ -206,11 +226,11 @@ def due_alerts(
     seconds_by_process: Mapping[str, float],
     goal_seconds: Mapping[int, float],
     already_fired: Collection[int],
-) -> list[DueAlert]:
-    """지금(now, 이 PC의 시간대로 시간이 붙은 시각) 알려야 할 알림들.
+) -> list[AlertState]:
+    """오늘(now, 이 PC의 시간대로 시간이 붙은 시각) 적용되는 규칙마다 지금의 상태. 알림 판단(`due_alerts`)과 화면이 같은 규칙을 쓰게 하는 원본이다.
 
-    알리는 조건은 모두 만족해야 한다: 켜져 있다 / 목표의 기간 안이다(기간이 없으면 항상) / 오늘이 적용 요일이다 / 마감 시각이 지났다 / 오늘 아직 알리지 않았다 / 규칙을 마감 시각 전에 만들었다 /
-    대상의 오늘 활성 시간이 최소 시간 미만이다. 목표가 지워졌거나 대상 프로세스를 목표에서 뺐다면(연결이 끊겼다) 건너뛴다.
+    오늘 적용되는 규칙만 돌려준다: 켜져 있다 / 목표의 기간 안이다(기간이 없으면 항상) / 오늘이 적용 요일이다 / 목표가 남아 있고 대상 프로세스가 아직 그
+    목표에 연결돼 있다. 마감 시각이 지난 뒤에 만든 규칙은 그날 평가하지 않으므로, 마감 뒤에 모자라면 빼고 이미 채웠다면 채움으로 둔다. 순서는 받은 순서다.
 
     seconds_by_process는 기록된 프로세스 이름 → 오늘 활성 시간(초), goal_seconds는 목표 id → 오늘 목표 수행 시간(초, `goals.compute_progress`의
     결과)이다. 프로세스 이름은 대소문자를 구분하지 않고 맞춰 본다.
@@ -225,20 +245,14 @@ def due_alerts(
         process_seconds[key] = process_seconds.get(key, 0.0) + seconds
     fired = set(already_fired)
 
-    due: list[DueAlert] = []
+    states: list[AlertState] = []
     for alert in alerts:
         goal = by_goal.get(alert.goal_id)
-        if goal is None or not alert.enabled or alert.id in fired:
+        if goal is None or not alert.enabled:
             continue
-        if not goal.covers(today):  # 기간이 아직 시작하지 않았거나 이미 끝난 목표는 알리지 않는다
+        if not goal.covers(today):  # 기간이 아직 시작하지 않았거나 이미 끝난 목표는 평가하지 않는다
             continue
         if today.weekday() not in alert.weekdays:
-            continue
-        deadline = datetime.combine(today, _parse_time(alert.deadline), tzinfo=now.tzinfo)
-        if now < deadline:
-            continue
-        created = datetime.fromisoformat(alert.created_at).astimezone(now.tzinfo)
-        if created > deadline:  # 마감이 지난 뒤에 만든 규칙은 그날은 건너뛴다
             continue
         if alert.target_process is None:
             seconds = goal_seconds.get(goal.id, 0.0)
@@ -246,6 +260,39 @@ def due_alerts(
             if all(process_key(name) != process_key(alert.target_process) for name in goal.processes):
                 continue
             seconds = process_seconds.get(process_key(alert.target_process), 0.0)
-        if seconds < alert.min_minutes * 60:
-            due.append(DueAlert(alert, goal.name, int(seconds // 60)))
-    return due
+        deadline = datetime.combine(today, _parse_time(alert.deadline), tzinfo=now.tzinfo)
+        if seconds >= alert.min_minutes * 60:
+            state = ALERT_MET
+        elif now < deadline:
+            state = ALERT_PENDING
+        elif datetime.fromisoformat(alert.created_at).astimezone(now.tzinfo) > deadline:
+            continue  # 마감이 지난 뒤에 만든 규칙은 그날은 건너뛴다
+        else:
+            state = ALERT_MISSED
+        states.append(AlertState(alert, goal.name, state, seconds, alert.id in fired))
+    return states
+
+
+def due_alerts(
+    alerts: Collection[GoalAlert],
+    goals: Collection[Goal],
+    *,
+    now: datetime,
+    seconds_by_process: Mapping[str, float],
+    goal_seconds: Mapping[int, float],
+    already_fired: Collection[int],
+) -> list[DueAlert]:
+    """지금 알려야 할 알림들: 오늘의 상태(`alert_states`)가 놓침이고 오늘 아직 알리지 않은 규칙. 인자의 뜻은 `alert_states`와 같다."""
+    states = alert_states(
+        alerts,
+        goals,
+        now=now,
+        seconds_by_process=seconds_by_process,
+        goal_seconds=goal_seconds,
+        already_fired=already_fired,
+    )
+    return [
+        DueAlert(item.alert, item.goal_name, int(item.active_seconds // 60))
+        for item in states
+        if item.state == ALERT_MISSED and not item.notified
+    ]

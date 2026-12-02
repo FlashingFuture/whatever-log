@@ -6,6 +6,7 @@ from recorder.storage import open_db, save_tick
 import pytest
 
 from aggregation.range import (
+    active_seconds_by_target,
     process_usage_by_bucket,
     site_usage_by_range,
     usage_by_range,
@@ -420,3 +421,39 @@ def test_summary_top_follows_the_same_order_as_the_list(tmp_path) -> None:
     result = usage_by_range(conn, t0, t0 + timedelta(minutes=1))
 
     assert result["summary"]["top"]["process"] == result["by_process"][0]["process"]
+
+
+def test_active_seconds_by_target_gives_process_and_site_active_time(tmp_path) -> None:
+    """목표 수행 시간의 입력 모양: 프로세스별 활성 초와, 요청한 브라우저의 (브라우저, 도메인)별 활성 초."""
+    conn = open_db(tmp_path / "recorder.db")
+    t0 = datetime(2026, 10, 28, 3, 0, tzinfo=UTC)
+    for offset, site, idle in [(0, "a.example.com", 0.0), (15, "a.example.com", 100.0), (30, None, 0.0)]:
+        save_tick(conn, _site_tick(t0 + timedelta(seconds=offset), site, idle_seconds=idle))
+
+    by_process, by_site = active_seconds_by_target(conn, t0, t0 + timedelta(minutes=5), ["chrome.exe", "chrome.exe"])
+
+    assert by_process == {"chrome.exe": 15.0}
+    assert by_site == {("chrome.exe", "a.example.com"): 15.0}
+    assert active_seconds_by_target(conn, t0, t0 + timedelta(minutes=5), [])[1] == {}
+
+
+def test_active_seconds_by_target_treats_an_old_database_without_sites_as_no_site_time(tmp_path) -> None:
+    """사이트 컬럼이 생기기 전의 DB는 고치지 않고 사이트 시간을 0으로 본다(프로세스 시간은 그대로)."""
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = open_db(path)
+    t0 = datetime(2026, 10, 28, 3, 0, tzinfo=UTC)
+    save_tick(conn, _tick(t0, "chrome.exe", {"chrome.exe"}))
+    save_tick(conn, _tick(t0 + timedelta(seconds=15), "chrome.exe", {"chrome.exe"}))
+    conn.execute("DROP TABLE sites")
+    conn.commit()
+    conn.close()
+    old = sqlite3.connect(path)
+    try:
+        by_process, by_site = active_seconds_by_target(old, t0, t0 + timedelta(minutes=1), ["chrome.exe"])
+    finally:
+        old.close()
+
+    assert by_process == {"chrome.exe": 15.0}
+    assert by_site == {}

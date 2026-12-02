@@ -28,6 +28,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 from aggregation.range import (
+    active_seconds_by_target,
+    is_missing_site_schema,
     process_usage_by_bucket,
     site_usage_by_range,
     usage_by_range,
@@ -295,12 +297,6 @@ _ICON_MAX_AGE_SECONDS = 24 * 60 * 60
 _ICON_MISSING_MAX_AGE_SECONDS = 5 * 60
 
 
-def _is_missing_site_schema(error: sqlite3.OperationalError) -> bool:
-    """사이트 테이블/컬럼이 생기기 전의 옛 DB에서 난 오류인지(다른 DB 오류와 구분)."""
-    message = str(error)
-    return "no such table: sites" in message or "foreground_site_id" in message
-
-
 @dataclass(frozen=True)
 class _Route:
     """hub API의 경로 하나: 메서드, 경로(전체 일치), 처리 함수(핸들러, 경로 일치 결과, 쿼리 문자열을 받는다)."""
@@ -556,7 +552,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as error:
-            if _is_missing_site_schema(error):
+            if is_missing_site_schema(error):
                 return set()
             self._send_unavailable("집계 DB", error)
             return None
@@ -1151,20 +1147,10 @@ class _Handler(BaseHTTPRequestHandler):
                     window_end = min(end, local_midnight(segment_days[-1] + timedelta(days=1)))
                     if window_start >= window_end:
                         continue
-                    usage = usage_by_range(conn, window_start, window_end)
-                    sites: dict[tuple[str, str], float] = {}
-                    for browser in browsers_with_sites(counting):
-                        try:
-                            rows = site_usage_by_range(conn, browser, window_start, window_end)["by_site"]
-                        except sqlite3.OperationalError as error:
-                            if not _is_missing_site_schema(error):
-                                raise
-                            rows = []  # 사이트 컬럼이 없는 옛 DB — 사이트 시간은 0이다
-                        for row in rows:
-                            sites[(browser, row["domain"])] = row["active_seconds"]
-                    measured.append(
-                        (counting, {row["process"]: row["active_seconds"] for row in usage["by_process"]}, sites)
+                    by_process, sites = active_seconds_by_target(
+                        conn, window_start, window_end, browsers_with_sites(counting)
                     )
+                    measured.append((counting, by_process, sites))
             finally:
                 conn.close()
         except sqlite3.Error as error:
@@ -1325,7 +1311,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as exc:
-            if not _is_missing_site_schema(exc):
+            if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
                 self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
@@ -1361,7 +1347,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as exc:
-            if not _is_missing_site_schema(exc):
+            if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
                 self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
