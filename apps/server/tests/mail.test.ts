@@ -59,7 +59,7 @@ test("도메인 값이 이상하면 잘못된 From으로 보내지 않고 설정
     "-bad.com",
     "example..com",
     "example.c",
-    "a".repeat(64) + ".com",
+    `${"a".repeat(64)}.com`,
   ]) {
     assert.throws(
       () => resolveSender({ MAIL_FROM_DOMAIN: bad }),

@@ -17,6 +17,7 @@ import {
   setMailSubscriptionStatus,
   updateAlert,
 } from "../../api";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { describeAlert } from "../../lib/goalSettings";
 import {
   canChooseDaily,
@@ -42,7 +43,7 @@ export interface GoalSettings {
 }
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorText(error, HUB_UNREACHABLE_TEXT);
 }
 
 function paragraph(text: string, className: string): HTMLParagraphElement {

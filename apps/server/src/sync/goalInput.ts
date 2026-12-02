@@ -1,3 +1,5 @@
+import { parseDay } from "../days.ts";
+
 /** 목표 만들기·수정 요청. 규칙은 로컬 `packages/goals/validation.py`와 같다(서버는 이중으로 확인한다). */
 export interface GoalInput {
   name: string;
@@ -27,17 +29,14 @@ const FIELDS = new Set([
   "start_date",
   "end_date",
 ]);
-const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 export const MIN_PERIOD_YEAR = 2000;
 export const MAX_PERIOD_YEAR = 2100;
 
 /** `YYYY-MM-DD`가 실제 달력의 날짜이고 2000~2100년인지(로컬 `goals.validation`과 같은 규칙). */
 export function isPeriodDay(value: unknown): value is string {
-  if (typeof value !== "string" || !DAY_FORMAT.test(value)) return false;
+  if (typeof value !== "string" || parseDay(value) === null) return false;
   const year = Number(value.slice(0, 4));
-  if (year < MIN_PERIOD_YEAR || year > MAX_PERIOD_YEAR) return false;
-  const ms = Date.parse(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+  return year >= MIN_PERIOD_YEAR && year <= MAX_PERIOD_YEAR;
 }
 
 type PeriodParse =

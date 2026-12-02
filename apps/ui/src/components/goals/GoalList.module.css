@@ -35,6 +35,13 @@
   text-align: left;
   cursor: pointer;
 }
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
 /* 누를 수 없는 줄(고르는 목록에서 이미 다른 목표에 연결됨 등)은 이름을 흐리게 해 눌리는 줄과 구분한다. */
 .main:disabled {
   cursor: default;
@@ -48,13 +55,6 @@
 .main:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
-}
-.name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
 }
 .meta {
   composes: muted from "../../styles/shared.module.css";

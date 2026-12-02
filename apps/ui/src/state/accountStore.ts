@@ -7,6 +7,7 @@
 //    화면은 단계만 보고 그린다(여러 불리언을 조합해 추측하지 않는다).
 
 import type { AccountSnapshot, LoginProvider } from "../api";
+import { errorText, isApiError } from "../lib/errorText.ts";
 
 /**
  * - loading: 처음 hub에 묻는 중. 아직 아무것도 모른다.
@@ -153,21 +154,6 @@ export interface AccountStore {
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_RETRY_MS = 5000;
 
-// ApiError는 api/client.ts에 있는데, `../api`에서 클래스 값을 가져오면 이 파일이 api 폴더 전체(fetch를 쓰는
-// 통신 코드)를 끌고 와서 DOM·네트워크 없이 테스트하기 어려워진다. 그래서 이름과 상태 코드로만 알아본다.
-function isApiError(error: unknown): error is Error & { status: number } {
-  return (
-    error instanceof Error &&
-    error.name === "ApiError" &&
-    typeof (error as { status?: unknown }).status === "number"
-  );
-}
-
-/** hub가 사유를 준 오류(ApiError)는 그 문장을, 연결 실패 같은 나머지는 우리가 정한 문장을 보여 준다. */
-function messageOf(error: unknown, fallback: string): string {
-  return isApiError(error) && error.message ? error.message : fallback;
-}
-
 export function createAccountStore(options: AccountStoreOptions): AccountStore {
   const { api } = options;
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
@@ -245,7 +231,7 @@ export function createAccountStore(options: AccountStoreOptions): AccountStore {
       }
       apply(
         keepStateOnFailure
-          ? { type: "requestFailed", message: messageOf(error, failureMessage) }
+          ? { type: "requestFailed", message: errorText(error, failureMessage) }
           : { type: "unreachable" },
       );
     }

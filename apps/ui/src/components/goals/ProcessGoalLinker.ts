@@ -1,4 +1,5 @@
 import { fetchGoals, type Goal, updateGoal } from "../../api";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import {
   addProcess,
   processLinkState,
@@ -25,7 +26,7 @@ export interface ProcessGoalLinkerProps {
 }
 
 function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return errorText(error, HUB_UNREACHABLE_TEXT);
 }
 
 function paragraph(text: string, className: string): HTMLParagraphElement {
