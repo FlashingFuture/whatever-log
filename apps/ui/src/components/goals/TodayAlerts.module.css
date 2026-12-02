@@ -1,0 +1,92 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.title {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* 상태 · (목표 이름 / 대상) · 시간. 좁으면 시간이 아래 줄로 내려간다. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.met {
+  border-color: transparent;
+  color: var(--color-ok);
+}
+.pending {
+  color: var(--color-text-muted);
+}
+.missed {
+  border-color: transparent;
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.goal {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.goal:hover {
+  text-decoration: underline;
+}
+.goal:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.target {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}

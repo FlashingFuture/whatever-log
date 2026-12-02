@@ -105,3 +105,8 @@ def goals_db_path() -> Path:
 def sync_db_path() -> Path:
     """동기화 에이전트의 상태 DB(`sync.db`)의 기본 경로. 에이전트가 쓰고 hub는 이 PC의 기기 ID를 읽기 전용으로 확인한다."""
     return data_path(_app_dir("sync"), "sync.db")
+
+
+def notifier_heartbeat_path() -> Path:
+    """알림 에이전트의 박동 파일. 에이전트가 주기마다 갱신하고, supervisor(멈춤 감지)·`whatever-log status`·hub(홈의 "오늘의 알림")가 나이를 본다."""
+    return data_path(_app_dir("notifier"), "notifier.heartbeat")

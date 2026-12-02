@@ -18,6 +18,7 @@ from typing import Any, BinaryIO
 
 from aggregation.range import RangeUsage
 from goals import (
+    AlertState,
     Goal,
     GoalAlert,
     GoalProgress,
@@ -141,6 +142,28 @@ def alert_json(alert: GoalAlert) -> dict[str, Any]:
         "enabled": alert.enabled,
         "created_at": alert.created_at,
         "updated_at": alert.updated_at,
+    }
+
+
+def today_alerts_payload(states: list[AlertState], *, notifier_running: bool) -> dict[str, Any]:
+    """홈 "오늘의 알림"의 응답: 오늘 적용되는 규칙의 상태(마감 시각 순)와 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다)."""
+    ordered = sorted(states, key=lambda item: (item.alert.deadline, item.goal_name.casefold(), item.alert.id))
+    return {
+        "alerts": [
+            {
+                "id": item.alert.id,
+                "goal_id": item.alert.goal_id,
+                "goal_name": item.goal_name,
+                "target_process": item.alert.target_process,
+                "deadline": item.alert.deadline,
+                "min_minutes": item.alert.min_minutes,
+                "active_minutes": int(item.active_seconds // 60),
+                "state": item.state,
+                "notified": item.notified,
+            }
+            for item in ordered
+        ],
+        "notifier_running": notifier_running,
     }
 
 

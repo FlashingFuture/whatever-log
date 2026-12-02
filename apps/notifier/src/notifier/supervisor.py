@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from common.memory import keep_trimmed
-from common.paths import data_path
+from common.paths import data_path, notifier_heartbeat_path
 from supervision.heartbeat import Heartbeat
 from supervision.log_setup import configure_logging
 from supervision.supervisor import standard_exit_classifier, supervise
@@ -22,7 +22,7 @@ from supervision.supervisor import standard_exit_classifier, supervise
 _APP_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_LOG_PATH = data_path(_APP_DIR, "notifier-supervisor.log", subdir="logs")
 #: 에이전트가 주기마다 `beat()`로 갱신하는 박동 파일. `whatever-log status`가 읽어 "마지막 확인"을 보여 준다.
-HEARTBEAT_PATH = data_path(_APP_DIR, "notifier.heartbeat")
+HEARTBEAT_PATH = notifier_heartbeat_path()
 
 #: 에이전트의 기본 확인 주기(초). `notifier.__main__.DEFAULT_INTERVAL_SECONDS`와 같아야 한다(시험이 확인한다) — supervisor는 가볍게 유지하려고 에이전트
 #: 모듈(집계·목표 패키지를 불러온다)을 불러오지 않아서 값을 따로 둔다.

@@ -227,6 +227,7 @@ flowchart TD
 ### 화면과 API
 
 목표 개요 화면 아래 "알림" 구역: 규칙 목록(한 줄 설명, 수정·삭제), "알림 추가". 폼은 대상(목표 전체 / 연결한 프로세스), 마감 시각, 최소 시간(분), 적용 요일, 켜짐이다.
+홈 왼쪽에는 오늘 적용되는 규칙의 상태(채움·진행 중·놓침)를 보여 주는 "오늘의 알림" 카드가 있다(`GET /api/alerts/today`, `docs/home-alerts-and-launch.md`).
 `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<alert_id>`. 쓰기는 목표 API와 같은 보호(허용된 Origin, JSON 본문, DELETE는 본문 없음)를 받는다. 다른 목표의 규칙 번호로는 접근할 수 없다(404).
 
 ## 3. 보고서 메일 — 구현

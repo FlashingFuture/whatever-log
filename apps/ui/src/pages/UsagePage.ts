@@ -1,8 +1,14 @@
-import { fetchGoalProgress, fetchGoalTotals, fetchUsage } from "../api";
+import {
+  fetchGoalProgress,
+  fetchGoalTotals,
+  fetchTodayAlerts,
+  fetchUsage,
+} from "../api";
 import { createDashboard } from "../components/common/Dashboard";
 import { createEmptyNotice } from "../components/common/EmptyNotice";
 import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalManager } from "../components/goals/GoalManager";
+import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
 import { createScopedUsageChart } from "../components/usage/ScopedUsageChart";
 import { createUsageSummary } from "../components/usage/UsageSummary";
@@ -14,7 +20,7 @@ import type { AccountStore } from "../state/accountStore";
 
 /**
  * 홈 화면: 맨 위 한 줄에 목표 캐러셀(목표 전체 → 목표 하나씩, 화살표·점 단추로 넘김, 자동 전환 없음)과 일/주/월 선택·구간 이동이 나란히, 그 아래에 왼쪽 요약(목표 수행 시간 `전체 | 현 기기`·
- * 달성률·가장 길게 수행한 프로세스·목표 관리)과 오른쪽 프로세스별 차트(집중 시간순). 구간 이동은 PeriodView가 맡고, 여기는 "구간 → 요약 + 차트"만
+ * 달성률·가장 길게 수행한 프로세스·목표 관리, 그 아래 "오늘의 알림")과 오른쪽 프로세스별 차트(집중 시간순). 구간 이동은 PeriodView가 맡고, 여기는 "구간 → 요약 + 차트"만
  * 정한다. 목표 관리 모달과 목표 캐러셀은 15초마다 다시 그려지는 내용 밖(페이지)에 두어, 열려 있는 동안 갱신에
  * 지워지지 않게 한다. 고른 목표는 이 페이지가 들고 있다(화면을 떠나면 목표 전체로 돌아간다). 돌려주는 함수로 화면을 정리한다.
  */
@@ -53,12 +59,14 @@ export function mountUsagePage(
     loadContent: async (period) => {
       const loadId = ++latestLoad;
       const { from, to } = dayRange(period.start, period.end);
-      const [usage, progress, totals] = await Promise.all([
+      const [usage, progress, totals, todayAlerts] = await Promise.all([
         fetchUsage(period.start, period.end),
         // 목표를 못 불러와도 사용 현황은 보여 준다.
         fetchGoalProgress(period.start, period.end).catch(() => null),
         // 다른 기기의 합계를 못 받아도(서버·네트워크) 이 PC의 값은 그대로 보여 준다 — "전체"만 "-"가 된다.
         fetchGoalTotals(from, to).catch(() => null),
+        // "오늘의 알림"은 보고 있는 구간과 무관하게 오늘 기준이다. 못 받으면 카드만 빠진다.
+        fetchTodayAlerts().catch(() => null),
       ]);
       // 캐러셀에는 종료된 목표를 두지 않는다(기간이 끝난 목표는 관리 모달과 개요 화면에서 본다). 고른 목표가 그새 종료됐으면 목표 전체로 돌아간다.
       const today = todayText();
@@ -93,6 +101,17 @@ export function mountUsagePage(
           onManageGoals: goals.open,
         }),
       );
+      const alertsCard =
+        todayAlerts === null
+          ? null
+          : createTodayAlerts({
+              data: todayAlerts,
+              goalId: settled,
+              onOpenGoal: (goalId) => navigate({ name: "goal", goalId }),
+            });
+      if (alertsCard !== null) {
+        side.push(alertsCard);
+      }
       return createDashboard(side, [
         createScopedUsageChart({
           usage,

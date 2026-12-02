@@ -22,7 +22,7 @@ import sqlite3
 import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
@@ -39,7 +39,7 @@ from chromium.browsers import BROWSERS
 from chromium.snapshot import remove_stale_work_dirs
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
-from common.paths import data_path, goals_db_path, recorder_db_path, sync_db_path
+from common.paths import data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
 from common.ports import HUB_PORT
 from common.updates import UpdateChecker, UpdateSettingsFailed, default_checker
 from goals import sync_status
@@ -49,6 +49,8 @@ from goals import (
     GoalStore,
     GoalValidationError,
     SchemaVersionError,
+    alert_states,
+    compute_progress,
     counting_segments,
     days_between,
     is_valid_domain,
@@ -83,10 +85,12 @@ from hub.goals_service import (
     reject_body,
     schedule_fields,
     schedule_json,
+    today_alerts_payload,
     validation_error_body,
 )
 from hub.icons import IconStore
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
+from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 
@@ -290,6 +294,9 @@ _GOAL_PATH = re.compile(r"/api/goals/(\d{1,9})")
 _ALERTS_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts")
 _ALERT_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts/(\d{1,9})")
 _SCHEDULE_PATH = re.compile(r"/api/goals/(\d{1,9})/report-schedule")
+# 알림 에이전트의 박동이 이보다 오래 없으면 멈춘 것으로 본다. supervisor가 멈춤으로 판단하는 기본 허용 시간(기본 주기 60초 × 5)과 같다 —
+# 그 사이 supervisor가 다시 띄우므로, 이보다 오래 끊겼다면 supervisor까지 꺼져 있다(로그인 때 자동 시작이 안 됐거나 직접 껐다).
+NOTIFIER_SILENT_SECONDS = 300.0
 # 아이콘은 키(경로+수정시각)가 바뀌어야 내용이 바뀐다 — 캐시 키가 ETag라 오래
 # 캐시해도 안전하고, 만료돼도 If-None-Match로 304만 받으면 된다.
 _ICON_MAX_AGE_SECONDS = 24 * 60 * 60
@@ -337,6 +344,7 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
     _Route("GET", _exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
     # 목표의 알림 규칙과 보고서 일정
+    _Route("GET", _exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
     _Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
     _Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
     _Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
@@ -398,6 +406,9 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
+    # 알림 에이전트의 박동 파일과, "오늘"을 정하는 이 PC의 지금 시각(시간대 포함). 테스트가 바꾼다.
+    notifier_heartbeat: Path = notifier_heartbeat_path()
+    local_now = staticmethod(lambda: datetime.now().astimezone())
 
     # 이 요청에 응답을 보내기 시작했는가(최상위 안전망이 응답을 두 번 보내지 않게). _dispatch가 요청마다 되돌린다.
     _response_started = False
@@ -1006,6 +1017,43 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_unavailable("목표 DB", error)
             return
         self._send_json(200, {"alerts": [alert_json(alert) for alert in alerts]})
+
+    def _get_today_alerts(self) -> None:
+        """GET /api/alerts/today — 홈 "오늘의 알림": 오늘 적용되는 알림 규칙의 상태(채움·진행 중·놓침)와 알림 에이전트가 돌고 있는지.
+
+        알림 에이전트와 같은 규칙(`goals.alert_states`)과 같은 측정(오늘 이 PC의 자정부터 지금까지, 지금의 연결)으로 계산해서, 화면의 상태와 실제
+        알림이 어긋나지 않는다. 이 PC의 DB만 읽고 서버를 부르지 않는다. 규칙이 없으면 기록 DB를 열지 않는다.
+        """
+        now = self.local_now()
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                alerts = store.list_alerts()
+                goals = store.list_goals()
+                fired = store.fired_alert_ids(now.date())
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        by_process: dict[str, float] = {}
+        goal_seconds: dict[int, float] = {}
+        if alerts:
+            midnight = datetime.combine(now.date(), time.min, tzinfo=now.tzinfo)
+            try:
+                conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
+                try:
+                    by_process, by_site = active_seconds_by_target(conn, midnight, now, browsers_with_sites(goals))
+                finally:
+                    conn.close()
+            except sqlite3.Error as error:
+                self._send_unavailable("집계 DB", error)
+                return
+            progress, _ = compute_progress(goals, by_process, by_site)
+            goal_seconds = {item.goal_id: item.active_seconds for item in progress}
+        states = alert_states(
+            alerts, goals, now=now, seconds_by_process=by_process, goal_seconds=goal_seconds, already_fired=fired
+        )
+        age = heartbeat.age_seconds(self.notifier_heartbeat)
+        running = age is not None and age <= NOTIFIER_SILENT_SECONDS
+        self._send_json(200, today_alerts_payload(states, notifier_running=running))
 
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
         """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다."""

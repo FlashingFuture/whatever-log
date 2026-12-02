@@ -116,6 +116,7 @@ def test_shared_databases_stay_in_their_owning_app_folder_in_development(monkeyp
     assert paths.recorder_db_path() == apps / "recorder" / "recorder.db"
     assert paths.goals_db_path() == apps / "hub" / "goals.db"
     assert paths.sync_db_path() == apps / "sync" / "sync.db"
+    assert paths.notifier_heartbeat_path() == apps / "notifier" / "notifier.heartbeat"
 
 
 def test_version_comes_from_the_marker_in_a_bundle_and_is_marked_dev_otherwise(root) -> None:

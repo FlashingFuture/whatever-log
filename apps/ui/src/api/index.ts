@@ -18,6 +18,7 @@ export {
   deleteReportSchedule,
   fetchAlerts,
   fetchReportSchedule,
+  fetchTodayAlerts,
   saveReportSchedule,
   updateAlert,
 } from "./goalSettings";
@@ -85,6 +86,9 @@ export type {
   SyncResult,
   SyncStatus,
   TestMailResult,
+  TodayAlert,
+  TodayAlertState,
+  TodayAlerts,
   TopTarget,
   UpdateState,
   WelcomeOutcome,

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
+from common import paths
 from supervision.autostart import module_command, pythonw_path
 from supervision.lock import AlreadyRunningError, acquire_lock
 
@@ -126,11 +127,9 @@ def lock_path(component: Component) -> Path:
 
 
 def heartbeat_path(component: Component) -> Path | None:
-    """구성 요소의 박동 파일(supervisor가 감시하는 것). 박동을 쓰지 않는 구성 요소는 None. supervisor 모듈은 가벼워서 바로 불러온다."""
+    """구성 요소의 박동 파일(supervisor가 감시하는 것). 박동을 쓰지 않는 구성 요소는 None."""
     if component is NOTIFIER:
-        from notifier.supervisor import HEARTBEAT_PATH
-
-        return HEARTBEAT_PATH
+        return paths.notifier_heartbeat_path()
     return None
 
 

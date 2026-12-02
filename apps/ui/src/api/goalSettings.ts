@@ -4,7 +4,13 @@ import type {
   GoalAlertInput,
   ReportSchedule,
   ReportScheduleInput,
+  TodayAlerts,
 } from "./types";
+
+/** 홈 "오늘의 알림": 오늘 적용되는 규칙들의 상태(마감 시각 순)와 알림 에이전트가 돌고 있는지. 이 PC의 기록만 읽는다. */
+export function fetchTodayAlerts(): Promise<TodayAlerts> {
+  return getJson("/api/alerts/today", SHORT_REQUEST_TIMEOUT_MS);
+}
 
 /** 목표의 알림 규칙들(만든 순서). */
 export async function fetchAlerts(goalId: number): Promise<GoalAlert[]> {
