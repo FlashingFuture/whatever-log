@@ -47,6 +47,7 @@ from goals.targets import (
     days_between,
     goals_counting_on,
     goals_for_day,
+    day_start,
     local_midnight,
     period_target_minutes,
 )
@@ -103,6 +104,7 @@ __all__ = [
     "compute_progress_per_goal",
     "counting_segments",
     "goals_counting_on",
+    "day_start",
     "local_midnight",
     "period_window",
     "days_between",

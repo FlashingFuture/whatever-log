@@ -22,7 +22,7 @@ import sqlite3
 import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
@@ -52,6 +52,7 @@ from goals import (
     alert_states,
     compute_progress,
     counting_segments,
+    day_start,
     days_between,
     is_valid_domain,
     is_valid_process_name,
@@ -296,6 +297,8 @@ _ALERT_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts/(\d{1,9})")
 _SCHEDULE_PATH = re.compile(r"/api/goals/(\d{1,9})/report-schedule")
 # 알림 에이전트의 박동이 이보다 오래 없으면 멈춘 것으로 본다. supervisor가 멈춤으로 판단하는 기본 허용 시간(기본 주기 60초 × 5)과 같다 —
 # 그 사이 supervisor가 다시 띄우므로, 이보다 오래 끊겼다면 supervisor까지 꺼져 있다(로그인 때 자동 시작이 안 됐거나 직접 껐다).
+# 주기는 기본값(60초)으로 본다: 자동 시작(launcher의 구성 요소 표)과 `whatever-log start`는 `--interval`을 넘기지 않는다. 손으로 주기를 늘려 띄운
+# 개발용 실행에서는 멈춤 경고가 일찍 보일 수 있다 — 그 주기를 hub에 전하는 통로는 실제로 필요해지면 만든다.
 NOTIFIER_SILENT_SECONDS = 300.0
 # 아이콘은 키(경로+수정시각)가 바뀌어야 내용이 바뀐다 — 캐시 키가 ETag라 오래
 # 캐시해도 안전하고, 만료돼도 If-None-Match로 304만 받으면 된다.
@@ -1036,7 +1039,7 @@ class _Handler(BaseHTTPRequestHandler):
         by_process: dict[str, float] = {}
         goal_seconds: dict[int, float] = {}
         if alerts:
-            midnight = datetime.combine(now.date(), time.min, tzinfo=now.tzinfo)
+            midnight = day_start(now)  # 서머타임이 바뀌는 날도 그날 자정의 오프셋으로(알림 에이전트와 같은 경계)
             try:
                 conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
                 try:

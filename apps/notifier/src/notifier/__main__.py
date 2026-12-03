@@ -27,7 +27,7 @@ from aggregation.range import active_seconds_by_target
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
-from goals import DueAlert, GoalStore, SchemaVersionError, compute_progress, due_alerts
+from goals import DueAlert, GoalStore, SchemaVersionError, compute_progress, day_start, due_alerts
 from supervision.heartbeat import beat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -73,8 +73,7 @@ def measure_today(
     recorder_db: Path, goals: list, *, now: datetime
 ) -> tuple[dict[str, float], dict[int, float]]:
     """오늘(이 PC의 시간대 자정부터 지금까지)의 프로세스별 활성 시간(초)과 목표별 수행 시간(초). 수행 시간의 정의는 `goals.compute_progress`다."""
-    local_midnight = datetime.combine(now.date(), datetime.min.time(), tzinfo=now.tzinfo)
-    start, end = local_midnight.astimezone(UTC), now.astimezone(UTC)
+    start, end = day_start(now).astimezone(UTC), now.astimezone(UTC)
     conn = sqlite3.connect(f"{recorder_db.resolve().as_uri()}?mode=ro", uri=True)
     try:
         by_process, by_site = active_seconds_by_target(

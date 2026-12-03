@@ -83,6 +83,20 @@ def local_midnight(day: date, tz: tzinfo | None = None) -> datetime:
     return datetime.combine(day, time.min, tzinfo=tz) if tz is not None else datetime.combine(day, time.min).astimezone()
 
 
+def day_start(now: datetime) -> datetime:
+    """now가 속한 날(now의 시간대 기준)의 0시 — "오늘 0시부터 지금까지"를 재는 쪽(알림 에이전트, 홈의 오늘의 알림)이 같은 경계를 쓰게 한다.
+
+    실행 중의 now는 이 PC의 시간대로 바꾼 시각(`datetime.now().astimezone()`)이라 **지금의 고정 오프셋**만 갖는다. 그 오프셋을 자정에 그대로 붙이면
+    서머타임이 바뀌는 날 자정이 한 시간 어긋나므로, now가 이 PC의 시간대 시각이면 그날 자정의 오프셋을 다시 구한다(local_midnight). 다른 시간대로 준
+    시각(시험 등)은 그 시간대를 그대로 쓴다.
+    """
+    if now.tzinfo is None:
+        raise ValueError("now는 시간대가 있는 시각이어야 합니다.")
+    if now.utcoffset() == now.astimezone().utcoffset():
+        return local_midnight(now.date())
+    return datetime.combine(now.date(), time.min, tzinfo=now.tzinfo)
+
+
 def days_between(start: datetime, end: datetime, tz: tzinfo | None = None) -> list[date]:
     """구간 [start, end)이 걸치는 날짜들(tz 기준, 기본은 이 PC의 시간대). 시각에는 타임존이 있어야 한다.
 

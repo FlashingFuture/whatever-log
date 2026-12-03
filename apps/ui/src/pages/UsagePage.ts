@@ -28,17 +28,25 @@ export function mountUsagePage(
   root: HTMLElement,
   options: { account: AccountStore },
 ): () => void {
+  // 목표 관리 창을 닫으면 포커스를 돌려줄 단추(data-focus-key). 요약의 "목표 프로세스 관리"가 기본이고, 카드의 "알림 추가"로 열었으면 그 단추다.
+  let returnFocusKey = "goal-manage";
+  const openGoalsFrom = (focusKey: string): void => {
+    returnFocusKey = focusKey;
+    goals.open();
+  };
   const goals = createGoalManager({
     // 로그인한 상태에서 만드는 목표는 이름·목표 시간·요일이 서버에도 저장되므로, 목표를 만드는 화면에서 알린다.
     notice: () => syncNotice(options.account.getState()),
     onChange: () => view.refresh(),
     // 목록에서 목표를 누르면 그 목표의 개요 화면으로 간다(연결 프로세스 관리는 그 화면의 단추로).
     onOpenGoal: (goal) => navigate({ name: "goal", goalId: goal.id }),
-    // 15초마다 요약이 다시 그려져 열었던 버튼이 사라졌을 수 있다 — 지금 있는 버튼으로 포커스를 돌려준다.
-    onClose: () =>
+    // 15초마다 요약이 다시 그려져 열었던 버튼이 사라졌을 수 있다 — 지금 있는, 창을 연 쪽의 버튼으로 포커스를 돌려준다.
+    onClose: () => {
       root
-        .querySelector<HTMLElement>('[data-focus-key="goal-manage"]')
-        ?.focus(),
+        .querySelector<HTMLElement>(`[data-focus-key="${returnFocusKey}"]`)
+        ?.focus();
+      returnFocusKey = "goal-manage";
+    },
   });
 
   // 고른 목표(null = 목표 전체). 목표가 지워지면 다음에 그릴 때 목표 전체로 돌아간다(settleSelection). 조회가 실패한 갱신은 선택을 바꾸지 않는다.
@@ -98,7 +106,7 @@ export function mountUsagePage(
           progress,
           totals,
           selectedGoalId: settled,
-          onManageGoals: goals.open,
+          onManageGoals: () => openGoalsFrom("goal-manage"),
         }),
       );
       // 목표가 하나도 없으면 위의 "목표 만들기" 안내가 먼저다(알림은 목표에 붙는다).
@@ -111,7 +119,7 @@ export function mountUsagePage(
             // 알림 규칙은 목표 개요 화면의 "알림·보고서 설정"에서 만든다. 목표 전체를 보는 중이면 목표 관리에서 목표를 고르게 한다.
             onAddAlert: () =>
               settled === null
-                ? goals.open()
+                ? openGoalsFrom("today-alert-add")
                 : navigate({ name: "goal", goalId: settled }),
           }),
         );

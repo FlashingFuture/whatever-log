@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
 
 import pytest
-from goals import GoalStore, days_between, goals_for_day, period_target_minutes
+from goals import GoalStore, day_start, days_between, goals_for_day, local_midnight, period_target_minutes
 
 
 class FakeClock:
@@ -373,3 +373,24 @@ def test_snapshot_today_fills_the_gap_before_recording_today(store, clock) -> No
 
     assert all(store.snapshot_recorded(day) for day in _week(MONDAY)[:6])
     assert period_target_minutes(store, _week(MONDAY)[1:5]) == {goal.id: 60 * 4}
+
+
+def test_day_start_of_a_local_time_is_that_days_local_midnight() -> None:
+    """실행 중처럼 이 PC의 시간대로 준 시각이면, 지금의 오프셋을 붙이지 않고 그날 자정을 이 PC의 시간대로 다시 구한다(서머타임 날에도 맞다)."""
+    now = datetime(2026, 11, 5, 15, 30).astimezone()
+
+    assert day_start(now) == local_midnight(now.date())
+
+
+def test_day_start_of_a_time_in_another_zone_keeps_that_zone() -> None:
+    """이 PC와 다른 시간대로 준 시각(시험 등)은 그 시간대의 0시다."""
+    here = datetime(2026, 11, 5, 15, 30).astimezone().utcoffset()
+    other = timezone(here + timedelta(hours=3))
+    now = datetime(2026, 11, 5, 15, 30, tzinfo=other)
+
+    assert day_start(now) == datetime(2026, 11, 5, tzinfo=other)
+
+
+def test_day_start_needs_a_time_zone() -> None:
+    with pytest.raises(ValueError):
+        day_start(datetime(2026, 11, 5, 15, 30))
