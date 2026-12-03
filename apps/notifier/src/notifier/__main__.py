@@ -20,14 +20,14 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 
 from aggregation.range import active_seconds_by_target
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
-from goals import DueAlert, GoalStore, SchemaVersionError, compute_progress, day_start, due_alerts
+from goals import DueAlert, GoalStore, SchemaVersionError, compute_progress, due_alerts, local_midnight
 from supervision.heartbeat import beat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -70,10 +70,13 @@ def describe(due: DueAlert) -> tuple[str, str]:
 
 
 def measure_today(
-    recorder_db: Path, goals: list, *, now: datetime
+    recorder_db: Path, goals: list, *, now: datetime, tz: tzinfo | None = None
 ) -> tuple[dict[str, float], dict[int, float]]:
-    """오늘(이 PC의 시간대 자정부터 지금까지)의 프로세스별 활성 시간(초)과 목표별 수행 시간(초). 수행 시간의 정의는 `goals.compute_progress`다."""
-    start, end = day_start(now).astimezone(UTC), now.astimezone(UTC)
+    """오늘(그날 0시부터 지금까지)의 프로세스별 활성 시간(초)과 목표별 수행 시간(초). 수행 시간의 정의는 `goals.compute_progress`다.
+
+    now는 tz로 나타낸 지금이고, tz가 None이면 이 PC의 시간대다 — 그때는 그날 자정의 오프셋을 다시 구해(local_midnight) 서머타임이 바뀌는 날에도 0시가 맞다.
+    """
+    start, end = local_midnight(now.date(), tz).astimezone(UTC), now.astimezone(UTC)
     conn = sqlite3.connect(f"{recorder_db.resolve().as_uri()}?mode=ro", uri=True)
     try:
         by_process, by_site = active_seconds_by_target(
@@ -85,10 +88,13 @@ def measure_today(
     return by_process, {item.goal_id: item.active_seconds for item in progress}
 
 
-def check_once(goals_db: Path, recorder_db: Path, *, now: datetime, notify: Notify = show_toast) -> int:
+def check_once(
+    goals_db: Path, recorder_db: Path, *, now: datetime, notify: Notify = show_toast, tz: tzinfo | None = None
+) -> int:
     """알림 규칙을 한 번 확인하고 알린 개수를 돌려준다. 켜진 규칙이 없으면 기록 DB를 열지 않는다.
 
-    now는 이 PC의 시간대가 붙은 지금이다(시험이 시계를 고정할 수 있게 주입한다).
+    now는 이 PC의 시간대가 붙은 지금이다(시험이 시계를 고정할 수 있게 주입한다). 시험이 다른 시간대의 시각을 주면 그 시간대를 tz로 함께 준다
+    (None = 이 PC의 시간대 — "오늘 0시"를 그 시간대로 정한다).
     """
     with GoalStore(goals_db) as store:
         alerts = [alert for alert in store.list_alerts() if alert.enabled]
@@ -100,7 +106,7 @@ def check_once(goals_db: Path, recorder_db: Path, *, now: datetime, notify: Noti
             return 0
         goals = store.list_goals()
         try:
-            by_process, goal_seconds = measure_today(recorder_db, goals, now=now)
+            by_process, goal_seconds = measure_today(recorder_db, goals, now=now, tz=tz)
         except sqlite3.Error:
             logger.warning("기록 DB를 읽지 못해 이번 확인은 건너뜁니다.", exc_info=True)
             return 0

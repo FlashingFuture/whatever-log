@@ -41,10 +41,13 @@ export function mountUsagePage(
     // 목록에서 목표를 누르면 그 목표의 개요 화면으로 간다(연결 프로세스 관리는 그 화면의 단추로).
     onOpenGoal: (goal) => navigate({ name: "goal", goalId: goal.id }),
     // 15초마다 요약이 다시 그려져 열었던 버튼이 사라졌을 수 있다 — 지금 있는, 창을 연 쪽의 버튼으로 포커스를 돌려준다.
+    // 연 단추가 그새 사라졌으면(마지막 목표를 지워 알림 카드가 없어짐) 요약의 "목표 프로세스 관리"로 — 요약에는 늘 있다.
     onClose: () => {
-      root
-        .querySelector<HTMLElement>(`[data-focus-key="${returnFocusKey}"]`)
-        ?.focus();
+      const opener =
+        root.querySelector<HTMLElement>(
+          `[data-focus-key="${returnFocusKey}"]`,
+        ) ?? root.querySelector<HTMLElement>('[data-focus-key="goal-manage"]');
+      opener?.focus();
       returnFocusKey = "goal-manage";
     },
   });

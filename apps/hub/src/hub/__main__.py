@@ -52,7 +52,6 @@ from goals import (
     alert_states,
     compute_progress,
     counting_segments,
-    day_start,
     days_between,
     is_valid_domain,
     is_valid_process_name,
@@ -409,7 +408,7 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
-    # 알림 에이전트의 박동 파일과, "오늘"을 정하는 이 PC의 지금 시각(시간대 포함). 테스트가 바꾼다.
+    # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
     notifier_heartbeat: Path = notifier_heartbeat_path()
     local_now = staticmethod(lambda: datetime.now().astimezone())
 
@@ -1039,7 +1038,7 @@ class _Handler(BaseHTTPRequestHandler):
         by_process: dict[str, float] = {}
         goal_seconds: dict[int, float] = {}
         if alerts:
-            midnight = day_start(now)  # 서머타임이 바뀌는 날도 그날 자정의 오프셋으로(알림 에이전트와 같은 경계)
+            midnight = local_midnight(now.date())  # 서머타임이 바뀌는 날도 그날 자정의 오프셋으로(알림 에이전트와 같은 경계)
             try:
                 conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
                 try:

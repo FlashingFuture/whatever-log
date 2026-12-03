@@ -5,7 +5,7 @@ import os
 import threading
 import time
 import urllib.request
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -15,9 +15,8 @@ from recorder.storage import open_db, save_tick
 
 from hub.__main__ import _Handler
 
-KST = timezone(timedelta(hours=9))
 # 규칙의 만든 시각(실제 지금)보다 뒤의 날이어야 "마감 뒤에 만든 규칙"으로 빠지지 않는다. 2030-01-02는 수요일.
-NOW = datetime(2030, 1, 2, 12, 30, tzinfo=KST)
+NOW = datetime(2030, 1, 2, 12, 30).astimezone()  # hub는 이 PC의 시간대 시각을 받는다(local_now)
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 
 
