@@ -373,3 +373,4 @@ def test_snapshot_today_fills_the_gap_before_recording_today(store, clock) -> No
 
     assert all(store.snapshot_recorded(day) for day in _week(MONDAY)[:6])
     assert period_target_minutes(store, _week(MONDAY)[1:5]) == {goal.id: 60 * 4}
+

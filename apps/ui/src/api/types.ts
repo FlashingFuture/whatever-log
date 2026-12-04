@@ -289,6 +289,34 @@ export interface DeleteAccountResult extends AccountSnapshot {
 }
 
 /** 목표의 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes에 못 미치면 알린다. target_process가 null이면 목표 전체가 대상이다. */
+/** 오늘 적용되는 알림 규칙의 지금 상태: 채움 / 진행 중(마감 전이고 모자람) / 놓침(마감이 지났고 모자람). 규칙의 원본은 packages/goals(`alert_states`). */
+export type TodayAlertState = "met" | "pending" | "missed";
+
+/** 홈 "오늘의 알림"의 한 줄(`GET /api/alerts/today`, 마감 시각 순). */
+export interface TodayAlert {
+  id: number;
+  goal_id: number;
+  goal_name: string;
+  /** 대상 프로세스. null이면 목표 전체. */
+  target_process: string | null;
+  /** `HH:MM`(24시간). */
+  deadline: string;
+  min_minutes: number;
+  /** 대상의 오늘 활성 시간(분, 내림). */
+  active_minutes: number;
+  state: TodayAlertState;
+  /** 오늘 이미 알렸는지. */
+  notified: boolean;
+}
+
+export interface TodayAlerts {
+  alerts: TodayAlert[];
+  /** 규칙이 하나라도 있는 목표의 id들(꺼졌거나 오늘이 적용 요일이 아닌 규칙 포함). */
+  goals_with_rules: number[];
+  /** 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다). */
+  notifier_running: boolean;
+}
+
 export interface GoalAlert {
   id: number;
   goal_id: number;

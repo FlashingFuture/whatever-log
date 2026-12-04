@@ -28,6 +28,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 from aggregation.range import (
+    active_seconds_by_target,
+    is_missing_site_schema,
     process_usage_by_bucket,
     site_usage_by_range,
     usage_by_range,
@@ -37,7 +39,7 @@ from chromium.browsers import BROWSERS
 from chromium.snapshot import remove_stale_work_dirs
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
-from common.paths import data_path, goals_db_path, recorder_db_path, sync_db_path
+from common.paths import data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
 from common.ports import HUB_PORT
 from common.updates import UpdateChecker, UpdateSettingsFailed, default_checker
 from goals import sync_status
@@ -47,6 +49,8 @@ from goals import (
     GoalStore,
     GoalValidationError,
     SchemaVersionError,
+    alert_states,
+    compute_progress,
     counting_segments,
     days_between,
     is_valid_domain,
@@ -81,10 +85,12 @@ from hub.goals_service import (
     reject_body,
     schedule_fields,
     schedule_json,
+    today_alerts_payload,
     validation_error_body,
 )
 from hub.icons import IconStore
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
+from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 
@@ -288,17 +294,16 @@ _GOAL_PATH = re.compile(r"/api/goals/(\d{1,9})")
 _ALERTS_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts")
 _ALERT_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts/(\d{1,9})")
 _SCHEDULE_PATH = re.compile(r"/api/goals/(\d{1,9})/report-schedule")
+# 알림 에이전트의 박동이 이보다 오래 없으면 멈춘 것으로 본다. supervisor가 멈춤으로 판단하는 기본 허용 시간(기본 주기 60초 × 5)과 같다 —
+# 그 사이 supervisor가 다시 띄우므로, 이보다 오래 끊겼다면 supervisor까지 꺼져 있다(로그인 때 자동 시작이 안 됐거나 직접 껐다).
+# 주기는 기본값(60초)으로 본다: 자동 시작(launcher의 구성 요소 표)과 `whatever-log start`는 `--interval`을 넘기지 않는다. 손으로 주기를 늘려 띄운
+# 개발용 실행에서는 멈춤 경고가 일찍 보일 수 있다 — 그 주기를 hub에 전하는 통로는 실제로 필요해지면 만든다.
+NOTIFIER_SILENT_SECONDS = 300.0
 # 아이콘은 키(경로+수정시각)가 바뀌어야 내용이 바뀐다 — 캐시 키가 ETag라 오래
 # 캐시해도 안전하고, 만료돼도 If-None-Match로 304만 받으면 된다.
 _ICON_MAX_AGE_SECONDS = 24 * 60 * 60
 # 없음은 recorder가 나중에 경로를 채울 수도 있으니 짧게만 기억한다.
 _ICON_MISSING_MAX_AGE_SECONDS = 5 * 60
-
-
-def _is_missing_site_schema(error: sqlite3.OperationalError) -> bool:
-    """사이트 테이블/컬럼이 생기기 전의 옛 DB에서 난 오류인지(다른 DB 오류와 구분)."""
-    message = str(error)
-    return "no such table: sites" in message or "foreground_site_id" in message
 
 
 @dataclass(frozen=True)
@@ -341,6 +346,7 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
     _Route("GET", _exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
     # 목표의 알림 규칙과 보고서 일정
+    _Route("GET", _exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
     _Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
     _Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
     _Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
@@ -402,6 +408,9 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
+    # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
+    notifier_heartbeat: Path = notifier_heartbeat_path()
+    local_now = staticmethod(lambda: datetime.now().astimezone())
 
     # 이 요청에 응답을 보내기 시작했는가(최상위 안전망이 응답을 두 번 보내지 않게). _dispatch가 요청마다 되돌린다.
     _response_started = False
@@ -556,7 +565,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as error:
-            if _is_missing_site_schema(error):
+            if is_missing_site_schema(error):
                 return set()
             self._send_unavailable("집계 DB", error)
             return None
@@ -1011,6 +1020,48 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send_json(200, {"alerts": [alert_json(alert) for alert in alerts]})
 
+    def _get_today_alerts(self) -> None:
+        """GET /api/alerts/today — 홈 "오늘의 알림": 오늘 적용되는 알림 규칙의 상태(채움·진행 중·놓침)와 알림 에이전트가 돌고 있는지.
+
+        알림 에이전트와 같은 규칙(`goals.alert_states`)과 같은 측정(오늘 이 PC의 자정부터 지금까지, 지금의 연결)으로 계산해서, 화면의 상태와 실제
+        알림이 어긋나지 않는다. 이 PC의 DB만 읽고 서버를 부르지 않는다. 규칙이 없으면 기록 DB를 열지 않는다.
+        """
+        now = self.local_now()
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                alerts = store.list_alerts()
+                goals = store.list_goals()
+                fired = store.fired_alert_ids(now.date())
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        by_process: dict[str, float] = {}
+        goal_seconds: dict[int, float] = {}
+        if alerts:
+            midnight = local_midnight(now.date())  # 서머타임이 바뀌는 날도 그날 자정의 오프셋으로(알림 에이전트와 같은 경계)
+            try:
+                conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
+                try:
+                    by_process, by_site = active_seconds_by_target(conn, midnight, now, browsers_with_sites(goals))
+                finally:
+                    conn.close()
+            except sqlite3.Error as error:
+                self._send_unavailable("집계 DB", error)
+                return
+            progress, _ = compute_progress(goals, by_process, by_site)
+            goal_seconds = {item.goal_id: item.active_seconds for item in progress}
+        states = alert_states(
+            alerts, goals, now=now, seconds_by_process=by_process, goal_seconds=goal_seconds, already_fired=fired
+        )
+        age = heartbeat.age_seconds(self.notifier_heartbeat)
+        running = age is not None and age <= NOTIFIER_SILENT_SECONDS
+        self._send_json(
+            200,
+            today_alerts_payload(
+                states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=running
+            ),
+        )
+
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
         """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다."""
         try:
@@ -1151,20 +1202,10 @@ class _Handler(BaseHTTPRequestHandler):
                     window_end = min(end, local_midnight(segment_days[-1] + timedelta(days=1)))
                     if window_start >= window_end:
                         continue
-                    usage = usage_by_range(conn, window_start, window_end)
-                    sites: dict[tuple[str, str], float] = {}
-                    for browser in browsers_with_sites(counting):
-                        try:
-                            rows = site_usage_by_range(conn, browser, window_start, window_end)["by_site"]
-                        except sqlite3.OperationalError as error:
-                            if not _is_missing_site_schema(error):
-                                raise
-                            rows = []  # 사이트 컬럼이 없는 옛 DB — 사이트 시간은 0이다
-                        for row in rows:
-                            sites[(browser, row["domain"])] = row["active_seconds"]
-                    measured.append(
-                        (counting, {row["process"]: row["active_seconds"] for row in usage["by_process"]}, sites)
+                    by_process, sites = active_seconds_by_target(
+                        conn, window_start, window_end, browsers_with_sites(counting)
                     )
+                    measured.append((counting, by_process, sites))
             finally:
                 conn.close()
         except sqlite3.Error as error:
@@ -1325,7 +1366,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as exc:
-            if not _is_missing_site_schema(exc):
+            if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
                 self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return
@@ -1361,7 +1402,7 @@ class _Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except sqlite3.OperationalError as exc:
-            if not _is_missing_site_schema(exc):
+            if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
                 self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
                 return

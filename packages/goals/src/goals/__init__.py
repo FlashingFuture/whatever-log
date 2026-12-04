@@ -17,11 +17,16 @@ goals.db에만 저장되고, 그중 어떤 프로세스가 어느 목표에 속�
 from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, SiteTarget, SyncLink
 from goals.alerts import (
+    ALERT_MET,
+    ALERT_MISSED,
+    ALERT_PENDING,
     FREQUENCIES,
     MAX_ALERTS_PER_GOAL,
+    AlertState,
     DueAlert,
     GoalAlert,
     ReportSchedule,
+    alert_states,
     due_alerts,
 )
 from goals.progress import (
@@ -57,11 +62,16 @@ from goals.validation import (
 )
 
 __all__ = [
+    "ALERT_MET",
+    "ALERT_MISSED",
+    "ALERT_PENDING",
     "FREQUENCIES",
     "MAX_ALERTS_PER_GOAL",
+    "AlertState",
     "DueAlert",
     "GoalAlert",
     "ReportSchedule",
+    "alert_states",
     "due_alerts",
     "MAX_GOALS",
     "MAX_PROCESSES_PER_GOAL",

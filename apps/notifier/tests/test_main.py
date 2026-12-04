@@ -78,7 +78,7 @@ class _Recorder:
 
 def _check(env, hour, minute, notify):
     goals_db, recorder_db, _ = env
-    return notifier.check_once(goals_db, recorder_db, now=datetime(2026, 11, 5, hour, minute, tzinfo=KST), notify=notify)
+    return notifier.check_once(goals_db, recorder_db, now=datetime(2026, 11, 5, hour, minute, tzinfo=KST), notify=notify, tz=KST)
 
 
 def test_an_unmet_alert_notifies_once_after_the_deadline(env) -> None:
@@ -114,7 +114,7 @@ def test_the_next_day_is_evaluated_again(env) -> None:
     notify = _Recorder()
     _check(env, 23, 30, notify)
     next_day = datetime(2026, 11, 6, 23, 30, tzinfo=KST)
-    assert notifier.check_once(goals_db, recorder_db, now=next_day, notify=notify) == 1  # 어제 기록은 오늘 시간이 아니다
+    assert notifier.check_once(goals_db, recorder_db, now=next_day, notify=notify, tz=KST) == 1  # 어제 기록은 오늘 시간이 아니다
     assert len(notify.calls) == 2
 
 
@@ -132,7 +132,7 @@ def test_disabled_alerts_do_not_even_open_the_recorder_db(tmp_path, env) -> None
     notify = _Recorder()
     missing = tmp_path / "no-such-recorder.db"
     now = datetime(2026, 11, 5, 23, 30, tzinfo=KST)
-    assert notifier.check_once(goals_db, missing, now=now, notify=notify) == 0
+    assert notifier.check_once(goals_db, missing, now=now, notify=notify, tz=KST) == 0
 
 
 def test_an_unreadable_recorder_db_skips_the_check_without_marking(env, tmp_path) -> None:
@@ -140,8 +140,8 @@ def test_an_unreadable_recorder_db_skips_the_check_without_marking(env, tmp_path
     _add(goals_db, goal_id)
     notify = _Recorder()
     now = datetime(2026, 11, 5, 23, 30, tzinfo=KST)
-    assert notifier.check_once(goals_db, tmp_path / "missing.db", now=now, notify=notify) == 0
-    assert notifier.check_once(goals_db, env[1], now=now, notify=notify) == 1  # 읽을 수 있게 되면 알린다
+    assert notifier.check_once(goals_db, tmp_path / "missing.db", now=now, notify=notify, tz=KST) == 0
+    assert notifier.check_once(goals_db, env[1], now=now, notify=notify, tz=KST) == 1  # 읽을 수 있게 되면 알린다
 
 
 def test_the_agent_loops_and_survives_a_failure(env) -> None:

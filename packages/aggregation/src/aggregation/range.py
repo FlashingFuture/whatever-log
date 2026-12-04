@@ -8,7 +8,7 @@ apps/ui가 로컬 타임존 기준으로 계산해서 hub에 넘긴다).
 
 import sqlite3
 from bisect import bisect_right
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, datetime
 from typing import TypedDict
 
@@ -326,6 +326,38 @@ def site_usage_by_range(
     )
     return {"start": start_iso, "end": end_iso, "by_site": by_site}
 
+
+
+def is_missing_site_schema(error: sqlite3.OperationalError) -> bool:
+    """사이트 테이블/컬럼이 생기기 전의 옛 DB에서 난 오류인지(다른 DB 오류와 구분). 읽는 쪽은 이 DB를 고치지 않고 사이트 시간을 없는 것으로 본다."""
+    message = str(error)
+    return "no such table: sites" in message or "foreground_site_id" in message
+
+
+def active_seconds_by_target(
+    conn: sqlite3.Connection,
+    start: datetime,
+    end: datetime,
+    browsers: Iterable[str],
+) -> tuple[dict[str, float], dict[tuple[str, str], float]]:
+    """[start, end) 구간의 프로세스별 활성 시간(초)과, browsers 각각의 (브라우저, 도메인)별 활성 시간(초).
+
+    목표 수행 시간(`goals.compute_progress`)에 넣는 모양 그대로다 — hub(목표 진행·오늘의 알림), 동기화(날짜별 달성), 알림 에이전트가 같은 측정을 쓴다.
+    사이트 컬럼이 없는 옛 DB는 사이트 시간을 0으로 본다(그 밖의 DB 오류는 그대로 던진다).
+    """
+    usage = usage_by_range(conn, start, end)
+    by_process = {row["process"]: row["active_seconds"] for row in usage["by_process"]}
+    by_site: dict[tuple[str, str], float] = {}
+    for browser in set(browsers):
+        try:
+            rows = site_usage_by_range(conn, browser, start, end)["by_site"]
+        except sqlite3.OperationalError as error:
+            if not is_missing_site_schema(error):
+                raise
+            rows = []
+        for row in rows:
+            by_site[(browser, row["domain"])] = row["active_seconds"]
+    return by_process, by_site
 
 class BucketUsage(TypedDict):
     """process_usage_by_bucket()의 한 칸. 경계는 [start, end)이고, 세 값의 의미는
