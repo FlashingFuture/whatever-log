@@ -18,8 +18,10 @@ import argparse
 import json
 import logging
 import re
+import socket
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -1562,12 +1564,55 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(png)
 
+    def finish(self) -> None:
+        """응답을 다 보낸 뒤, 연결을 닫기 전에 아직 읽지 않은 요청 본문을 받아 버린다.
+
+        쓰기 요청을 본문을 읽기 전에 거절하면(허용되지 않은 출처 등) 본문이 소켓에 남는다. Windows는 읽지 않은 데이터가 남은 소켓을 닫을 때 연결을 강제로
+        끊어(RST) 버려, 클라이언트는 이미 보낸 응답(403 등) 대신 "연결이 끊겼다"를 본다(CI에서 계정 삭제 시험이 가끔 이렇게 실패했다). 본문이 있던 요청만
+        쓰기 쪽을 먼저 닫고(응답은 끝났다고 알린다) 남은 것을 잠깐 받아 버린다.
+        """
+        super().finish()
+        if _declared_body_length(getattr(self, "headers", None)) > 0:
+            _discard_unread_input(self.connection)
+
     def log_request(self, code: object = "-", size: object = "-") -> None:
         """요청 한 줄을 hub 로그에 남긴다: 메서드, 경로, 상태 코드만. 쿼리(이메일·세션 키)와 본문은 남기지 않는다."""
         logger.info("%s %s -> %s", self.command, loggable_path(urlsplit(self.path).path), code)
 
     def log_message(self, log_format: str, *args: object) -> None:
         pass  # 기본 동작(stderr에 접근 로그 출력)을 끈다.
+
+
+# 응답 뒤에 남은 요청 본문을 받아 버릴 때의 한도. 이보다 크거나 늦게 오면 기다리지 않고 닫는다(그때는 클라이언트가 연결 오류를 볼 수 있다).
+_DISCARD_MAX_BYTES = 1024 * 1024
+_DISCARD_MAX_SECONDS = 1.0
+
+
+def _declared_body_length(headers: object) -> int:
+    """요청이 밝힌 본문 길이(Content-Length). 없거나 읽을 수 없으면 0."""
+    try:
+        return max(0, int(headers.get("Content-Length", "0")))  # type: ignore[union-attr]
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
+def _discard_unread_input(connection: socket.socket) -> None:
+    """응답을 마친 연결에서 클라이언트가 아직 보내는 것을 한도 안에서 받아 버린다(그다음 닫아도 연결이 강제로 끊기지 않게). 실패해도 조용히 넘어간다."""
+    deadline = time.monotonic() + _DISCARD_MAX_SECONDS
+    received = 0
+    try:
+        connection.shutdown(socket.SHUT_WR)
+        while received < _DISCARD_MAX_BYTES:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            connection.settimeout(remaining)
+            chunk = connection.recv(65536)
+            if not chunk:
+                return  # 클라이언트가 다 보내고 닫았다
+            received += len(chunk)
+    except OSError:
+        return
 
 
 def main() -> None:
