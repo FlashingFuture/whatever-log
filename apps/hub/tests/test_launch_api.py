@@ -20,20 +20,23 @@ UI_ORIGIN = "http://127.0.0.1:5173"
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    """경로가 기록된 프로세스들(있는 파일, 없는 파일, 임시 폴더의 파일, 파이썬 자신)과, 실행 요청을 기록만 하는 가짜 실행기를 가진 실제 서버."""
+    """경로가 기록된 프로세스들(있는 파일, 없는 파일, 임시 폴더·Windows 폴더의 파일, 파이썬 자신)과, 실행 요청을 기록만 하는 가짜 실행기를 가진 실제 서버."""
     apps = tmp_path / "Program Files"
     apps.mkdir()
     temp = tmp_path / "temp"
     temp.mkdir()
+    windows = tmp_path / "Windows"
+    windows.mkdir()
+    (windows / "dwm.exe").write_bytes(b"exe")
     (apps / "Game.exe").write_bytes(b"exe")
     (temp / "Setup.exe").write_bytes(b"exe")
     (apps / "pythonw.exe").write_bytes(b"exe")
-    # pytest의 임시 폴더는 시스템 임시 폴더 안에 있다 — 실행 규칙의 "임시 폴더"를 이 시험만의 폴더로 바꾼다.
-    monkeypatch.setattr(process_launch, "_temp_dirs", lambda: [temp.resolve()])
+    # pytest의 임시 폴더는 시스템 임시 폴더 안에 있다 — 실행하지 않는 폴더(임시·Windows)를 이 시험만의 폴더로 바꾼다.
+    monkeypatch.setattr(process_launch, "_blocked_dirs", lambda: [temp.resolve(), windows.resolve()])
 
     db_path = tmp_path / "recorder.db"
     conn = open_db(db_path)
-    names = ["Game.exe", "Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe"]
+    names = ["Game.exe", "Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe", "dwm.exe"]
     save_tick(
         conn,
         TickSample(
@@ -50,6 +53,7 @@ def server(tmp_path, monkeypatch):
             "Gone.exe": str(apps / "Gone.exe"),  # 지워진 파일
             "Setup.exe": str(temp / "Setup.exe"),
             "pythonw.exe": str(apps / "pythonw.exe"),
+            "dwm.exe": str(windows / "dwm.exe"),  # Windows 구성 요소
         },
     )
     conn.close()
@@ -78,7 +82,7 @@ def _call(server, method, path, *, origin=UI_ORIGIN):
 
 
 def test_only_programs_that_can_be_started_are_listed(server) -> None:
-    """지워진 파일, 경로를 모르는 것, 임시 폴더의 파일, whatever.log가 쓰는 파이썬은 목록에 없다."""
+    """지워진 파일, 경로를 모르는 것, 임시 폴더·Windows 폴더의 파일, whatever.log가 쓰는 파이썬은 목록에 없다."""
     assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": ["Game.exe"]})
 
 
@@ -89,7 +93,7 @@ def test_launching_starts_the_recorded_path(server) -> None:
     assert server["started"] == [server["game"]]
 
 
-@pytest.mark.parametrize("name", ["Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe", "Unknown.exe"])
+@pytest.mark.parametrize("name", ["Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe", "Unknown.exe", "dwm.exe"])
 def test_what_cannot_be_started_is_not_found_and_nothing_starts(server, name) -> None:
     status, payload = _call(server, "POST", f"/api/processes/{name}/launch")
 
@@ -125,3 +129,13 @@ def test_an_old_database_without_paths_has_nothing_to_start(server) -> None:
 
     assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": []})
     assert _call(server, "POST", "/api/processes/Game.exe/launch")[0] == 404
+
+
+def test_the_real_blocked_folders_include_windows_and_store_apps(monkeypatch) -> None:
+    """실제 규칙: 시스템 임시 폴더, Windows 폴더, 스토어 앱 폴더 아래는 실행하지 않는다."""
+    monkeypatch.setenv("SystemRoot", r"C:\Windows")
+    monkeypatch.setenv("ProgramFiles", r"C:\Program Files")
+    folders = {str(path).casefold() for path in process_launch._blocked_dirs()}
+
+    assert r"c:\windows" in folders
+    assert r"c:\program files\windowsapps" in folders

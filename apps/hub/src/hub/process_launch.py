@@ -1,10 +1,13 @@
-"""기록된 프로그램을 화면에서 바로 실행하기(docs/home-alerts-and-launch.md 4단계).
+r"""기록된 프로그램을 화면에서 바로 실행하기(docs/home-alerts-and-launch.md 4단계).
 
 화면은 **이름만** 보내고, 실행할 파일은 recorder가 기록해 둔 그 이름의 exe 경로뿐이다(아이콘 API와 같은 원칙 — 임의 경로를 실행하는 통로가 되지 않게).
 인자 없이, 탐색기에서 더블클릭한 것과 같은 방식(`os.startfile`)으로 띄운다: 관리자 권한이 필요한 앱의 권한 확인(UAC)도 Windows가 알아서 묻는다.
 
-실행하지 않는 것: 지금 그 경로에 없는 파일, `.exe`가 아닌 것, 임시 폴더의 파일(설치 프로그램·압축을 푼 일회성 실행 파일), whatever.log 자신과 파이썬
-인터프리터(앱 창·기록기가 이 이름으로 뜬다 — 눌러도 열리는 것이 없거나 엉뚱한 것이 뜬다).
+실행하지 않는 것: 지금 그 경로에 없는 파일, `.exe`가 아닌 것, whatever.log 자신과 파이썬 인터프리터(앱 창·기록기가 이 이름으로 뜬다 — 눌러도 열리는
+것이 없거나 엉뚱한 것이 뜬다), 그리고 이 폴더들 아래의 파일:
+- 임시 폴더: 설치 프로그램·압축을 푼 일회성 실행 파일.
+- Windows 폴더(`%SystemRoot%`): 창을 가진 Windows 구성 요소(dwm, 잠금 화면, 시작 메뉴·검색 호스트 등)도 기록되는데, 사용자가 "실행"할 프로그램이 아니다.
+- `Program Files\WindowsApps`: 스토어로 설치한 앱(메모장, 터미널 등)은 exe를 직접 띄우면 열리지 않는다(앱 식별자로 열어야 한다 — 필요해지면 그때 더한다).
 """
 
 import os
@@ -19,8 +22,15 @@ from goals import is_valid_process_name
 _OWN_EXECUTABLES = frozenset({"whatever-log.exe", "whatever-log-cli.exe", "pythonw.exe", "python.exe"})
 
 
-def _temp_dirs() -> list[Path]:
-    candidates = {tempfile.gettempdir(), os.environ.get("TEMP", ""), os.environ.get("TMP", "")}
+def _blocked_dirs() -> list[Path]:
+    system_root = os.environ.get("SystemRoot") or r"C:\Windows"
+    candidates = {
+        tempfile.gettempdir(),
+        os.environ.get("TEMP", ""),
+        os.environ.get("TMP", ""),
+        system_root,
+        *(str(Path(base) / "WindowsApps") for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432")) if base),
+    }
     return [Path(path).resolve() for path in candidates if path]
 
 
@@ -39,7 +49,7 @@ def is_launchable(name: str, exe_path: str | None) -> bool:
     if path.suffix.casefold() != ".exe" or not path.is_file():
         return False
     resolved = path.resolve()
-    return not any(_is_inside(resolved, temp) for temp in _temp_dirs())
+    return not any(_is_inside(resolved, folder) for folder in _blocked_dirs())
 
 
 def recorded_exe_paths(db_path: Path) -> dict[str, str]:
