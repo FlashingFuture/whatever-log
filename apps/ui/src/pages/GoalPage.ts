@@ -11,6 +11,7 @@ import { createGoalManager } from "../components/goals/GoalManager";
 import { createGoalSettings } from "../components/goals/GoalSettings";
 import { createPeriodView } from "../components/period/PeriodView";
 import { createGoalTargetColumn } from "../components/usage/GoalTargetColumn";
+import { loadLaunchable } from "../components/usage/LaunchButton";
 import { createColumnChart } from "../components/usage/UsageChart";
 import { createUsageSummary } from "../components/usage/UsageSummary";
 import {
@@ -130,12 +131,14 @@ export function mountGoalPage(
     loadContent: async (period) => {
       const loadId = ++latestLoad;
       const { from, to } = dayRange(period.start, period.end);
-      const [goals, usage, progress, totals] = await Promise.all([
+      const [goals, usage, progress, totals, launchable] = await Promise.all([
         fetchGoals(),
         fetchUsage(period.start, period.end),
         // 요약을 못 불러와도 사용량은 보여 준다(홈과 같은 규칙).
         fetchGoalProgress(period.start, period.end).catch(() => null),
         fetchGoalTotals(from, to).catch(() => null),
+        // 실행 ▶를 붙일 프로세스들. 못 받으면 단추만 빠진다.
+        loadLaunchable(),
       ]);
       const goal = goals.find((candidate) => candidate.id === goalId);
       const isLatest = loadId === latestLoad;
@@ -187,7 +190,9 @@ export function mountGoalPage(
       const chart = document.createElement("div");
       chart.append(
         createColumnChart(
-          targets.map((target) => createGoalTargetColumn(target, maxTotal)),
+          targets.map((target) =>
+            createGoalTargetColumn(target, maxTotal, launchable),
+          ),
           "연결한 프로세스나 사이트가 없어요. ‘프로세스 연결 관리’에서 연결해 보세요.",
         ),
       );

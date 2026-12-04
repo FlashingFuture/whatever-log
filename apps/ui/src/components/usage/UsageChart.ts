@@ -4,8 +4,11 @@ import { createProcessColumn } from "./ProcessColumn";
 import styles from "./UsageChart.module.css";
 import { createUsageLegend } from "./UsageLegend";
 
-/** 구간의 프로세스별 사용 시간 막대 차트. 어떤 구간인지(제목/라벨)는 호출부가 그린다. */
-export function createUsageChart(usage: RangeUsage): HTMLElement {
+/** 구간의 프로세스별 사용 시간 막대 차트. 어떤 구간인지(제목/라벨)는 호출부가 그린다. launchable에 든 프로세스 칸에는 실행 ▶가 붙는다. */
+export function createUsageChart(
+  usage: RangeUsage,
+  launchable: ReadonlySet<string> = new Set(),
+): HTMLElement {
   // 가장 오래 떠 있던(total) 프로세스를 기준으로 막대 높이를 정한다 — 구간
   // 전체 길이(하루/한 주/한 달)를 기준으로 하면 거의 모든 막대가 짤막해져서
   // 비교가 어렵다. 칸 순서는 집중(active) 시간순이라(서버 정렬, 왼쪽 위부터), 막대 높이
@@ -13,7 +16,9 @@ export function createUsageChart(usage: RangeUsage): HTMLElement {
   const maxTotal = maxOf(usage.by_process, (row) => row.total_seconds);
 
   return createColumnChart(
-    usage.by_process.map((row) => createProcessColumn(row, maxTotal)),
+    usage.by_process.map((row) =>
+      createProcessColumn(row, maxTotal, launchable),
+    ),
     "기록된 사용 내역이 없습니다.",
   );
 }

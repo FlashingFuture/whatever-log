@@ -10,7 +10,7 @@ import {
   createBucketChart,
   seriesTotals,
 } from "../components/usage/BucketChart";
-import { createLaunchButton } from "../components/usage/LaunchButton";
+import { createLaunchSlot } from "../components/usage/LaunchButton";
 import { createProcessIcon } from "../components/usage/ProcessIcon";
 import {
   createSiteUsageList,
@@ -44,7 +44,7 @@ export function mountProcessPage(
   // 제목 옆의 "실행"(hub가 실행할 수 있다고 한 프로그램에만 나타난다). 15초마다 다시 그려지는 내용 밖이라 실패 글이 갱신에 지워지지 않는다.
   const heading = document.createElement("div");
   heading.className = styles.heading;
-  heading.append(title, createLaunchButton(process));
+  heading.append(title, createLaunchSlot(process));
 
   const linker = createProcessGoalLinker({
     process,
