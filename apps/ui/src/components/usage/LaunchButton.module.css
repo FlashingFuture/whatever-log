@@ -12,7 +12,8 @@
 .problem:empty {
   display: none;
 }
-/* 작은 단추(차트 칸·알림 카드): 실패 글은 단추 아래에 떠서 칸의 모양을 밀지 않는다. */
+/* 작은 단추(차트 칸·알림 카드): 실패 글은 단추 아래에 떠서 칸의 모양을 밀지 않는다. 단추의 오른쪽 끝에서 왼쪽으로 펼쳐지므로 폭을 차트 칸(6.5rem)
+   안으로 묶는다 — 넓으면 맨 왼쪽 칸에서 차트 밖(스크롤로도 닿지 않는 곳)으로 잘린다. 길면 줄을 바꾼다. */
 .compact {
   position: relative;
 }
@@ -22,7 +23,9 @@
   right: 0;
   z-index: 1;
   width: max-content;
-  max-width: 12rem;
+  max-width: 6rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
   background: var(--color-danger-bg);

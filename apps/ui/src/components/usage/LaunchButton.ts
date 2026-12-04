@@ -1,5 +1,6 @@
 import { fetchLaunchable, launchProcess } from "../../api";
 import { errorText } from "../../lib/errorText";
+import { settleWithin } from "../../lib/settle";
 import { createButton } from "../common/Button";
 import { createIconButton } from "../common/IconButton";
 import { showToast } from "../common/Toast";
@@ -8,7 +9,15 @@ import styles from "./LaunchButton.module.css";
 export interface LaunchButtonOptions {
   /** 아이콘(▶)만 있는 작은 단추 — 차트 칸·알림 카드처럼 자리가 좁은 곳. 기본은 "실행" 글자 단추. */
   compact?: boolean;
+  /**
+   * 15초 갱신으로 단추가 다시 그려져도 포커스가 같은 단추로 이어지게 하는 키(PeriodView의 data-focus-key). 같은 프로세스가 차트 칸과 알림 카드에
+   * 함께 나올 수 있으니 자리를 구분해서 준다. 한 번만 그려지는 자리(프로세스 상세)는 없어도 된다.
+   */
+  focusKey?: string;
 }
+
+// 화면을 그릴 때 실행 가능 목록을 기다려 주는 최대 시간. 이보다 늦으면 마지막으로 받은 목록으로 그린다(사이트 목록과 같은 방식).
+const LAUNCHABLE_GRACE_MS = 300;
 
 /**
  * 기록된 프로그램을 바로 띄우는 "실행" 단추(docs/home-alerts-and-launch.md 4단계). hub가 실행할 수 있다고 한 이름(`fetchLaunchable`)에만 쓴다 —
@@ -55,6 +64,9 @@ export function createLaunchButton(
   if (!options.compact) {
     button.title = `${process} 실행`;
   }
+  if (options.focusKey !== undefined) {
+    button.dataset.focusKey = options.focusKey;
+  }
   root.append(button, problem);
   return root;
 }
@@ -73,11 +85,20 @@ export function createLaunchSlot(process: string): HTMLElement {
   return slot;
 }
 
-/** 실행할 수 있는 이름들을 받아 둔다(한 화면을 그릴 때 한 번). 못 받으면 빈 목록 — 단추만 빠지고 화면은 그대로다. */
+// 마지막으로 받은 실행 가능 목록. 목록이 늦게 오는 렌더는 이것으로 그리고, 늦게 온 목록은 다음 렌더(15초 갱신)에 쓰인다.
+let lastLaunchable: ReadonlySet<string> = new Set();
+
+/**
+ * 실행할 수 있는 이름들(한 화면을 그릴 때 한 번 부른다). 화면의 주 내용이 이 목록 때문에 늦어지지 않게 최대 LAUNCHABLE_GRACE_MS만 기다리고, 그보다
+ * 늦으면 마지막으로 받은 목록을 쓴다. 못 받으면 마지막 목록(처음이면 빈 목록) — 단추만 빠지고 화면은 그대로다.
+ */
 export async function loadLaunchable(): Promise<ReadonlySet<string>> {
-  try {
-    return new Set(await fetchLaunchable());
-  } catch {
-    return new Set();
-  }
+  const request = fetchLaunchable().then(
+    (names) => {
+      lastLaunchable = new Set(names);
+      return lastLaunchable;
+    },
+    () => lastLaunchable,
+  );
+  return (await settleWithin(request, LAUNCHABLE_GRACE_MS)) ?? lastLaunchable;
 }

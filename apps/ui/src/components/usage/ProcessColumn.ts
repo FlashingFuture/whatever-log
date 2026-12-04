@@ -83,7 +83,10 @@ export function createUsageColumn(
   }
   const cell = document.createElement("div");
   cell.className = styles.cell;
-  const launch = createLaunchButton(props.launch, { compact: true });
+  const launch = createLaunchButton(props.launch, {
+    compact: true,
+    focusKey: `launch-column-${props.launch}`,
+  });
   launch.classList.add(styles.cellLaunch);
   cell.append(link, launch);
   return cell;

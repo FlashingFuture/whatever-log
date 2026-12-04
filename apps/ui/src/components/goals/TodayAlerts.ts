@@ -98,7 +98,12 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
       alert.target_process !== null &&
       props.launchable?.has(alert.target_process)
     ) {
-      row.append(createLaunchButton(alert.target_process, { compact: true }));
+      row.append(
+        createLaunchButton(alert.target_process, {
+          compact: true,
+          focusKey: `launch-alert-${alert.id}`,
+        }),
+      );
     }
     list.append(row);
   }
