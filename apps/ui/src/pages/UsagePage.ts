@@ -10,6 +10,7 @@ import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalManager } from "../components/goals/GoalManager";
 import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
+import { loadLaunchable } from "../components/usage/LaunchButton";
 import { createScopedUsageChart } from "../components/usage/ScopedUsageChart";
 import { createUsageSummary } from "../components/usage/UsageSummary";
 import { isOnCarousel, todayText } from "../lib/goalPeriod";
@@ -70,15 +71,18 @@ export function mountUsagePage(
     loadContent: async (period) => {
       const loadId = ++latestLoad;
       const { from, to } = dayRange(period.start, period.end);
-      const [usage, progress, totals, todayAlerts] = await Promise.all([
-        fetchUsage(period.start, period.end),
-        // 목표를 못 불러와도 사용 현황은 보여 준다.
-        fetchGoalProgress(period.start, period.end).catch(() => null),
-        // 다른 기기의 합계를 못 받아도(서버·네트워크) 이 PC의 값은 그대로 보여 준다 — "전체"만 "-"가 된다.
-        fetchGoalTotals(from, to).catch(() => null),
-        // "오늘의 알림"은 보고 있는 구간과 무관하게 오늘 기준이다. 못 받으면 카드만 빠진다.
-        fetchTodayAlerts().catch(() => null),
-      ]);
+      const [usage, progress, totals, todayAlerts, launchable] =
+        await Promise.all([
+          fetchUsage(period.start, period.end),
+          // 목표를 못 불러와도 사용 현황은 보여 준다.
+          fetchGoalProgress(period.start, period.end).catch(() => null),
+          // 다른 기기의 합계를 못 받아도(서버·네트워크) 이 PC의 값은 그대로 보여 준다 — "전체"만 "-"가 된다.
+          fetchGoalTotals(from, to).catch(() => null),
+          // "오늘의 알림"은 보고 있는 구간과 무관하게 오늘 기준이다. 못 받으면 카드만 빠진다.
+          fetchTodayAlerts().catch(() => null),
+          // 실행 ▶를 붙일 프로세스들. 못 받으면 단추만 빠진다.
+          loadLaunchable(),
+        ]);
       // 캐러셀에는 종료된 목표를 두지 않는다(기간이 끝난 목표는 관리 모달과 개요 화면에서 본다). 고른 목표가 그새 종료됐으면 목표 전체로 돌아간다.
       const today = todayText();
       const carouselGoals =
@@ -119,6 +123,7 @@ export function mountUsagePage(
             data: todayAlerts,
             goalId: settled,
             onOpenGoal: (goalId) => navigate({ name: "goal", goalId }),
+            launchable,
             // 알림 규칙은 목표 개요 화면의 "알림·보고서 설정"에서 만든다. 목표 전체를 보는 중이면 목표 관리에서 목표를 고르게 한다.
             onAddAlert: () =>
               settled === null
@@ -133,6 +138,7 @@ export function mountUsagePage(
           progress,
           selectedGoalId: settled,
           onAddProcesses: goals.openDetail,
+          launchable,
         }),
       ]);
     },

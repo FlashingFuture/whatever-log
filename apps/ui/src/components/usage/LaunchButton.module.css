@@ -12,3 +12,19 @@
 .problem:empty {
   display: none;
 }
+/* 작은 단추(차트 칸·알림 카드): 실패 글은 단추 아래에 떠서 칸의 모양을 밀지 않는다. */
+.compact {
+  position: relative;
+}
+.compact .problem {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 12rem;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-bg);
+  white-space: normal;
+}

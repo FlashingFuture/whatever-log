@@ -1,6 +1,7 @@
 import type { ProcessUsage } from "../../api";
 import { formatDuration, truncateName } from "../../lib/format";
 import { createRouteLink, type Route } from "../../router/router";
+import { createLaunchButton } from "./LaunchButton";
 import styles from "./ProcessColumn.module.css";
 import { createProcessIcon } from "./ProcessIcon";
 import { createUsageBar } from "./UsageBar";
@@ -22,11 +23,17 @@ export interface UsageColumnProps {
   badge?: Node;
   /** 누르면 가는 곳. */
   route: Route;
+  /** 칸에 마우스를 올리거나 포커스가 있을 때 나타나는 ▶로 띄울 프로세스(실행할 수 있는 것만). 없으면 단추를 두지 않는다. */
+  launch?: string;
 }
+
+/** 실행할 수 있는 이름이 없을 때의 기본값(단추 없음). */
+const NOTHING_LAUNCHABLE: ReadonlySet<string> = new Set();
 
 /**
  * 차트의 칸 하나: 세로 막대(높이 = 전체 시간, 안쪽은 활성/유휴/백그라운드가 아래서부터 쌓임) + 아이콘 + 이름 + 활성/전체 시간.
  * 프로세스 칸(홈)과 사이트 칸(목표 개요)이 같이 쓴다 — 칸이 무엇을 나타내는지는 이름·아이콘·이동 경로로만 받는다.
+ * 실행할 프로세스(`launch`)를 주면 칸을 틀로 감싸 링크 옆(오른쪽 위에 겹쳐)에 ▶를 둔다 — 링크 안에는 단추를 넣을 수 없다.
  */
 export function createUsageColumn(
   props: UsageColumnProps,
@@ -71,13 +78,22 @@ export function createUsageColumn(
   }
 
   link.append(track, icon, name, active, total);
-  return link;
+  if (props.launch === undefined) {
+    return link;
+  }
+  const cell = document.createElement("div");
+  cell.className = styles.cell;
+  const launch = createLaunchButton(props.launch, { compact: true });
+  launch.classList.add(styles.cellLaunch);
+  cell.append(link, launch);
+  return cell;
 }
 
-/** 홈 차트의 프로세스 한 칸. 누르면 그 프로세스의 상세로 간다. */
+/** 홈 차트의 프로세스 한 칸. 누르면 그 프로세스의 상세로 가고, 실행할 수 있는 프로세스면 ▶로 바로 띄운다. */
 export function createProcessColumn(
   row: ProcessUsage,
   maxTotal: number,
+  launchable: ReadonlySet<string> = NOTHING_LAUNCHABLE,
 ): HTMLElement {
   return createUsageColumn(
     {
@@ -86,6 +102,7 @@ export function createProcessColumn(
       usage: row,
       icon: createProcessIcon(row.process),
       route: { name: "process", process: row.process },
+      launch: launchable.has(row.process) ? row.process : undefined,
     },
     maxTotal,
   );

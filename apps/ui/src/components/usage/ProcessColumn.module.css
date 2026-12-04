@@ -57,3 +57,22 @@
   width: 0.85rem;
   height: 0.85rem;
 }
+/* 실행 단추가 붙은 칸: 칸(링크)은 그대로 두고 ▶를 오른쪽 위에 겹친다. 평소엔 숨기고, 마우스를 올리거나 키보드 포커스가 들어오면 보인다. */
+.cell {
+  position: relative;
+  display: flex;
+}
+.cell > .column {
+  flex: 1;
+}
+.cellLaunch {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  opacity: 0;
+}
+.cell:hover .cellLaunch,
+.cell:focus-within .cellLaunch,
+.cellLaunch:has([role="status"]:not(:empty)) {
+  opacity: 1;
+}
