@@ -1,0 +1,127 @@
+"""화면에서 바로 실행하기 API(/api/processes/launchable, /api/processes/<이름>/launch)."""
+
+import json
+import sqlite3
+import threading
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from http.server import ThreadingHTTPServer
+
+import pytest
+from recorder.sampling import TickSample
+from recorder.storage import open_db, save_process_paths, save_tick
+
+from hub import process_launch
+from hub.__main__ import _Handler
+
+UI_ORIGIN = "http://127.0.0.1:5173"
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """경로가 기록된 프로세스들(있는 파일, 없는 파일, 임시 폴더의 파일, 파이썬 자신)과, 실행 요청을 기록만 하는 가짜 실행기를 가진 실제 서버."""
+    apps = tmp_path / "Program Files"
+    apps.mkdir()
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    (apps / "Game.exe").write_bytes(b"exe")
+    (temp / "Setup.exe").write_bytes(b"exe")
+    (apps / "pythonw.exe").write_bytes(b"exe")
+    # pytest의 임시 폴더는 시스템 임시 폴더 안에 있다 — 실행 규칙의 "임시 폴더"를 이 시험만의 폴더로 바꾼다.
+    monkeypatch.setattr(process_launch, "_temp_dirs", lambda: [temp.resolve()])
+
+    db_path = tmp_path / "recorder.db"
+    conn = open_db(db_path)
+    names = ["Game.exe", "Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe"]
+    save_tick(
+        conn,
+        TickSample(
+            sampled_at=datetime(2026, 12, 4, 3, 0, tzinfo=UTC),
+            foreground_process="Game.exe",
+            windowed_processes=frozenset(names),
+            seconds_since_last_input=0.0,
+        ),
+    )
+    save_process_paths(
+        conn,
+        {
+            "Game.exe": str(apps / "Game.exe"),
+            "Gone.exe": str(apps / "Gone.exe"),  # 지워진 파일
+            "Setup.exe": str(temp / "Setup.exe"),
+            "pythonw.exe": str(apps / "pythonw.exe"),
+        },
+    )
+    conn.close()
+
+    started: list[str] = []
+    monkeypatch.setattr(_Handler, "db_path", db_path)
+    monkeypatch.setattr(_Handler, "program_starter", staticmethod(started.append))
+    http = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        yield {"url": f"http://127.0.0.1:{http.server_port}", "started": started, "game": str(apps / "Game.exe"), "db": db_path}
+    finally:
+        http.shutdown()
+
+
+def _call(server, method, path, *, origin=UI_ORIGIN):
+    headers = {"Origin": origin} if origin else {}
+    request = urllib.request.Request(f"{server['url']}{path}", method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            body = response.read()
+            return response.status, (json.loads(body) if body else None)
+    except urllib.error.HTTPError as error:
+        body = error.read()
+        return error.code, (json.loads(body) if body else None)
+
+
+def test_only_programs_that_can_be_started_are_listed(server) -> None:
+    """지워진 파일, 경로를 모르는 것, 임시 폴더의 파일, whatever.log가 쓰는 파이썬은 목록에 없다."""
+    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": ["Game.exe"]})
+
+
+def test_launching_starts_the_recorded_path(server) -> None:
+    status, _ = _call(server, "POST", "/api/processes/Game.exe/launch")
+
+    assert status == 204
+    assert server["started"] == [server["game"]]
+
+
+@pytest.mark.parametrize("name", ["Gone.exe", "Setup.exe", "pythonw.exe", "NoPath.exe", "Unknown.exe"])
+def test_what_cannot_be_started_is_not_found_and_nothing_starts(server, name) -> None:
+    status, payload = _call(server, "POST", f"/api/processes/{name}/launch")
+
+    assert status == 404
+    assert payload["error"]["code"] == "not_found"
+    assert server["started"] == []
+
+
+def test_a_page_that_is_not_the_ui_cannot_start_programs(server) -> None:
+    """다른 웹페이지(또는 Origin 없는 요청)가 이 PC의 프로그램을 띄우지 못한다."""
+    assert _call(server, "POST", "/api/processes/Game.exe/launch", origin="http://evil.example")[0] == 403
+    assert _call(server, "POST", "/api/processes/Game.exe/launch", origin=None)[0] == 403
+    assert server["started"] == []
+
+
+def test_a_failed_start_is_reported(server, monkeypatch) -> None:
+    def fail(path: str) -> None:
+        raise OSError("no association")
+
+    monkeypatch.setattr(_Handler, "program_starter", staticmethod(fail))
+
+    status, payload = _call(server, "POST", "/api/processes/Game.exe/launch")
+
+    assert status == 503
+    assert payload["error"]["message"] == "프로그램을 실행하지 못했습니다."
+
+
+def test_an_old_database_without_paths_has_nothing_to_start(server) -> None:
+    conn = sqlite3.connect(server["db"])
+    conn.execute("ALTER TABLE processes DROP COLUMN exe_path")
+    conn.commit()
+    conn.close()
+
+    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": []})
+    assert _call(server, "POST", "/api/processes/Game.exe/launch")[0] == 404

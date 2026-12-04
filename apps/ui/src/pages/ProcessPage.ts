@@ -10,6 +10,7 @@ import {
   createBucketChart,
   seriesTotals,
 } from "../components/usage/BucketChart";
+import { createLaunchButton } from "../components/usage/LaunchButton";
 import { createProcessIcon } from "../components/usage/ProcessIcon";
 import {
   createSiteUsageList,
@@ -27,7 +28,7 @@ const SITES_GRACE_MS = 300;
 /**
  * 프로세스 상세 화면: 맨 위 한 줄에 아이콘 + 이름(왼쪽)과 구간 이동(오른쪽), 그 아래는 홈과 같은 두 칸 — 왼쪽 요약(구간의
  * 사용 시간과 "프로세스 연결")과 오른쪽 차트(구간을 칸으로 나눈 사용 시간, 일: 시간, 주/월: 날짜). 브라우저(Chrome·Edge 등)는
- * 차트 아래에 사이트별 사용 시간이 더 붙는다. 구간 이동은 홈과 같은 PeriodView를 쓰고, 이름은 그 줄의 왼쪽 조각(leading)으로 넣는다.
+ * 차트 아래에 사이트별 사용 시간이 더 붙는다. 구간 이동은 홈과 같은 PeriodView를 쓰고, 이름(과 그 옆의 "실행")은 그 줄의 왼쪽 조각(leading)으로 넣는다.
  * "프로세스 연결" 팝업은 15초마다 다시 그려지는 내용 밖(페이지)에 두어, 열려 있는 동안 갱신에 지워지지 않게 한다.
  */
 export function mountProcessPage(
@@ -40,6 +41,10 @@ export function mountProcessPage(
   name.className = styles.name;
   name.textContent = process;
   title.append(createProcessIcon(process, { large: true }), name);
+  // 제목 옆의 "실행"(hub가 실행할 수 있다고 한 프로그램에만 나타난다). 15초마다 다시 그려지는 내용 밖이라 실패 글이 갱신에 지워지지 않는다.
+  const heading = document.createElement("div");
+  heading.className = styles.heading;
+  heading.append(title, createLaunchButton(process));
 
   const linker = createProcessGoalLinker({
     process,
@@ -52,7 +57,7 @@ export function mountProcessPage(
   });
 
   const view = createPeriodView({
-    leading: title,
+    leading: heading,
     loadContent: async (period) => {
       // 라벨은 클라이언트가 계산한 칸으로 만든다(서버 응답의 시각이 아니라) — 같은
       // 시(時)가 두 번 나오는 일광절약시간 종료일의 표시가 칸에 들어 있다.

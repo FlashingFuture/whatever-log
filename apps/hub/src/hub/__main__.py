@@ -89,6 +89,7 @@ from hub.goals_service import (
     validation_error_body,
 )
 from hub.icons import IconStore
+from hub.process_launch import ProgramStarter, launchable_names, is_launchable, recorded_exe_paths, start_program
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
@@ -337,6 +338,9 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
     # 목표에 연결할 수 있는(기록된) 프로세스·사이트
     _Route("GET", _exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
+    # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
+    _Route("GET", _exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
+    _Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
     _Route("GET", _exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
     # 목표와 달성도
     _Route("GET", _exact("/api/goals"), lambda h, m, q: h._get_goals()),
@@ -406,6 +410,8 @@ class _Handler(BaseHTTPRequestHandler):
     account: AccountService = AccountService(create_cloud_port)
     # 화면이 요청한 바깥 링크를 시스템 브라우저로 여는 함수(테스트가 바꾼다).
     link_opener = staticmethod(open_link)
+    # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).
+    program_starter: ProgramStarter = staticmethod(start_program)
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
     # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
@@ -993,6 +999,41 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
         else:
             self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
+
+    def _get_launchable(self) -> None:
+        """GET /api/processes/launchable — 화면에서 실행할 수 있는 프로세스 이름들. 화면은 이 목록에 있는 항목에만 실행 단추를 그린다."""
+        try:
+            paths = recorded_exe_paths(self.db_path)
+        except sqlite3.Error as error:
+            self._send_unavailable("집계 DB", error)
+            return
+        self._send_json(200, {"processes": launchable_names(paths)})
+
+    def _launch_process(self, name: str) -> None:
+        """POST /api/processes/<이름>/launch — recorder가 기록한 그 이름의 프로그램을 띄운다(본문 없음).
+
+        경로는 받지 않는다. 기록이 없거나 실행할 수 없는 것(process_launch.is_launchable)은 404, 띄우지 못하면 503이다. 쓰기 요청과 같은 보호(허용된 Origin,
+        본문 없음)를 받는다 — 다른 웹페이지가 이 PC의 프로그램을 띄우지 못하게.
+        """
+        if self._check_account_write(json_body=False) is None:
+            return
+        try:
+            paths = recorded_exe_paths(self.db_path)
+        except sqlite3.Error as error:
+            self._send_unavailable("집계 DB", error)
+            return
+        exe_path = paths.get(name)
+        if not is_launchable(name, exe_path):
+            self._send_error(404, api_error.NOT_FOUND, "실행할 수 없는 프로그램입니다.")
+            return
+        try:
+            self.program_starter(exe_path)
+        except OSError as error:
+            logger.warning("프로그램을 띄우지 못했습니다: %s", type(error).__name__)
+            self._send_error(503, api_error.UNAVAILABLE, "프로그램을 실행하지 못했습니다.")
+            return
+        logger.info("화면의 요청으로 프로그램을 띄웠습니다.")
+        self._send_empty(204)
 
     def _get_goals(self) -> None:
         """저장된 목표 목록."""

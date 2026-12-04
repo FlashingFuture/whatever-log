@@ -1,6 +1,14 @@
-/* 구간 이동 줄의 왼쪽(PeriodView의 leading). 남는 폭을 다 쓰고, 긴 이름은 줄을 바꿔 이어진다 — 구간 이동은 오른쪽에 붙어 있다. */
-.title {
+/* 구간 이동 줄의 왼쪽(PeriodView의 leading): 제목과 "실행". 남는 폭을 다 쓰고, 긴 이름은 줄을 바꿔 이어진다 — 구간 이동은 오른쪽에 붙어 있다. */
+.heading {
   flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.title {
+  flex: 0 1 auto;
   min-width: 0;
   min-height: var(--period-row-height);
   display: flex;
