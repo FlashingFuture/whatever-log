@@ -430,3 +430,22 @@ def test_browsers_endpoint_lists_the_supported_browser_processes(running_server)
 
     assert payload == {"browsers": [browser.process_name for browser in BROWSERS]}
     assert "chrome.exe" in payload["browsers"] and "msedge.exe" in payload["browsers"]
+
+
+def test_a_write_refused_before_its_body_is_read_still_gets_its_answer(running_server) -> None:
+    """허용되지 않은 출처의 쓰기는 본문을 읽기 전에 403으로 거절한다. 본문이 소켓에 남은 채 닫으면 Windows가 연결을 강제로 끊어(RST)
+    클라이언트가 403 대신 연결 오류를 볼 수 있다 — 응답 뒤에 남은 본문을 받아 버리고 닫는지 본다(큰 본문은 거의 늘 끊겼다)."""
+    port = urllib.parse.urlsplit(running_server).port
+    body = b"x" * 500_000
+    for _ in range(3):
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as connection:
+            connection.sendall(
+                b"POST /api/account/delete HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://evil.example\r\n"
+                b"Content-Type: application/json\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n"
+            )
+            connection.sendall(body)
+            received = b""
+            while chunk := connection.recv(4096):
+                received += chunk
+
+        assert received.startswith(b"HTTP/1.0 403")

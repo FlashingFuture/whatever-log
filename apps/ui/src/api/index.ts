@@ -33,6 +33,7 @@ export {
   updateGoal,
 } from "./goals";
 export { iconUrl, siteIconUrl } from "./icons";
+export { fetchLaunchable, launchProcess } from "./launch";
 export {
   deleteMailSubscription,
   fetchMailSubscription,

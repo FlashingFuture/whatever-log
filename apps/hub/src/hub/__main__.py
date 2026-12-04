@@ -18,8 +18,10 @@ import argparse
 import json
 import logging
 import re
+import socket
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -89,6 +91,7 @@ from hub.goals_service import (
     validation_error_body,
 )
 from hub.icons import IconStore
+from hub.process_launch import ProgramStarter, launchable_names, is_launchable, recorded_exe_paths, start_program
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
@@ -337,6 +340,9 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
     # 목표에 연결할 수 있는(기록된) 프로세스·사이트
     _Route("GET", _exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
+    # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
+    _Route("GET", _exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
+    _Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
     _Route("GET", _exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
     # 목표와 달성도
     _Route("GET", _exact("/api/goals"), lambda h, m, q: h._get_goals()),
@@ -406,6 +412,8 @@ class _Handler(BaseHTTPRequestHandler):
     account: AccountService = AccountService(create_cloud_port)
     # 화면이 요청한 바깥 링크를 시스템 브라우저로 여는 함수(테스트가 바꾼다).
     link_opener = staticmethod(open_link)
+    # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).
+    program_starter: ProgramStarter = staticmethod(start_program)
     # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
     # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
@@ -994,6 +1002,41 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
 
+    def _get_launchable(self) -> None:
+        """GET /api/processes/launchable — 화면에서 실행할 수 있는 프로세스 이름들. 화면은 이 목록에 있는 항목에만 실행 단추를 그린다."""
+        try:
+            paths = recorded_exe_paths(self.db_path)
+        except sqlite3.Error as error:
+            self._send_unavailable("집계 DB", error)
+            return
+        self._send_json(200, {"processes": launchable_names(paths)})
+
+    def _launch_process(self, name: str) -> None:
+        """POST /api/processes/<이름>/launch — recorder가 기록한 그 이름의 프로그램을 띄운다(본문 없음).
+
+        경로는 받지 않는다. 기록이 없거나 실행할 수 없는 것(process_launch.is_launchable)은 404, 띄우지 못하면 503이다. 쓰기 요청과 같은 보호(허용된 Origin,
+        본문 없음)를 받는다 — 다른 웹페이지가 이 PC의 프로그램을 띄우지 못하게.
+        """
+        if self._check_account_write(json_body=False) is None:
+            return
+        try:
+            paths = recorded_exe_paths(self.db_path)
+        except sqlite3.Error as error:
+            self._send_unavailable("집계 DB", error)
+            return
+        exe_path = paths.get(name)
+        if not is_launchable(name, exe_path):
+            self._send_error(404, api_error.NOT_FOUND, "실행할 수 없는 프로그램입니다.")
+            return
+        try:
+            self.program_starter(exe_path)
+        except OSError as error:
+            logger.warning("프로그램을 띄우지 못했습니다: %s", type(error).__name__)
+            self._send_error(503, api_error.UNAVAILABLE, "프로그램을 실행하지 못했습니다.")
+            return
+        logger.info("화면의 요청으로 프로그램을 띄웠습니다.")
+        self._send_empty(204)
+
     def _get_goals(self) -> None:
         """저장된 목표 목록."""
         try:
@@ -1521,12 +1564,55 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(png)
 
+    def finish(self) -> None:
+        """응답을 다 보낸 뒤, 연결을 닫기 전에 아직 읽지 않은 요청 본문을 받아 버린다.
+
+        쓰기 요청을 본문을 읽기 전에 거절하면(허용되지 않은 출처 등) 본문이 소켓에 남는다. Windows는 읽지 않은 데이터가 남은 소켓을 닫을 때 연결을 강제로
+        끊어(RST) 버려, 클라이언트는 이미 보낸 응답(403 등) 대신 "연결이 끊겼다"를 본다(CI에서 계정 삭제 시험이 가끔 이렇게 실패했다). 본문이 있던 요청만
+        쓰기 쪽을 먼저 닫고(응답은 끝났다고 알린다) 남은 것을 잠깐 받아 버린다.
+        """
+        super().finish()
+        if _declared_body_length(getattr(self, "headers", None)) > 0:
+            _discard_unread_input(self.connection)
+
     def log_request(self, code: object = "-", size: object = "-") -> None:
         """요청 한 줄을 hub 로그에 남긴다: 메서드, 경로, 상태 코드만. 쿼리(이메일·세션 키)와 본문은 남기지 않는다."""
         logger.info("%s %s -> %s", self.command, loggable_path(urlsplit(self.path).path), code)
 
     def log_message(self, log_format: str, *args: object) -> None:
         pass  # 기본 동작(stderr에 접근 로그 출력)을 끈다.
+
+
+# 응답 뒤에 남은 요청 본문을 받아 버릴 때의 한도. 이보다 크거나 늦게 오면 기다리지 않고 닫는다(그때는 클라이언트가 연결 오류를 볼 수 있다).
+_DISCARD_MAX_BYTES = 1024 * 1024
+_DISCARD_MAX_SECONDS = 1.0
+
+
+def _declared_body_length(headers: object) -> int:
+    """요청이 밝힌 본문 길이(Content-Length). 없거나 읽을 수 없으면 0."""
+    try:
+        return max(0, int(headers.get("Content-Length", "0")))  # type: ignore[union-attr]
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
+def _discard_unread_input(connection: socket.socket) -> None:
+    """응답을 마친 연결에서 클라이언트가 아직 보내는 것을 한도 안에서 받아 버린다(그다음 닫아도 연결이 강제로 끊기지 않게). 실패해도 조용히 넘어간다."""
+    deadline = time.monotonic() + _DISCARD_MAX_SECONDS
+    received = 0
+    try:
+        connection.shutdown(socket.SHUT_WR)
+        while received < _DISCARD_MAX_BYTES:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            connection.settimeout(remaining)
+            chunk = connection.recv(65536)
+            if not chunk:
+                return  # 클라이언트가 다 보내고 닫았다
+            received += len(chunk)
+    except OSError:
+        return
 
 
 def main() -> None:
