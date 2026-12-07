@@ -17,7 +17,7 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 - **업데이트**: 새 zip을 새 폴더에 풀고 `install.cmd`를 실행합니다. 기록과 목표는 `%LOCALAPPDATA%\whatever.log`에 있어서 그대로 이어집니다.
 - **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 지우지 않습니다(지우려면 위 폴더를 직접 지웁니다).
 
-자세한 동작과 릴리스 절차는 [docs/packaging.md](docs/packaging.md)에 있습니다.
+자세한 동작과 릴리스 절차는 [docs/install-and-run.md](docs/install-and-run.md)에 있습니다.
 
 ---
 
@@ -26,6 +26,8 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 - **기록**: 15초마다 활성 창과 창이 있는 프로세스, 입력 여부를 기록합니다. 크롬·엣지는 보고 있는 사이트(도메인)도 기록합니다.
 - **조회**: 기간을 골라 앱·사이트별 사용 시간을 봅니다.
 - **목표**: 목표를 만들고 앱·사이트를 연결해 목표 시간 대비 얼마나 했는지 봅니다.
+- **알림**: "23시까지 30분을 못 채우면 알려 줘" 같은 규칙으로 Windows 알림을 받고, 홈의 "오늘의 알림"에서 오늘 남은 일을 미리 봅니다.
+- **바로 실행**: 기록된 프로그램을 차트·알림·상세 화면에서 바로 엽니다.
 - **동기화(선택)**: Google로 로그인하면 목표 목록과 기기별 달성도를 여러 PC에서 함께 씁니다. 프로세스·사이트 이름과 기록은 서버로 보내지 않습니다([docs/data-handling.md](docs/data-handling.md)).
 - **예정**: 목표 관련 일정을 캘린더에 배치, AI 일일 요약과 목표 연관성 분석.
 
@@ -64,7 +66,7 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 │  ├─ launcher/   # `whatever-log` 명령: 설치·시작·종료·상태
 │  └─ server/     # 서버(Cloudflare Workers + D1): 로그인, 목표 동기화
 ├─ packages/      # 재사용 단위: aggregation, goals, goalsync, cloud, chromium, supervision, common, summary(예정)
-├─ docs/          # 설계 문서
+├─ docs/          # 문서: 영역별 지금 상태(최상위), 버전별 목표와 개발 목록(versions/)
 ├─ scripts/       # 릴리스 번들 만들기(build_release.py)와 설치 스크립트
 └─ .github/       # CI(ci.yml)와 릴리스(release.yml)
 ```
@@ -78,6 +80,8 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 - [ ] **Phase 2**: 목표·캘린더, 일 단위 집계 — 목표·집계·목표 동기화는 됨, 캘린더(일정 배치)는 남음
 - [ ] **Phase 3**: AI 일일 요약과 목표 연관성 분석
 
+버전별 목표와 개발 목록은 [docs/versions/](docs/versions/)에 있습니다.
+
 ---
 
 ## 개발 환경
@@ -88,8 +92,15 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 - **Lint/Format**: `pnpm lint`, `pnpm format` (Biome)
 - **테스트**: `pnpm check` — 바뀐 파일에 해당하는 lint·타입 검사·테스트만 골라 돌린다(파이썬은 의존하는 프로젝트의 테스트까지). 전부는 `pnpm check:all`. PR마다 CI(`.github/workflows/ci.yml`)가 같은 스크립트로 돌린다.
 - **버전 관리(로컬)**: [mise](https://mise.jdx.dev/)로 Node·Python 버전을 고정해뒀습니다 (`.mise.toml`). `mise install`로 맞는 버전을 받고, `mise activate`를 쉘 프로필에 추가하면 디렉터리 진입 시 자동 전환됩니다.
-- **Docker**: `docker-compose.yml` + `Dockerfile`로 개발 환경을 컨테이너화할 수 있습니다. 앱 빌드용이 아니라 여러 디바이스에서 동일한 Node 버전을 보장하는 용도입니다. `docker compose run --rm dev bash`로 들어가서 작업하면 됩니다. (빌드/실행 검증 완료) `docker compose up server`는 Cloudflare 쪽(Worker + 로컬 D1)을 `127.0.0.1:8790`에 띄워 동기화를 시험하는 용도입니다(명령과 통합 시험 방법은 `docs/sync-client.md`의 "서버를 로컬에서 띄워 통합 시험 하기").
-- **저장소에서 바로 실행**: `uv sync` 뒤 `uv run whatever-log install` 한 번이면 자동 시작 등록, 시작 메뉴 바로가기, 화면 빌드까지 한다(데이터는 앱 폴더 안에 쌓인다). 자세한 명령은 `docs/packaging.md`.
+- **Docker**: `docker-compose.yml` + `Dockerfile`로 개발 환경을 컨테이너화할 수 있습니다. 앱 빌드용이 아니라 여러 디바이스에서 동일한 Node 버전을 보장하는 용도입니다. `docker compose run --rm dev bash`로 들어가서 작업하면 됩니다. (빌드/실행 검증 완료) `docker compose up server`는 Cloudflare 쪽(Worker + 로컬 D1)을 `127.0.0.1:8790`에 띄워 동기화를 시험하는 용도입니다(`docs/server.md`의 "로컬 시험").
+- **저장소에서 바로 실행**: `uv sync` 뒤 `uv run whatever-log install` 한 번이면 자동 시작 등록, 시작 메뉴 바로가기, 화면 빌드까지 한다(데이터는 앱 폴더 안에 쌓인다). 자세한 명령은 `docs/install-and-run.md`.
+
+## 문서
+
+- [docs/README.md](docs/README.md)에 문서 지도와 규칙이 있습니다.
+- **최상위 문서**(`docs/*.md`)는 영역별(전체 구조, 기록, hub, 화면, 목표·알림, 로그인·동기화, 서버, 설치·실행, 개발 환경)로 **지금의 구조와 주요 이슈**만 담고, 코드를 바꿀 때 같은 PR에서 함께 고칩니다.
+- **버전 문서**(`docs/versions/<버전>.md`)는 그 버전의 목표와 개발 목록입니다. 지금 개발 중인 버전은 [1.0.0-beta.4](docs/versions/1.0.0-beta.4.md), 다음은 [1.0.0](docs/versions/1.0.0.md)입니다.
+- 베타 기간의 설계 문서 원본은 [docs/versions/1.0.0-beta/](docs/versions/1.0.0-beta/README.md)에 기록으로 남아 있습니다(지금 상태의 기준은 아닙니다).
 
 ## 라이선스
 

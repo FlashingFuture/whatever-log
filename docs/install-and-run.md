@@ -1,0 +1,67 @@
+# 설치·실행·감독·배포 (apps/launcher, apps/desktop, packages/supervision)
+
+## `whatever-log` 명령 (`apps/launcher`)
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `install` | 화면 빌드(없을 때만) → 기록기·동기화·알림 supervisor를 로그인 시 자동 시작에 등록 → 시작 메뉴 바로가기 → 지금 시작. 여러 번 해도 같다 |
+| `start` | 꺼져 있는 구성 요소를 띄우고 창을 연다(시작 메뉴 바로가기가 하는 일) |
+| `stop` / `status` | 끈다(supervisor 먼저) / 무엇이 떠 있고 등록됐는지, 알림 에이전트의 마지막 박동 |
+| `uninstall` | 끄고 자동 시작·바로가기를 지운다. **데이터는 지우지 않는다** |
+| `import-data --from <폴더>` | 개발 폴더의 DB를 SQLite backup API로 데이터 폴더에 복사(번들로 옮길 때) |
+| `update --check` | 새 버전 확인 |
+
+- 구성 요소 표(`launcher/components.py`)가 이름·supervisor 모듈·**자동 시작 값 이름**(`WhateverLogRecorder`·`WhateverLogSync`·`WhateverLogNotifier`)의 유일한 자리다.
+- 프로세스는 "이 가상환경의 파이썬이 `-m <모듈>`을 실행 중인 것"으로만 알아본다(다른 폴더의 설치본은 건드리지 않는다). 예외: `install`은 자동 시작 등록이
+  가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다.
+- 시작 전에 중복 실행 lock을 다른 설치본이 잡고 있으면 띄우지 않고 그 폴더에서 `stop`하라고 알린다.
+
+## 감독 (`packages/supervision`)
+
+- `supervise()`: 자식을 띄우고 비정상 종료면 5초 뒤 다시 띄운다. 60초도 못 버티고 5번 연속 죽으면 포기한다. `stop_event`로 멈추면 `terminate()` 후 5초 안에 안 죽으면 `kill()`.
+- 종료 코드 분류는 `standard_exit_classifier`(정상·인자 오류·이미 실행 중은 재시작하지 않는다).
+- **박동**(`heartbeat`): 떠 있지만 멈춘 자식을 잡는다. 자식은 `beat()`만 부르고 허용 시간(`Heartbeat`)은 supervisor가 받는다(지금은 알림 에이전트만 쓴다).
+  절전에서 깨어난 직후는 허용 시간을 다시 센다.
+- 중복 실행 lock(`filelock`), 회전 로그(1MB × 3, 프로세스마다 파일 따로), Registry Run 키 등록(`autostart.py` — 서비스는 Session 0 격리라 쓰지 않는다).
+- 자동 시작은 등록 시점의 실행 파일 경로를 문자열로 박는다. **`.venv`나 설치 폴더가 바뀌면 `install`을 다시 해야 한다**(안 하면 조용히 안 뜬다).
+
+## 창 (`apps/desktop`)
+
+- 빌드된 화면(`apps/ui/dist`)을 로컬 HTTP로 띄우고 그 origin을 `--allowed-origin`으로 넘겨 hub를 자식으로 띄운다(창이 떠 있는 동안만 감독).
+  hub가 늦게 떠도 창은 연다(화면이 연결 실패를 보여 준다). `--dev`는 Vite dev server를 가리킨다.
+- WebView2는 `--disable-gpu`(사용자가 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`를 정했으면 따른다). 창 아이콘은 `WM_SETICON`으로 붙인다(exe를 고치면 서명이 깨진다).
+
+## 데이터 위치 (`common.paths`)
+
+- 개발 모양: 각 앱 폴더(`apps/recorder/recorder.db` 등). 릴리스 번들(루트에 `release.json`): `%LOCALAPPDATA%\whatever.log`(로그는 `logs/`).
+  `WHATEVER_LOG_DATA_DIR`가 있으면 그 폴더(상대 경로는 설치 폴더 기준).
+- 경로를 정하는 함수는 폴더를 만들지 않는다(관리 명령이 앱 모듈을 import만 해도 실패하지 않게). 여러 앱이 함께 여는 DB는 `recorder_db_path`·`goals_db_path`·`sync_db_path`.
+
+## 릴리스 번들
+
+- `scripts/build_release.py` → `whatever-log-<버전>-win64.zip`. 파이썬 임베더블 배포판(버전은 `.mise.toml`, SHA-256은 스크립트에 박아 확인) + `uv.lock` 그대로의
+  의존성 + 앱·패키지 소스 + 빌드한 화면. 사용자 PC에 uv·파이썬·Node가 필요 없다.
+- 창·백그라운드는 `whatever-log.exe`(이름만 바꾼 `pythonw.exe` — 서명 유지), 관리 명령은 `whatever-log-cli.exe`로 뜬다. 원래 이름은 번들에 남기지 않는다.
+- **버전**은 루트 `VERSION` 한 곳(SemVer). 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해
+  본 뒤** GitHub Release로 올린다(하이픈이 든 태그는 pre-release). 한 번 공개한 버전 번호는 다시 쓰지 않는다.
+- 사용자 업데이트: 새 zip을 새 폴더에 풀고 `install.cmd`. 데이터는 데이터 폴더에 있어 이어진다.
+
+## 업데이트
+
+- **1단계 — 알림(구현)**: hub가 하루 한 번 GitHub Releases를 확인하고 화면 위에 "새 버전 · 받기 · 나중에 · 알림 끄기"를 띄운다. 시험 버전을 쓰면 시험 버전까지,
+  정식이면 정식만 알린다. "나중에"는 그 버전만, 설정은 데이터 폴더의 `update-check.json`. 개발 모양에서는 확인하지 않는다(`WHATEVER_LOG_UPDATE_CHECK=1`로 켬).
+  GitHub에는 IP와 고정 User-Agent만 간다.
+- **한 번에 업데이트**는 하지 않기로 했다(1.0.0 범위 밖, 이유와 다시 볼 조건은 [versions/1.0.0.md](versions/1.0.0.md)).
+
+## 메모리
+
+- 쉬는 시간이 긴 백그라운드 프로세스(recorder·sync·notifier·hub·supervisor)는 시작할 때 `common.memory.keep_trimmed()`로 안 쓰는 물리 메모리를 돌려준다
+  (30초 뒤 한 번, 이후 5분마다). 창 프로세스(desktop)에는 쓰지 않는다.
+- 앱끼리 쓰는 값은 무거운 앱을 불러오지 않게 `common`(포트 `ports`, 경로 `paths`)에 둔다.
+
+## 주요 이슈
+
+- 코드 서명이 없어 SmartScreen 경고가 뜰 수 있다.
+- Windows 10에서는 WebView2 런타임을 따로 설치해야 할 수 있다.
+- 작업 관리자·시작 프로그램 탭에 개발 모양은 `pythonw`로 보인다(번들은 `whatever-log`).
+- 업데이트는 수동(새 폴더에 풀고 설치)이다.
