@@ -26,7 +26,9 @@
 ## CI와 커밋
 
 - PR: `.github/workflows/ci.yml`이 같은 스크립트로 변경분을(파이썬은 Windows 러너), main은 전부를 돌린다. 서버는 `deploy-server`, 앱 출시는 `release`.
-- 커밋 전 Husky `pre-commit` → `lint-staged`가 staged 파일에 Biome을 적용한다. 실패하면 hook을 건너뛰지 않고 고친다.
+- 커밋 전 Husky `pre-commit` → `lint-staged`가 staged 파일 중 **Biome이 다루는 확장자**(`package.json`의 `lint-staged` 패턴: js·ts 계열, json, css, html, svg)에만
+  Biome을 적용한다. 다른 파일까지 넘기면 Windows에서 파일이 많은 커밋이 명령줄 길이 한도로 실패한다. Biome이 새 형식을 다루게 되면 패턴에도 더한다.
+  실패하면 hook을 건너뛰지 않고 고친다.
 - 커밋 메시지는 Conventional Commits, 본문은 한국어([CONTRIBUTING.md](../CONTRIBUTING.md)). 구조·규칙을 바꾸면 같은 PR에서 최상위 문서를 고친다([README.md](README.md)).
 
 ## 주요 이슈

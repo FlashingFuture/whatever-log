@@ -19,7 +19,7 @@
     "check:all": "uv run python scripts/check.py --all"
   },
   "lint-staged": {
-    "*": [
+    "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,html,svg}": [
       "biome check --write --no-errors-on-unmatched"
     ]
   }
