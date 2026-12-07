@@ -33,6 +33,7 @@ stop_event로 신호를 보낸다.
 
 import argparse
 import html
+import json
 import logging
 import os
 import socket
@@ -45,11 +46,14 @@ from pathlib import Path
 from urllib.parse import urlparse, urlsplit
 
 import webview
+from common.app_links import HOME_ROUTE, is_valid_route
 from common.paths import data_path
 from common.ports import HUB_PORT
+from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 from supervision.supervisor import standard_exit_classifier, supervise
 
+from desktop.single_instance import HandoffListener, bring_to_front, send_to_running_window
 from desktop.window_icon import apply_window_icon, set_app_user_model_id
 
 DEV_SERVER_URL = "http://localhost:5173"
@@ -71,6 +75,9 @@ _UI_DIST_INDEX = _UI_DIST_DIR / "index.html"
 
 _HUB_READY_TIMEOUT_SECONDS = 5.0
 DEFAULT_HUB_SUPERVISOR_LOG_PATH = data_path(_APP_DIR, "hub-supervisor.log", subdir="logs")
+# 창은 하나만(single_instance): 중복 실행 lock과, 첫 창이 두 번째 실행의 요청을 받는 포트를 알리는 파일.
+DEFAULT_LOCK_PATH = data_path(_APP_DIR, "desktop.lock")
+DEFAULT_PORT_FILE = data_path(_APP_DIR, "desktop.port")
 
 hub_supervisor_logger = logging.getLogger("desktop.hub_supervisor")
 
@@ -162,13 +169,33 @@ def _set_icon(title: str) -> None:
         hub_supervisor_logger.warning("창 아이콘을 붙이지 못했습니다.")
 
 
+def _route_type(value: str) -> str:
+    """`--route` 검사: 받을 수 있는 화면 주소(홈, 목표 개요)만. 아니면 argparse 오류."""
+    if not is_valid_route(value):
+        raise argparse.ArgumentTypeError(f"`{value}`는 열 수 있는 화면 주소가 아닙니다.")
+    return value
+
+
+def _show_route(window: webview.Window, route: str) -> None:
+    """두 번째 실행이 넘긴 화면으로: 창을 앞으로 가져오고 화면 주소(해시)를 바꾼다. route는 검사를 통과한 값이고 JSON으로 감싸 넣는다."""
+    if not bring_to_front(WINDOW_TITLE):
+        hub_supervisor_logger.warning("창을 앞으로 가져오지 못했습니다.")
+    window.evaluate_js(f"location.hash = {json.dumps(route)}")
+
+
 def main() -> None:
-    """CLI 인자(`--dev`)를 파싱해서 hub를 supervise하며 webview 창을 연다."""
+    """CLI 인자(`--dev`, `--route`)를 파싱해서 hub를 supervise하며 webview 창을 연다. 이미 창이 떠 있으면 그 창에 화면을 넘기고 끝난다."""
     parser = argparse.ArgumentParser(description="whatever.log 데스크톱 창")
     parser.add_argument(
         "--dev",
         action="store_true",
         help=f"빌드된 파일 대신 Vite dev server({DEV_SERVER_URL})를 연다",
+    )
+    parser.add_argument(
+        "--route",
+        type=_route_type,
+        default=HOME_ROUTE,
+        help="처음 열 화면(예: #/goal/3). 이미 창이 떠 있으면 그 창이 이 화면으로 간다",
     )
     args = parser.parse_args()
     # 창을 만들기 전에 — Vite dev server 오류 안내 창도 WebView2로 뜨므로, 이 분기보다 앞에서 한다.
@@ -188,6 +215,23 @@ def main() -> None:
         sys.exit(1)
 
     configure_logging(hub_supervisor_logger, DEFAULT_HUB_SUPERVISOR_LOG_PATH)
+    try:
+        lock = acquire_lock(DEFAULT_LOCK_PATH)
+    except AlreadyRunningError:
+        # 이미 창이 있다 — 그 창을 앞으로 가져오고 화면을 넘긴다(창이 둘이면 두 번째 창은 hub의 허용 출처에 없어 동작하지 않는다).
+        if send_to_running_window(DEFAULT_PORT_FILE, args.route):
+            hub_supervisor_logger.info("이미 떠 있는 창에 화면을 넘겼습니다.")
+        else:
+            hub_supervisor_logger.warning("이미 떠 있는 창에 화면을 넘기지 못했습니다.")
+        return
+    try:
+        _run_window(args)
+    finally:
+        lock.release()
+
+
+def _run_window(args: argparse.Namespace) -> None:
+    """창 하나의 생애: UI를 서빙하고, hub를 감독하며, 두 번째 실행의 요청을 받는 통로를 연 채 창을 띄운다."""
     if not set_app_user_model_id():  # 작업표시줄에서 python.exe의 창과 묶이지 않게(창을 만들기 전에)
         hub_supervisor_logger.warning("AppUserModelID를 설정하지 못했습니다. 작업표시줄이 이 창을 python.exe와 묶어 보일 수 있습니다.")
 
@@ -217,12 +261,18 @@ def main() -> None:
             # 못 본다. 로그에만 남기고 창은 그대로 연다 — apps/ui가 fetch
             # 실패를 감지해서 화면에 에러로 보여준다.
             hub_supervisor_logger.exception("hub 준비를 기다리지 못했지만 창은 엽니다.")
-        window = webview.create_window(WINDOW_TITLE, ui_url)
+        window = webview.create_window(WINDOW_TITLE, ui_url + args.route)
+        # 두 번째 실행(시작 메뉴로 다시 열기, 알림 누르기)이 넘기는 화면을 받는다.
+        listener = HandoffListener(DEFAULT_PORT_FILE, partial(_show_route, window))
+        listener.start()
         # 창이 실제로 만들어졌을 때 아이콘을 붙인다. 시간을 정해 두고 기다리면 창이 늦게 뜰 때(느린 PC, 첫 실행) 아이콘을 놓친다.
         window.events.shown += partial(_set_icon, WINDOW_TITLE)
         # --dev일 때 DevTools를 켠다 — 이 앱은 콘솔 없는 환경(pythonw.exe)에서
         # 돌아서 평소엔 네트워크 탭/콘솔로 디버깅할 방법이 없다.
-        webview.start(debug=args.dev)
+        try:
+            webview.start(debug=args.dev)
+        finally:
+            listener.close()
     finally:
         stop_event.set()
         supervisor_thread.join(timeout=10)

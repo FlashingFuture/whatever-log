@@ -140,3 +140,13 @@ def test_the_startup_grace_is_longer_than_the_stable_run_threshold() -> None:
     from supervision.supervisor import MIN_STABLE_RUN_SECONDS
 
     assert supervisor.STARTUP_GRACE_SECONDS > MIN_STABLE_RUN_SECONDS
+
+
+def test_a_launch_address_makes_the_toast_open_it_and_no_address_leaves_it_empty() -> None:
+    with patch("notifier.toast.subprocess.run") as run, patch("notifier.toast.register_app_id"):
+        run.return_value.returncode = 0
+        assert toast.show_toast("a", "b", "whatever-log://goal/3") is True
+        assert run.call_args.kwargs["env"][toast._LAUNCH_VARIABLE] == "whatever-log://goal/3"
+        assert toast.show_toast("a", "b") is True
+        assert run.call_args.kwargs["env"][toast._LAUNCH_VARIABLE] == ""
+    assert "activationType', 'protocol'" in toast._SCRIPT

@@ -811,3 +811,59 @@ def test_a_running_component_without_a_heartbeat_file_says_so() -> None:
 def test_a_stopped_component_does_not_show_a_last_check() -> None:
     notifier_line, _ = _status_with(5.0, running=False)
     assert "마지막 확인" not in notifier_line and "확인 기록" not in notifier_line
+
+
+# --- 알림에서 열기(whatever-log://) ---
+
+
+def test_install_registers_the_address_so_clicking_an_alert_opens_this_install(protocol_registry) -> None:
+    ok, lines, *_ = _install()
+
+    assert ok
+    (command,) = protocol_registry.register.call_args.args
+    assert command.endswith('-m launcher open "%1"')
+    assert any("알림을 누르면 앱이 열리게" in line for line in lines)
+
+
+def test_a_dry_run_install_does_not_register_the_address(protocol_registry) -> None:
+    _install(dry_run=True)
+
+    protocol_registry.register.assert_not_called()
+
+
+def test_uninstall_removes_only_this_installs_address(protocol_registry) -> None:
+    protocol_registry.registered_command.return_value = commands.protocol_command()
+    _uninstall()
+    protocol_registry.unregister.assert_called_once()
+
+    protocol_registry.reset_mock()
+    protocol_registry.registered_command.return_value = r'"C:\other\pythonw.exe" -m launcher open "%1"'
+    _uninstall()
+    protocol_registry.unregister.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("address", "window_args"),
+    [
+        ("whatever-log://goal/12", ["--route", "#/goal/12"]),
+        ("whatever-log://home", []),
+        ("whatever-log://somewhere/else", []),
+    ],
+)
+def test_opening_an_address_starts_the_window_on_that_screen(address, window_args) -> None:
+    lines: list[str] = []
+    with (
+        patch("launcher.commands.components.start", return_value=components.SUPERVISED),
+        patch("launcher.commands.ui_build.is_built", return_value=True),
+        patch("launcher.commands.subprocess.run") as run,
+    ):
+        run.return_value.returncode = 0
+        assert commands.open_address(lines.append, address) is True
+
+    command = run.call_args.args[0]
+    assert command[1:3] == ["-m", "desktop"] and command[3:] == window_args
+
+
+def test_the_open_command_is_on_the_command_line() -> None:
+    args = build_parser().parse_args(["open", "whatever-log://goal/1"])
+    assert (args.command, args.address) == ("open", "whatever-log://goal/1")

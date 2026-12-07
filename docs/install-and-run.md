@@ -4,10 +4,11 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `install` | 화면 빌드(없을 때만) → 기록기·동기화·알림 supervisor를 로그인 시 자동 시작에 등록 → 시작 메뉴 바로가기 → 지금 시작. 여러 번 해도 같다 |
+| `install` | 화면 빌드(없을 때만) → 기록기·동기화·알림 supervisor를 로그인 시 자동 시작에 등록 → `whatever-log://` 주소 등록(알림을 누르면 열기) → 시작 메뉴 바로가기 → 지금 시작. 여러 번 해도 같다 |
 | `start` | 꺼져 있는 구성 요소를 띄우고 창을 연다(시작 메뉴 바로가기가 하는 일) |
 | `stop` / `status` | 끈다(supervisor 먼저) / 무엇이 떠 있고 등록됐는지, 알림 에이전트의 마지막 박동 |
-| `uninstall` | 끄고 자동 시작·바로가기를 지운다. **데이터는 지우지 않는다** |
+| `open <주소>` | `whatever-log://goal/<id>`(알림을 누르면 Windows가 넘긴다)를 연다: `start`처럼 꺼진 구성 요소를 띄우고 그 화면으로 창을 연다. 모르는 주소는 홈 |
+| `uninstall` | 끄고 자동 시작·주소 등록·바로가기를 지운다(이 설치본의 것만). **데이터는 지우지 않는다** |
 | `import-data --from <폴더>` | 개발 폴더의 DB를 SQLite backup API로 데이터 폴더에 복사(번들로 옮길 때) |
 | `update --check` | 새 버전 확인 |
 
@@ -24,11 +25,16 @@
   절전에서 깨어난 직후는 허용 시간을 다시 센다.
 - 중복 실행 lock(`filelock`), 회전 로그(1MB × 3, 프로세스마다 파일 따로), Registry Run 키 등록(`autostart.py` — 서비스는 Session 0 격리라 쓰지 않는다).
 - 자동 시작은 등록 시점의 실행 파일 경로를 문자열로 박는다. **`.venv`나 설치 폴더가 바뀌면 `install`을 다시 해야 한다**(안 하면 조용히 안 뜬다).
+- `whatever-log://` 주소 등록(`url_protocol.py`, HKCU\Software\Classes)도 같은 방식이다. 주소의 모양과 열 수 있는 화면은 `common.app_links` 한 곳이 정한다
+  (주소에는 목표 id만, 열 수 있는 화면은 홈과 목표 개요뿐).
 
 ## 창 (`apps/desktop`)
 
 - 빌드된 화면(`apps/ui/dist`)을 로컬 HTTP로 띄우고 그 origin을 `--allowed-origin`으로 넘겨 hub를 자식으로 띄운다(창이 떠 있는 동안만 감독).
-  hub가 늦게 떠도 창은 연다(화면이 연결 실패를 보여 준다). `--dev`는 Vite dev server를 가리킨다.
+  hub가 늦게 떠도 창은 연다(화면이 연결 실패를 보여 준다). `--dev`는 Vite dev server를 가리킨다. `--route #/goal/<id>`로 처음 화면을 정한다.
+- **창은 하나만**: 창은 중복 실행 lock(`desktop.lock`)을 잡는다. 이미 창이 있으면 두 번째 실행은 첫 창에 화면 주소를 넘기고 끝난다 — 이 PC 안의 임시 포트
+  (`desktop.port` 파일로 알린다)로 보내고, 첫 창은 앞으로 와서(두 번째 실행이 `AllowSetForegroundWindow`로 허락한다) 그 화면으로 간다. 창이 둘이면 두 번째 창의
+  화면은 첫 hub의 허용 출처에 없어 동작하지 않는다. 통로는 홈·목표 개요 주소만 받는다.
 - WebView2는 `--disable-gpu`(사용자가 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`를 정했으면 따른다). 창 아이콘은 `WM_SETICON`으로 붙인다(exe를 고치면 서명이 깨진다).
 
 ## 데이터 위치 (`common.paths`)

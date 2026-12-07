@@ -13,9 +13,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from common import paths
+from common.app_links import HOME_ROUTE, route_from_url
 from supervision import autostart as run_key
+from supervision import url_protocol
 from supervision import heartbeat
-from supervision.autostart import pythonw_path
+from supervision.autostart import module_command, pythonw_path
 
 from launcher import components, shortcuts, ui_build
 from launcher.components import COMPONENTS, Component
@@ -84,6 +86,15 @@ def install(
             say(f"{component.label}: 로그인할 때 자동으로 시작되게 등록했어요.")
         except OSError as error:
             problems.append(f"{component.label} 자동 시작 등록: {error}")
+
+    if dry_run:
+        say(f"{prefix}알림에서 열기: whatever-log:// 주소를 이 설치본으로 열게 등록합니다.")
+    else:
+        try:
+            url_protocol.register(protocol_command())
+            say("알림에서 열기: 알림을 누르면 앱이 열리게 등록했어요.")
+        except OSError as error:
+            problems.append(f"알림에서 열기 등록: {error}")
 
     targets = [("시작 메뉴", shortcuts.start_menu_dir)]
     if desktop_shortcut:
@@ -154,6 +165,26 @@ def _unregister(component: Component, say: Say, problems: list[str]) -> None:
         problems.append(f"{component.label} 자동 시작 등록 해제: {error}")
 
 
+def protocol_command() -> str:
+    """`whatever-log://` 주소를 열 때 실행할 명령: 콘솔 없이 `launcher open "<주소>"`."""
+    return url_protocol.protocol_command(module_command("launcher", "open"))
+
+
+def _unregister_protocol(say: Say, problems: list[str]) -> None:
+    """이 설치본이 등록한 `whatever-log://`만 지운다(다른 설치본의 등록은 그대로 — 자동 시작과 같은 규칙)."""
+    try:
+        registered = url_protocol.registered_command()
+        if registered is None:
+            say("알림에서 열기: 등록이 없어요.")
+        elif registered != protocol_command():
+            say(f"알림에서 열기: 다른 설치본({registered})을 가리켜서 그대로 뒀어요.")
+        else:
+            url_protocol.unregister()
+            say("알림에서 열기: 등록을 지웠어요.")
+    except OSError as error:
+        problems.append(f"알림에서 열기 등록 해제: {error}")
+
+
 def _remove_shortcut(label: str, directory: Callable[[], Path], say: Say, problems: list[str]) -> None:
     """이 설치본의 바로가기를 지운다. 못 지우면 지웠다고 하지 않고 문제로 모은다."""
     try:
@@ -180,6 +211,10 @@ def uninstall(say: Say, *, dry_run: bool = False) -> bool:
         if not result.ok:
             problems.append(_stop_failure(component, result))
         _unregister(component, say, problems)
+    if dry_run:
+        say(f"{prefix}알림에서 열기: 이 설치본의 등록이면 지웁니다.")
+    else:
+        _unregister_protocol(say, problems)
     for label, directory in (("시작 메뉴", shortcuts.start_menu_dir), ("바탕화면", shortcuts.desktop_dir)):
         if dry_run:
             say(f"{prefix}{label}: 바로가기를 지웁니다(있다면).")
@@ -213,10 +248,11 @@ def _desktop_log() -> Path:
     return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "hub-supervisor.log", subdir="logs")
 
 
-def start(say: Say, *, open_window: bool = True) -> bool:
-    """꺼져 있는 백그라운드 구성 요소를 띄우고, 창을 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
+def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE) -> bool:
+    """꺼져 있는 백그라운드 구성 요소를 띄우고, 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
 
-    화면이 빌드되어 있지 않거나 창이 오류로 끝나면 그 사실과 복구 방법을 알린다 — 콘솔이 없으면 대화 상자로.
+    이미 창이 떠 있으면 창(desktop)이 그 창을 앞으로 가져와 route로 옮기고 바로 끝난다(창은 하나만). 화면이 빌드되어 있지 않거나 창이 오류로 끝나면
+    그 사실과 복구 방법을 알린다 — 콘솔이 없으면 대화 상자로.
     """
     problems: list[str] = []
     for component in COMPONENTS:
@@ -229,7 +265,8 @@ def start(say: Say, *, open_window: bool = True) -> bool:
             else:
                 problems.append(f"화면이 아직 빌드되지 않았어요. `{_install_command()}`을 실행해 주세요.")
         else:
-            completed = subprocess.run([str(pythonw_path()), "-m", "desktop"], cwd=components.REPO_ROOT, check=False)
+            window = [str(pythonw_path()), "-m", "desktop"] + ([] if route == HOME_ROUTE else ["--route", route])
+            completed = subprocess.run(window, cwd=components.REPO_ROOT, check=False)
             if completed.returncode != 0:
                 problems.append(f"창이 오류로 끝났어요(종료 코드 {completed.returncode}). {_desktop_log()}를 확인해 주세요.")
     for problem in problems:
@@ -237,6 +274,11 @@ def start(say: Say, *, open_window: bool = True) -> bool:
     if problems and sys.stdout is None:
         _show_message("\n".join(problems))
     return not problems
+
+
+def open_address(say: Say, address: str) -> bool:
+    """`whatever-log://` 주소(알림을 누르면 Windows가 넘긴다)를 연다: 꺼진 구성 요소를 띄우고 그 화면으로 창을 연다. 모르는 주소는 홈으로."""
+    return start(say, route=route_from_url(address))
 
 
 def stop(say: Say) -> bool:
@@ -292,6 +334,9 @@ def status(say: Say) -> None:
     say(f"화면: {'빌드됨' if ui_build.is_built() else '빌드 안 됨(`whatever-log install`이 빌드합니다)'}")
     link: Path = shortcuts.start_menu_dir() / shortcuts.SHORTCUT_NAME
     say(f"시작 메뉴 바로가기: {'있음' if link.exists() else '없음'}")
+    registered = url_protocol.registered_command()
+    protocol = "등록 안 됨" if registered is None else "등록됨" if registered == protocol_command() else f"다른 설치본({registered})"
+    say(f"알림에서 열기(whatever-log://): {protocol}")
     say(f"버전: {paths.version()}")
     folder = paths.data_dir()
     say(f"데이터 폴더: {folder if folder is not None else '앱 폴더 안(개발용 저장소)'}")
