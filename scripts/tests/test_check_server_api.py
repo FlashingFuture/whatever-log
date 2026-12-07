@@ -135,7 +135,7 @@ def test_only_the_publish_job_can_write_and_it_runs_no_project_code() -> None:
 
 
 def test_the_server_has_no_local_deploy_script() -> None:
-    """로컬에서 운영에 배포하지 않는다(docs/deploy.md 규칙 4)."""
+    """로컬에서 운영에 배포하지 않는다(docs/server.md 규칙 4)."""
     package = (ROOT / "apps" / "server" / "package.json").read_text(encoding="utf-8")
 
     assert '"deploy"' not in package

@@ -1,4 +1,4 @@
--- 보고서 발송 기록(docs/mail-design.md "보고서 발송 (E)"). (구독, 구간)마다 한 줄 — 같은 구간을 두 번 보내지 않는 보장이다.
+-- 보고서 발송 기록(docs/server.md "보고서 발송 (E)"). (구독, 구간)마다 한 줄 — 같은 구간을 두 번 보내지 않는 보장이다.
 -- Cron이 겹쳐 돌아도 먼저 자리를 잡은(INSERT) 쪽만 보낸다. 주소·제목·본문은 담지 않는다.
 CREATE TABLE mail_reports (
     subscription_id TEXT NOT NULL REFERENCES mail_subscriptions(id) ON DELETE CASCADE,

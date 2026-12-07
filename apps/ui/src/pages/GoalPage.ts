@@ -94,7 +94,7 @@ async function loadSites(
  * 목표 개요 화면(`#/goal/<id>`): 홈과 같은 구조 — 위에 목표 이름과 설명, 그 아래 일/주/월 선택과 구간 이동, 왼쪽에 이 목표의 요약(수행 시간 `전체 | 현 기기`·
  * 달성률·연결한 프로세스·사이트별 시간·"프로세스 연결 관리"), 오른쪽에 연결한 프로세스와 **사이트**별 막대 차트. 브라우저는 통째로 한 칸이 아니라
  * 연결한 사이트마다 한 칸이고(브라우저 아이콘이 겹쳐 붙는다), 그래서 지정한 실제 사이트끼리 비교된다. 홈은 그대로 브라우저 한 칸이다.
- * 새 집계는 없다 — `/api/usage`·`/api/sites`·`/api/goals/progress`의 응답에서 연결한 것만 골라 보여 준다(docs/goal-management.md).
+ * 새 집계는 없다 — `/api/usage`·`/api/sites`·`/api/goals/progress`의 응답에서 연결한 것만 골라 보여 준다(docs/goals.md).
  * 돌려주는 함수로 화면을 정리한다.
  */
 export function mountGoalPage(

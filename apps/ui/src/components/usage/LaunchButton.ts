@@ -20,7 +20,7 @@ export interface LaunchButtonOptions {
 const LAUNCHABLE_GRACE_MS = 300;
 
 /**
- * 기록된 프로그램을 바로 띄우는 "실행" 단추(docs/home-alerts-and-launch.md 4단계). hub가 실행할 수 있다고 한 이름(`fetchLaunchable`)에만 쓴다 —
+ * 기록된 프로그램을 바로 띄우는 "실행" 단추(docs/hub.md 4단계). hub가 실행할 수 있다고 한 이름(`fetchLaunchable`)에만 쓴다 —
  * 경로를 모르거나 지워진 프로그램에 누를 수 없는 단추를 그리지 않게. 요청을 보내면 토스트로 알리고, 실패는 단추 옆에 글로 남긴다(토스트는 읽고 무언가
  * 해야 하는 내용에 쓰지 않는다).
  */

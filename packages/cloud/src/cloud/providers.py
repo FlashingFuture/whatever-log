@@ -1,6 +1,6 @@
 """로그인 방식(제공자) 목록. 화면은 이 목록으로 로그인 버튼을 그리고, 새 방식을 붙일 때는 여기에 한 줄을 더한다.
 
-지금은 Google 하나다(docs/auth-design.md). 새 방식은 `Provider`를 만들어 `PROVIDERS`에 넣고, 서버에는 그 방식의
+지금은 Google 하나다(docs/account-and-sync.md). 새 방식은 `Provider`를 만들어 `PROVIDERS`에 넣고, 서버에는 그 방식의
 코드 교환 주소(`/auth/<id>`)를 더하면 된다 — 화면과 hub는 이 목록만 보므로 바꿀 곳이 없다.
 """
 

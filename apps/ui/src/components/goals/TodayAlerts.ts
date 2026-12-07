@@ -26,7 +26,7 @@ export interface TodayAlertsProps {
  * 홈 왼쪽의 "오늘의 알림": 오늘 적용되는 알림 규칙마다 상태(채움·진행 중·놓침)와 지금까지의 시간. 알림이 오기 **전에** 오늘 무엇이 남았는지 보이게
  * 하는 카드다 — 규칙을 바꾸는 곳은 목표 개요의 알림 설정 한 곳이고, 카드 맨 아래의 "알림 추가"가 그리로 이어 준다(규칙이 있든 없든 늘 있다).
  * 규칙이 하나도 없으면 알림이 무엇인지 알리는 안내를, 오늘 적용되는 규칙만 없으면 그렇다는 한 줄을 보인다(cardKind).
- * 알림 에이전트가 멈춰 있으면 알림이 가지 않는다는 것을 함께 알린다(docs/home-alerts-and-launch.md).
+ * 알림 에이전트가 멈춰 있으면 알림이 가지 않는다는 것을 함께 알린다(docs/goals.md).
  */
 export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
   const alerts = alertsForGoal(props.data.alerts, props.goalId);

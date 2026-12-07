@@ -143,7 +143,7 @@ class _CloudBackend:
             return False
         return self._revoke_quietly(server_url, session.token)
 
-    # --- 보고서 메일 구독(docs/mail-design.md) ---
+    # --- 보고서 메일 구독(docs/server.md) ---
 
     def _mail(self, goals_db: Path, action):
         """메일 구독 호출: 서버가 받지 않은 요청(MailRefused)은 MailProblem으로, 나머지(로그인·연결·응답)는 동기화와 같은 SyncProblem으로."""
@@ -172,7 +172,7 @@ class _CloudBackend:
 
     def put_mail_subscription(self, goals_db: Path, request: dict[str, Any]) -> dict[str, Any]:
         """신청·변경. 이 PC의 목표가 서버와 연결돼 있어야 한다(아니면 goal_not_synced). 성공하면 이 PC의 옛 보고서 일정을 비운다 —
-        이제 일정의 원본은 서버다(docs/mail-design.md "로컬의 옛 일정")."""
+        이제 일정의 원본은 서버다(docs/server.md "로컬의 옛 일정")."""
 
         def run():
             api, email, key = self._server()
@@ -249,7 +249,7 @@ class _CloudBackend:
 
         return self._mail(goals_db, run)
 
-    # --- 목표 동기화 확인 창(docs/sync-client.md) ---
+    # --- 목표 동기화 확인 창(docs/account-and-sync.md) ---
 
     def _server(self):
         """로그인한 세션의 토큰으로 서버 API 클라이언트를 만든다. (api, 이메일, 세션 키)를 돌려준다. 로그인 전이면 SyncProblem."""

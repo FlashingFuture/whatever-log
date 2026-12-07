@@ -86,8 +86,8 @@ async function loadMail(): Promise<MailLoad> {
 
 /**
  * 목표의 알림 규칙과 보고서 메일을 보고 고치는 두 구역(목표 개요 화면 아래). 15초마다 다시 그려지는 차트 바깥에 두어, 열려 있는 폼이 갱신에
- * 지워지지 않는다. 규칙의 원본은 서버(packages/goals, apps/server)이고 여기서는 보여 주고 입력만 받는다(docs/goal-management.md).
- * 알림은 이 PC의 알림 에이전트가 띄운다. 보고서 메일은 **서버의 구독**이다(사용자당 하나, 서버가 정한 시각에 보낸다 — docs/mail-design.md).
+ * 지워지지 않는다. 규칙의 원본은 서버(packages/goals, apps/server)이고 여기서는 보여 주고 입력만 받는다(docs/goals.md).
+ * 알림은 이 PC의 알림 에이전트가 띄운다. 보고서 메일은 **서버의 구독**이다(사용자당 하나, 서버가 정한 시각에 보낸다 — docs/server.md).
  */
 export function createGoalSettings(goalId: number): GoalSettings {
   const element = document.createElement("div");

@@ -41,7 +41,7 @@ from goals.validation import (
 )
 
 # 2: 연결 대상 종류에 `site`(브라우저의 사이트)를 더했다. 1에서 올라올 때 대상 테이블을 새 CHECK로 다시 만든다.
-# 3: 서버와의 연결 칸(remote_id 등)과 동기화 보조 테이블을 더했다(docs/sync-client.md). 기존 목표는 모두 `ask`다.
+# 3: 서버와의 연결 칸(remote_id 등)과 동기화 보조 테이블을 더했다(docs/account-and-sync.md). 기존 목표는 모두 `ask`다.
 # 5: 목표의 기간(start_date·end_date, 둘 다 NULL이면 기간 없음)을 더했다. 기존 목표는 모두 기간 없음이다.
 # 4: 알림 규칙(goal_alerts)·알린 기록(goal_alert_log)·보고서 일정(goal_report_schedules)을 더했다. 새 테이블뿐이라 옛 파일은 열 때 테이블이 추가된다.
 SCHEMA_VERSION = 5
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS goals (
     -- 기간(로컬 날짜 `YYYY-MM-DD`, 양끝 포함). 둘 다 NULL이면 기간 없음, 정하면 둘 다 있다(검증이 보장하고, 아래 CHECK가 마지막 방어선이다).
     start_date TEXT CHECK (start_date IS NULL OR start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     end_date TEXT CHECK (end_date IS NULL OR end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-    -- 서버와의 연결(docs/sync-design.md). 프로세스·사이트 연결은 서버와 무관하다.
+    -- 서버와의 연결(docs/account-and-sync.md). 프로세스·사이트 연결은 서버와 무관하다.
     remote_id TEXT,
     remote_revision INTEGER,
     sync_state TEXT NOT NULL DEFAULT 'ask' CHECK (sync_state IN ({_SYNC_STATES_SQL})),
@@ -574,7 +574,7 @@ class GoalStore:
                 raise GoalNotFoundError(goal_id)
             self._snapshot_after_change()
 
-    # --- 알림 규칙과 보고서 일정(docs/goal-management.md) ---
+    # --- 알림 규칙과 보고서 일정(docs/goals.md) ---
     # 둘 다 이 PC에만 저장된다(서버로 보내지 않는다). 목표를 지우면 함께 지워진다(ON DELETE CASCADE).
 
     def _alert_from_row(self, row: tuple[Any, ...]) -> GoalAlert:
@@ -762,7 +762,7 @@ class GoalStore:
         return saved
 
     def clear_report_schedules(self) -> int:
-        """이 PC의 보고서 일정을 모두 지운다(서버 구독으로 옮긴 뒤 — docs/mail-design.md). 지운 수를 돌려준다."""
+        """이 PC의 보고서 일정을 모두 지운다(서버 구독으로 옮긴 뒤 — docs/server.md). 지운 수를 돌려준다."""
         with self._write():
             return self._conn.execute("DELETE FROM goal_report_schedules").rowcount
 
@@ -772,7 +772,7 @@ class GoalStore:
             if self._conn.execute("DELETE FROM goal_report_schedules WHERE goal_id = ?", (goal_id,)).rowcount == 0:
                 raise GoalNotFoundError(goal_id)
 
-    # --- 서버와의 연결(docs/sync-design.md) ---
+    # --- 서버와의 연결(docs/account-and-sync.md) ---
     # 아래 메서드는 동기화(goalsync)와 hub의 확인 창이 쓴다. 서버로 가는 칸(이름·목표 시간·요일)만 다루고,
     # 프로세스·사이트 연결은 건드리지 않는다.
 
@@ -1124,7 +1124,7 @@ class GoalStore:
         return errors
 
     # --- 하루 스냅샷 ---
-    # 목표 설정(이름·목표 시간·요일·기간·연결)을 바꾸는 쓰기는 모두 같은 트랜잭션 안에서 두 가지를 한다(docs/goal-management.md):
+    # 목표 설정(이름·목표 시간·요일·기간·연결)을 바꾸는 쓰기는 모두 같은 트랜잭션 안에서 두 가지를 한다(docs/goals.md):
     # 바꾸기 **직전**에 지난 날 중 기록이 없는 날을 그때의 설정으로 메우고(_freeze_past_days), 바꾼 **뒤**에 오늘을 새 설정으로 다시 쓴다
     # (_snapshot_after_change). 마지막으로 바꾼 뒤의 날은 기록이 없어도 지금 설정이 곧 그날의 설정이라(goals.targets가 그렇게 읽는다)
     # 하루마다 따로 기록할 필요가 없다 — 앱이 꺼져 있던 날도 다음에 바꿀 때 정확히 메워진다.

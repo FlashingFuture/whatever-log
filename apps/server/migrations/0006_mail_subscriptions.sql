@@ -1,4 +1,4 @@
--- 보고서 메일 구독(docs/mail-design.md "구독", docs/goal-management.md "D"). 발송(Cron)과 보고서 본문은 E에서 붙는다.
+-- 보고서 메일 구독(docs/server.md "구독", docs/goals.md "D"). 발송(Cron)과 보고서 본문은 E에서 붙는다.
 
 -- 사용자의 요금제. 지금은 free뿐이다 — 매일 구독자 상한 같은 게이트를 요금제에 묶어 둘 자리다(결제는 범위 밖).
 ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free'));

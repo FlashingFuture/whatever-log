@@ -1,13 +1,13 @@
 """recorder 워커를 자식 프로세스로 띄우고, 비정상 종료하면 다시 띄운다.
 
 ActivityWatch의 aw-qt가 aw-watcher-window/aw-watcher-afk를 감시하는 것과 같은
-패턴이다(docs/recorder-sqlite-design.md "나중에 고려할 것" 참고). Windows
+패턴이다(docs/recorder.md "나중에 고려할 것" 참고). Windows
 서비스는 쓰지 않는다 — 서비스는 Session 0에 격리돼서 recorder가 필요로 하는
 사용자 데스크톱(GetForegroundWindow 등)에 접근할 수 없다. 대신 이 supervisor를
 로그인 시 실행되게 등록하고(Registry Run 키 또는 시작 폴더), 크래시 복구는
 공통 모듈(packages/supervision)에 구현해두고 여기서는 "어떤 종료 코드가
 재시도해도 안 풀리는 상황인지"만 알려준다 — hub(apps/hub)도 같은 모듈을
-쓴다(docs/2026-10-hub-architecture.md 참고).
+쓴다(docs/hub.md 참고).
 
 recorder.__main__과 같은 방식(log_setup.configure_logging)으로 로그를 남긴다 —
 둘 다 pythonw.exe로 콘솔 없이 실행되는 전제라서, "recorder가 왜 죽었는지"뿐

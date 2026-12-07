@@ -3,7 +3,7 @@
 Windows의 GetLastInputInfo는 "마지막 입력이 있었던 시각"을 시스템 부팅 이후
 경과한 밀리초(tick count)로 준다. 여기서는 그걸 "지금으로부터 몇 초 전인지"로
 변환해서 반환한다 — "활동이 있었다/없었다"의 임계값 판단은 호출부(쿼리 시점)의
-몫이다 (docs/recorder-sqlite-design.md 참고).
+몫이다 (docs/recorder.md 참고).
 """
 
 import ctypes

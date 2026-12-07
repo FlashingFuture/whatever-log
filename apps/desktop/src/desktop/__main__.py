@@ -3,7 +3,7 @@
 개발 중엔 Vite dev server를 가리키고(HMR을 그대로 쓸 수 있음), 빌드 후엔
 apps/ui/dist를 로컬 HTTP로 띄워서 연다 — pywebview가 OS의 네이티브
 webview(Windows는 WebView2)를 그대로 쓰기 때문에, Electron처럼 Chromium을
-따로 묶어 배포하지 않는다 (docs/2026-10-desktop-ui-framework.md 참고).
+따로 묶어 배포하지 않는다 (docs/ui.md 참고).
 
 dist를 file://로 직접 열지 않는 이유: Chromium 계열 엔진은 ES 모듈
 스크립트(`<script type="module">`)를 fetch()로 로드하는데, fetch()의
@@ -15,7 +15,7 @@ file:// 접근 자체를 막아둬서 코드가 여러 청크로 쪼개지면(�
 띄우고, 떠 있는 동안 계속 감시한다(packages/supervision의 supervise()) —
 apps/ui가 "오늘 사용 현황" 등을 그 API로 fetch하기 때문이다. recorder의
 수집 루프와는 완전히 분리된 별도 프로세스라, hub가 느려지거나 죽어도
-recorder에는 영향이 없다(docs/2026-10-hub-architecture.md 참고). 창이
+recorder에는 영향이 없다(docs/hub.md 참고). 창이
 닫히면 hub 감시도 같이 멈추고 hub를 종료시킨다 — supervise()의
 stop_event로 신호를 보낸다.
 

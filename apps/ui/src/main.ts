@@ -43,7 +43,7 @@ function mountPage(
 const app = document.querySelector("#app");
 if (app) {
   // 로그인 상태는 앱 전체가 하나를 같이 쓴다(상단 막대가 보여 주고, 앞으로 서버 기능이 확인한다).
-  // 진실은 hub에 있고 이 저장소는 사본이다 — 시작할 때와 창으로 돌아올 때 hub에 다시 묻는다(docs/ui-state.md).
+  // 진실은 hub에 있고 이 저장소는 사본이다 — 시작할 때와 창으로 돌아올 때 hub에 다시 묻는다(docs/ui.md).
   const account = createAccountStore({
     api: { fetchAccount, startLogin, cancelLogin, logout },
   });
@@ -81,7 +81,7 @@ if (app) {
   });
   // 상단 막대는 한 번만 그리고, 화면은 그 아래 자리(content)에 갈아 끼운다. 뒤로 가기는 상단 막대에 있다.
   const content = document.createElement("main");
-  // 새 버전 알림: 상단 막대 아래 한 줄(새 버전이 있을 때만)과 맨 아래의 버전 줄(docs/updates.md).
+  // 새 버전 알림: 상단 막대 아래 한 줄(새 버전이 있을 때만)과 맨 아래의 버전 줄(docs/install-and-run.md).
   const updateNotice = createUpdateNotice();
   app.replaceChildren(
     navBar.element,

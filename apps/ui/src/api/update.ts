@@ -1,4 +1,4 @@
-// 새 버전 확인(docs/updates.md 1단계). hub가 하루 한 번 GitHub에 묻고 결과를 기억한다.
+// 새 버전 확인(docs/install-and-run.md 1단계). hub가 하루 한 번 GitHub에 묻고 결과를 기억한다.
 
 import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client";
 import type { UpdateState } from "./types";

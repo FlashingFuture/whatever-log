@@ -18,7 +18,7 @@ from typing import TypedDict
 _MAX_GAP_SECONDS = 120.0
 
 # seconds_since_last_input이 이 값 이상이면 그 구간 내내 idle이었다고 본다.
-# 근거와 다른 툴들과 비교한 내용은 docs/2026-10-idle-threshold.md에 정리했다
+# 근거와 다른 툴들과 비교한 내용은 docs/recorder.md에 정리했다
 # — 정답이 있는 값이 아니라 보정이 필요한 잠정값이다.
 IDLE_THRESHOLD_SECONDS = 90.0
 

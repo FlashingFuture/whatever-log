@@ -1,5 +1,5 @@
 /**
- * 메일 설정과 상수 — 서비스·도메인·발신자·한도를 **한 곳**에서 정한다(docs/mail-design.md).
+ * 메일 설정과 상수 — 서비스·도메인·발신자·한도를 **한 곳**에서 정한다(docs/server.md).
  *
  * 도메인을 아직 사지 않았어도 같은 코드가 돈다: `MAIL_FROM_DOMAIN`이 비어 있으면 서비스의 시험용 발신 주소(샌드박스)를 쓰고, 도메인을 사서 서비스에서 인증한 뒤
  * `wrangler.toml`의 `MAIL_FROM_DOMAIN`만 채우면 실사용 발신 주소로 바뀐다. 서비스를 바꿀 때는 `MAIL_PROVIDER`(와 새 서비스의 비밀 키)만 바꾼다.
@@ -23,7 +23,7 @@ export const SANDBOX_SENDERS: Record<MailProvider, string> = {
 };
 
 /**
- * 발송 한도(docs/mail-design.md의 "비용 폭주를 막는 설계"). 무료 한도를 넘기지 않도록 서비스의 한도(Resend Free: 하루 100통, 월 3,000통)보다 낮게 잡는다.
+ * 발송 한도(docs/server.md의 "비용 폭주를 막는 설계"). 무료 한도를 넘기지 않도록 서비스의 한도(Resend Free: 하루 100통, 월 3,000통)보다 낮게 잡는다.
  * 넘으면 보내지 않고 429로 알린다 — 청구가 늘기 전에 코드가 먼저 멈춘다.
  */
 export const LIMITS = {
@@ -42,7 +42,7 @@ export const LIMITS = {
   welcomePerUserPerDay: 1,
   /**
    * 무료 요금제에서 매일 보고서를 받을 수 있는 구독자 수. 매일 구독자가 이만큼이면 서버 전체 하루 상한의 대부분을 쓰므로, 더는 매일을 열지 않고
-   * 매주·매월만 받는다(docs/goal-management.md "매일 주기와 비용"). 사람이 많아지면 유료 요금제로 넓힌다.
+   * 매주·매월만 받는다(docs/goals.md "매일 주기와 비용"). 사람이 많아지면 유료 요금제로 넓힌다.
    */
   dailySubscribers: 50,
 } as const;

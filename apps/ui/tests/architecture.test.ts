@@ -20,7 +20,7 @@ const ALLOWED: Record<string, string[]> = {
   api: [],
   // 주소 ↔ 화면 대응, 스크롤 복원
   router: [],
-  // 앱 전체가 같이 쓰는 상태(로그인 등). hub 통신(api)의 결과를 들고 있을 뿐 화면은 모른다(docs/ui-state.md).
+  // 앱 전체가 같이 쓰는 상태(로그인 등). hub 통신(api)의 결과를 들고 있을 뿐 화면은 모른다(docs/ui.md).
   state: ["api", "lib"],
   components: ["lib", "api", "router", "state", "components"],
   layouts: ["components", "router", "lib", "state"],
