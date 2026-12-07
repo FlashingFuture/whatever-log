@@ -92,10 +92,22 @@ class HiddenLaunchStore:
         self._lock = threading.Lock()
 
     def names(self) -> set[str]:
-        """숨긴 이름들(casefold). 파일이 없거나 깨졌으면 빈 집합."""
+        """숨긴 이름들(casefold) — 목록을 보여 줄 때. 파일이 없거나, 깨졌거나, 읽을 수 없으면 빈 집합(단추가 더 보일 뿐 화면은 그대로다)."""
         try:
-            data = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            return self._read()
+        except OSError:
+            return set()
+
+    def _read(self) -> set[str]:
+        """파일의 숨긴 이름들. 파일이 없거나 내용이 깨졌으면(JSON이 아님, 너무 깊은 중첩, 모양이 다름) 빈 집합이고, 파일을 **읽을 수 없으면 OSError**를
+        그대로 던진다 — 바꾸는 쪽이 "숨긴 것 없음"으로 착각해 저장 없이 성공이라고 답하지 않게."""
+        try:
+            text = self._path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return set()
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):  # 깊이 중첩된 JSON은 RecursionError로 온다
             return set()
         hidden = data.get("hidden") if isinstance(data, dict) else None
         if not isinstance(hidden, list):
@@ -106,7 +118,7 @@ class HiddenLaunchStore:
         """이름을 숨기거나 다시 보이게 한다. 저장하지 못하면 OSError, 상한을 넘으면 ValueError(바뀐 것처럼 답하지 않게 호출부가 알린다)."""
         key = name.casefold()
         with self._lock:
-            current = self.names()
+            current = self._read()  # 읽지 못하면 OSError — 호출부가 503으로 알린다
             updated = current | {key} if hidden else current - {key}
             if len(updated) > MAX_HIDDEN:
                 raise ValueError(f"숨길 수 있는 프로그램은 {MAX_HIDDEN}개까지입니다.")

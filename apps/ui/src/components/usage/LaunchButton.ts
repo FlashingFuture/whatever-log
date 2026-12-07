@@ -98,6 +98,8 @@ export function createLaunchSlot(process: string): HTMLElement {
       problem.textContent = "";
       try {
         await setLaunchHidden(process, state === "shown");
+        // 다음 갱신의 목록 조회가 늦어 마지막 목록을 쓰더라도 방금 저장한 상태를 따르게 한다.
+        rememberLaunchVisibility(process, state === "shown");
         const next = state === "shown" ? "hidden" : "shown";
         render(next);
         // 단추가 바뀌어 포커스를 잃지 않게 새 토글로 옮긴다.
@@ -133,6 +135,17 @@ export function createLaunchSlot(process: string): HTMLElement {
 
 // 마지막으로 받은 실행 가능 목록. 목록이 늦게 오는 렌더는 이것으로 그리고, 늦게 온 목록은 다음 렌더(15초 갱신)에 쓰인다.
 let lastLaunchable: ReadonlySet<string> = new Set();
+
+/** 숨기기·다시 보이기를 저장했으면 마지막 목록에도 반영한다(다음 조회가 늦어도 ▶가 저장한 상태를 따르게). */
+function rememberLaunchVisibility(process: string, hidden: boolean): void {
+  const next = new Set(lastLaunchable);
+  if (hidden) {
+    next.delete(process);
+  } else {
+    next.add(process);
+  }
+  lastLaunchable = next;
+}
 
 /**
  * 실행할 수 있는 이름들(한 화면을 그릴 때 한 번 부른다). 화면의 주 내용이 이 목록 때문에 늦어지지 않게 최대 LAUNCHABLE_GRACE_MS만 기다리고, 그보다

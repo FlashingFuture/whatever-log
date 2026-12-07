@@ -1,6 +1,7 @@
 """화면에서 바로 실행하기 API(/api/processes/launchable, /api/processes/<이름>/launch)."""
 
 import json
+import pathlib
 import sqlite3
 import threading
 import urllib.error
@@ -10,6 +11,7 @@ from datetime import UTC, datetime
 from http.server import ThreadingHTTPServer
 
 import pytest
+from unittest.mock import patch
 from recorder.sampling import TickSample
 from recorder.storage import open_db, save_process_paths, save_tick
 
@@ -191,3 +193,25 @@ def test_a_broken_settings_file_counts_as_nothing_hidden(server, tmp_path) -> No
     (tmp_path / "hub-data" / "launch-hidden.json").write_text("{not json", encoding="utf-8")
 
     assert _call(server, "GET", "/api/processes/launchable")[1] == {"processes": ["Game.exe"], "hidden": []}
+
+
+def test_a_deeply_nested_settings_file_also_counts_as_nothing_hidden(server, tmp_path) -> None:
+    (tmp_path / "hub-data" / "launch-hidden.json").write_text("[" * 100_000 + "]" * 100_000, encoding="utf-8")
+
+    assert _call(server, "GET", "/api/processes/launchable")[1] == {"processes": ["Game.exe"], "hidden": []}
+    assert _visibility(server, "Game.exe", {"hidden": True})[0] == 204  # 깨진 파일은 새로 쓴다
+
+
+def test_a_settings_file_that_cannot_be_read_fails_the_change_instead_of_pretending(server) -> None:
+    """읽지 못한 것을 "숨긴 것 없음"으로 보면, 숨김 해제가 저장 없이 204가 되고 나중에 다시 숨겨진 채로 보인다 — 503으로 알린다."""
+    _visibility(server, "Game.exe", {"hidden": True})
+
+    def unreadable(self, *args, **kwargs):
+        raise PermissionError("locked")
+
+    # 픽스처의 monkeypatch(임시 DB·설정 파일 경로)는 그대로 두고 이 요청 동안만 읽기를 막는다.
+    with patch.object(pathlib.Path, "read_text", unreadable):
+        status, _ = _visibility(server, "Game.exe", {"hidden": False})
+
+    assert status == 503
+    assert _call(server, "GET", "/api/processes/launchable")[1]["hidden"] == ["Game.exe"]
