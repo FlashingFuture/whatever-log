@@ -3,7 +3,7 @@
 apps/desktop(네이티브 창 셸)이 창을 띄울 때 이 프로세스를 자식으로 띄우고,
 apps/ui(화면)는 이 서버의 /api/* 엔드포인트를 fetch로 호출한다. recorder의
 수집 루프와는 완전히 분리된 별도 프로세스다 — 조회 쿼리가 느려지거나
-죽어도 수집에는 영향이 없다(docs/2026-10-hub-architecture.md 참고).
+죽어도 수집에는 영향이 없다(docs/hub.md 참고).
 
 recorder와 같은 방식으로 lock을 쓴다 — apps/desktop이 hub를 재시작하다가
 두 인스턴스가 겹치면, 포트 바인딩 실패라는 알기 어려운 에러 대신 "이미
@@ -103,7 +103,7 @@ _APP_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_DB_PATH = recorder_db_path()
 DEFAULT_LOG_PATH = data_path(_APP_DIR, "hub.log", subdir="logs")
 DEFAULT_ICON_CACHE_DIR = data_path(_APP_DIR, "icon-cache")
-# 사용자의 목표 설정. recorder.db와 파일을 나눈다(쓰기 주체가 섞이지 않게 — docs/goals-design.md).
+# 사용자의 목표 설정. recorder.db와 파일을 나눈다(쓰기 주체가 섞이지 않게 — docs/goals.md).
 DEFAULT_GOALS_DB_PATH = goals_db_path()
 # 동기화 에이전트(apps/sync)의 자기 상태. 이 PC의 기기 ID를 알아보려고 읽기 전용으로만 연다.
 DEFAULT_SYNC_DB_PATH = sync_db_path()
@@ -414,7 +414,7 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).
     program_starter: ProgramStarter = staticmethod(start_program)
-    # 새 버전 확인(docs/updates.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
+    # 새 버전 확인(docs/install-and-run.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
     # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
     notifier_heartbeat: Path = notifier_heartbeat_path()
@@ -866,7 +866,7 @@ class _Handler(BaseHTTPRequestHandler):
             {**payload, "sync_enabled": self._sync_enabled(), "deletion_uncertain": False, "state_known": bool(payload), **result},
         )
 
-    # --- 보고서 메일 구독(서버가 보낸다 — docs/mail-design.md) ---
+    # --- 보고서 메일 구독(서버가 보낸다 — docs/server.md) ---
 
     def _mail_request(self, call, *, write: bool, parse=None) -> None:
         """메일 구독 요청의 공통 처리: 쓰기는 출처 확인·본문 읽기, 실패는 종류별 응답(서버가 받지 않음 → 그 상태·코드, 로그인·연결 → 동기화와 같게)."""
@@ -945,7 +945,7 @@ class _Handler(BaseHTTPRequestHandler):
         """계정 기능을 쓸 수 없는 환경(cloud 없음)의 요청에 503."""
         self._send_error(503, api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없습니다.")
 
-    # --- 새 버전 확인(docs/updates.md) ---
+    # --- 새 버전 확인(docs/install-and-run.md) ---
 
     def _check_update(self) -> None:
         """POST /api/update/check — 하루를 기다리지 않고 지금 GitHub에 묻는다("지금 확인")."""

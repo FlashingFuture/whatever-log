@@ -1,4 +1,4 @@
-# 서버(apps/server, Cloudflare Workers + D1)를 운영에 배포한다. 절차와 규칙은 docs/deploy.md.
+# 서버(apps/server, Cloudflare Workers + D1)를 운영에 배포한다. 절차와 규칙은 docs/server.md.
 # - main에 서버 코드(또는 서버가 쓰는 의존성 잠금 파일)가 들어오면 돈다. Actions 화면에서 직접 실행할 수도 있다("Use workflow from"으로
 #   브랜치를 고른다 — 병합 전에 서버를 먼저 올려야 할 때. 어느 브랜치·커밋이었는지 이 실행 기록에 남는다).
 # - `production` 환경의 승인자가 승인해야 시작한다(저장소 설정 → Environments). 언제·어느 커밋을·누가 승인해 배포했는지 그 환경의 기록에 남는다.
@@ -65,7 +65,7 @@ jobs:
 
       # 브랜치를 먼저 배포한 뒤 main의 다른 변경이 자동 배포되면 운영이 낮은 API 계약으로 돌아갈 수 있다 — 승인 전에 멈춘다.
       # 운영의 /version을 읽지 못하면(5xx·네트워크) 통과시키지 않는다. /version이 없는 서버(404)만 0으로 본다.
-      # 한계: API 번호가 같은 채로 코드만 뒤로 가는 경우는 잡지 못한다(docs/deploy.md).
+      # 한계: API 번호가 같은 채로 코드만 뒤로 가는 경우는 잡지 못한다(docs/server.md).
       - name: 운영보다 뒤로 가지 않는지 확인
         env:
           ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}

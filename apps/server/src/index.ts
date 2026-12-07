@@ -65,7 +65,7 @@ export default {
     return response;
   },
 
-  /** Cron(wrangler.toml의 [triggers])이 10분마다 부른다: 지금 보낼 보고서를 보낸다(docs/mail-design.md "보고서 발송"). */
+  /** Cron(wrangler.toml의 [triggers])이 10분마다 부른다: 지금 보낼 보고서를 보낸다(docs/server.md "보고서 발송"). */
   async scheduled(
     _controller: ScheduledController,
     env: Env,

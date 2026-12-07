@@ -2,7 +2,7 @@
 
 sample_tick()은 순수 함수다 — DB나 누적 상태를 전혀 건드리지 않고, 그 순간의
 값을 읽어서 반환만 한다. 저장(side effect)은 호출부의 책임이다
-(docs/recorder-sqlite-design.md의 "틱 처리 구조" 참고).
+(docs/recorder.md의 "틱 처리 구조" 참고).
 """
 
 from dataclasses import dataclass

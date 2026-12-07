@@ -6,7 +6,7 @@
     whatever-log status       지금 무엇이 떠 있고 무엇이 등록됐는지 본다
     whatever-log uninstall    끄고 자동 시작·바로가기를 지운다(데이터는 그대로)
     whatever-log import-data --from <개발 폴더>   개발 폴더의 기록·목표를 이 설치본으로 복사한다(원본은 그대로)
-    whatever-log update --check   새 버전이 있는지 GitHub에 묻는다(받기·설치는 하지 않는다 — docs/updates.md)
+    whatever-log update --check   새 버전이 있는지 GitHub에 묻는다(받기·설치는 하지 않는다 — docs/install-and-run.md)
 
 `install --dry-run`은 아무것도 바꾸지 않고 할 일만 보여 준다.
 """
@@ -75,7 +75,7 @@ def check_update(say, fetch=updates.fetch_releases) -> bool:
         say("최신 버전이에요.")
     else:
         say(f"새 버전 {latest['version']}이(가) 있어요: {latest['url']}")
-        say("받은 zip을 새 폴더에 풀고 install.cmd를 실행하면 업데이트돼요(docs/packaging.md).")
+        say("받은 zip을 새 폴더에 풀고 install.cmd를 실행하면 업데이트돼요(docs/install-and-run.md).")
     return True
 
 

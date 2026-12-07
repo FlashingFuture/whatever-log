@@ -61,7 +61,7 @@ function message(error: unknown): string {
 /**
  * "계정 삭제" 확인 창. 무엇이 지워지고 무엇이 남는지를 먼저 보여 주고, 되돌릴 수 없다는 점에 체크하고 계정 이메일을 직접 입력해야 삭제 버튼이
  * 눌린다. 서버 삭제가 실패하면 이 PC의 로그인·동기화는 그대로 둔다(계정은 남아 있는데 지울 방법을 잃지 않게). 성공하면 결과를 알리고
- * 닫는다. 입력·체크·처리 상태는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui-state.md).
+ * 닫는다. 입력·체크·처리 상태는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui.md).
  */
 export function createDeleteAccountDialog(
   props: DeleteAccountDialogProps,

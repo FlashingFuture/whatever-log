@@ -44,7 +44,7 @@ function paragraph(text: string, className?: string): HTMLParagraphElement {
  *
  * 기기에는 이름이 없다 — 이름을 받으면 PC 이름 같은 새 개인 정보가 서버에 생기므로, 무작위 기기 ID의 앞 6글자와 마지막으로 보낸 시각으로
  * 구분한다. 이 기기의 기록은 에이전트가 곧 다시 보내므로 지울 수 없다. 지우기는 두 번 눌러야 한다(되돌릴 수 없다).
- * 목록·확인 중인 기기·오류는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui-state.md).
+ * 목록·확인 중인 기기·오류는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui.md).
  */
 export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
   const modal = createModal({ label: "기기 관리", onClose: () => {} });

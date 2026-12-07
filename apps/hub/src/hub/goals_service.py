@@ -35,7 +35,7 @@ from common import api_error
 # 목표 입력의 모든 칸은 이 일곱 개뿐이다 — 모르는 칸이 있으면 오타나 다른 API의 본문일 수 있어 거부한다.
 # start_date·end_date는 목표의 기간이다(둘 다 비우면 기간 없음).
 GOAL_FIELDS = ("name", "daily_target_minutes", "weekdays", "processes", "sites", "start_date", "end_date")
-# 알림 규칙·보고서 일정 입력의 칸(docs/goal-management.md). 모르는 칸은 거부한다.
+# 알림 규칙·보고서 일정 입력의 칸(docs/goals.md). 모르는 칸은 거부한다.
 ALERT_FIELDS = ("target_process", "deadline", "min_minutes", "weekdays", "enabled")
 SCHEDULE_FIELDS = ("enabled", "frequency", "weekday", "day_of_month", "send_time")
 MAX_BODY_BYTES = 32 * 1024
@@ -172,7 +172,7 @@ def today_alerts_payload(
 
 
 def schedule_json(schedule: ReportSchedule) -> dict[str, Any]:
-    """보고서 일정을 API 응답 모양으로. 이 PC에 저장된 설정일 뿐이고 실제 메일 발송은 서버 쪽 연결이 생길 때 붙는다(docs/goal-management.md)."""
+    """이 PC에 남은 옛 보고서 일정을 API 응답 모양으로. 지금 보고서 메일은 서버 구독이 보내고, 이 값은 그 목표의 신청 폼을 처음 채우는 데만 쓴다(docs/goals.md "보고서 메일")."""
     return {
         "goal_id": schedule.goal_id,
         "enabled": schedule.enabled,

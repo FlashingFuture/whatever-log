@@ -1,4 +1,4 @@
-"""새 버전 확인 API(docs/updates.md 1단계): 상태 읽기, 지금 확인, 켜고 끄기. GitHub는 가짜 목록으로 바꾼다."""
+"""새 버전 확인 API(docs/install-and-run.md 1단계): 상태 읽기, 지금 확인, 켜고 끄기. GitHub는 가짜 목록으로 바꾼다."""
 
 import http.client
 import json

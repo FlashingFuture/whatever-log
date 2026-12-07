@@ -1,5 +1,5 @@
 // 홈 "오늘의 알림"을 화면에 보이는 글자로 바꾸는 순수 로직(lib 층). 상태(채움·진행 중·놓침)는 hub가 알림 에이전트와 같은 규칙으로 정해 주고,
-// 여기는 고르고 보여 주기만 한다(docs/home-alerts-and-launch.md).
+// 여기는 고르고 보여 주기만 한다(docs/goals.md).
 
 export type TodayAlertStateLike = "met" | "pending" | "missed";
 

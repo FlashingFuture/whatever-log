@@ -1,6 +1,6 @@
 """로그인한 사용자의 서버 API 클라이언트(목표·달성도). 서버 응답의 모양을 아는 곳은 이 파일뿐이다.
 
-서버 쪽 규칙은 `docs/sync-design.md`의 "서버 API"와 `apps/server/src/sync/`가 원본이다. 이 클라이언트는 응답을
+서버 쪽 규칙은 `docs/server.md`의 "API"와 `apps/server/src/sync/`가 원본이다. 이 클라이언트는 응답을
 엄격하게 검사해(모양이 다르면 `ServerError`) 서버가 바뀌었는데 클라이언트가 조용히 틀린 값을 쓰는 일을 막는다.
 토큰은 요청 헤더에만 쓰고 오류 메시지·로그에 담지 않는다.
 """
@@ -367,7 +367,7 @@ class ServerApi:
         except (KeyError, ValueError, TypeError):
             raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
 
-    # --- 보고서 메일 구독(docs/mail-design.md) ---
+    # --- 보고서 메일 구독(docs/server.md) ---
 
     def _mail_call(self, method: str, path: str, body: Any = None) -> tuple[int, Any]:
         """메일 주소를 부른다. 서버가 받지 않으면(401·연결 실패 외) MailRefused로 바꾼다(409면 지금 구독을 함께)."""

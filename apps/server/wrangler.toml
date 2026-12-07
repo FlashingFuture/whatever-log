@@ -1,6 +1,6 @@
 # Cloudflare Workers 설정. wrangler(Workers의 CLI)가 이 파일을 읽는다.
 # 비밀이 아닌 값만 여기 둔다. 비밀(GOOGLE_CLIENT_SECRET)은 이 파일에 쓰지 않는다 —
-# 로컬은 .dev.vars, 운영은 `wrangler secret put`으로 넣는다(docs/auth-design.md).
+# 로컬은 .dev.vars, 운영은 `wrangler secret put`으로 넣는다(docs/account-and-sync.md).
 name = "whatever-log-server"
 main = "src/index.ts"
 # 이 날짜의 Workers 런타임 동작에 고정한다(런타임이 바뀌어도 코드가 갑자기 달라지지 않게).
@@ -15,7 +15,7 @@ preview_urls = false
 # 공개 값이다(로그인 화면에 보이는 값과 같다). 서버는 ID 토큰의 aud가 이 값인지 검사한다.
 GOOGLE_CLIENT_ID = "506740497505-okl0mm0ge5p7kojam78pdur54ej03j3e.apps.googleusercontent.com"
 
-# 메일 발송 설정(docs/mail-design.md). 비밀이 아니다 — 비밀 키(RESEND_API_KEY)는 여기 두지 않고 `wrangler secret put`/.dev.vars로 넣는다.
+# 메일 발송 설정(docs/server.md). 비밀이 아니다 — 비밀 키(RESEND_API_KEY)는 여기 두지 않고 `wrangler secret put`/.dev.vars로 넣는다.
 # MAIL_PROVIDER: 메일 서비스(지금은 resend). 서비스를 바꿀 때는 이 값과 그 서비스의 비밀 키를 바꾼다.
 # MAIL_FROM_DOMAIN: 서비스에서 인증을 마친 발신 도메인(예: "example.com" → reports@example.com). **비워 두면** 서비스의 시험용 주소로 보내고,
 #   그 주소는 서비스에 가입한 계정의 이메일로만 갈 수 있다. 도메인을 산 뒤 DNS 인증(SPF·DKIM)을 마치고 여기에 채운다.
@@ -24,7 +24,7 @@ MAIL_FROM_DOMAIN = "whateverlog.com"
 # 메일에 넣는 링크(수신 거부)가 가리킬 이 서버의 공개 주소. 링크 서명 비밀(MAIL_LINK_SECRET)은 `wrangler secret put`으로 넣는다.
 SERVER_PUBLIC_URL = "https://whatever-log-server.whateverlog.workers.dev"
 
-# 보고서 메일 발송(docs/mail-design.md "보고서 발송"). 10분마다 돌며 지금 보낼 구독을 고른다 — 무료 플랜의 Cron 개수 제한을 피해 하나로 돈다.
+# 보고서 메일 발송(docs/server.md "보고서 발송"). 10분마다 돌며 지금 보낼 구독을 고른다 — 무료 플랜의 Cron 개수 제한을 피해 하나로 돈다.
 [triggers]
 crons = ["*/10 * * * *"]
 

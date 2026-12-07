@@ -192,7 +192,7 @@ export interface LogoutResponse extends AccountSnapshot {
 /** 화면이 시스템 브라우저로 열어 달라고 요청할 수 있는 링크의 이름(hub가 고정 목록으로 주소를 정한다). */
 export type ExternalLink = "privacy" | "releases";
 
-/** 새 버전 확인의 상태(`GET /api/update`, docs/updates.md). supported가 false면 개발 모양이라 확인하지 않는다. */
+/** 새 버전 확인의 상태(`GET /api/update`, docs/install-and-run.md). supported가 false면 개발 모양이라 확인하지 않는다. */
 export interface UpdateState {
   supported: boolean;
   enabled: boolean;

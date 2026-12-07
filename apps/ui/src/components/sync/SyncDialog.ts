@@ -82,7 +82,7 @@ function privacyLink(): HTMLAnchorElement {
  * 계정)도 함께 보여 주고, 같은 이름은 "합침", 서버에만 있는 것은 "가져오기"로 구분한다.
  *
  * 올라가는 값(이름·목표 시간·요일)만 보여 주고 프로세스·사이트는 어디에도 나오지 않는다. 선택 상태는 이 창 안에서만
- * 쓰는 일시적 상태라 저장소 없이 클로저에 둔다(docs/ui-state.md).
+ * 쓰는 일시적 상태라 저장소 없이 클로저에 둔다(docs/ui.md).
  */
 export function createSyncDialog(props: SyncDialogProps): SyncDialog {
   const modal = createModal({ label: "목표 동기화", onClose: () => {} });

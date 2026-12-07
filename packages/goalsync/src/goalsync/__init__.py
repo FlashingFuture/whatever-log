@@ -1,4 +1,4 @@
-"""로컬 목표(goals.db)와 서버의 목표·달성도를 맞춘다(docs/sync-design.md).
+"""로컬 목표(goals.db)와 서버의 목표·달성도를 맞춘다(docs/account-and-sync.md).
 
 - plan: 로그인 직후 "무엇을 서버에 올리고 합치고 가져올지" 계획을 만들고, 사용자의 선택을 적용한다
 - runner: 주기마다 목표를 올리고·지우고·내려받고 달성도를 보내는 `sync_once`

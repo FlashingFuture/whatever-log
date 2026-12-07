@@ -6,7 +6,7 @@
 
 이 서비스는 `cloud` 패키지를 직접 import하지 않는다 — `CloudPort`(아래)만 안다. 진짜 구현은 `hub.cloud_adapter`
 한 파일에만 있고, `cloud`를 쓸 수 없는 환경이면 어댑터를 못 만들어서 계정 기능만 "사용할 수 없음"이 된다.
-기록·집계·목표는 이 서비스와 무관하게 항상 동작한다(docs/auth-design.md의 "로컬 기능은 로그인과 무관").
+기록·집계·목표는 이 서비스와 무관하게 항상 동작한다(docs/account-and-sync.md).
 
 토큰은 이 서비스를 지나가지 않는다: 어댑터가 자격 증명 관리자에 직접 저장하고, 화면에는 이메일만 나간다.
 """
@@ -316,7 +316,7 @@ class AccountService:
         """목표별 모든 기기의 합계. 계정 기능이 없으면 AccountUnavailable(호출부가 "이 PC의 값만"으로 처리한다)."""
         return self._get_port().goal_totals(goals_db, start_day, end_day)
 
-    # --- 보고서 메일 구독(서버가 보낸다 — docs/mail-design.md) ---
+    # --- 보고서 메일 구독(서버가 보낸다 — docs/server.md) ---
 
     def mail_subscription(self, goals_db: Path) -> dict[str, Any]:
         """구독 조회. 계정 기능이 없으면 AccountUnavailable."""

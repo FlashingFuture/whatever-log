@@ -32,7 +32,7 @@ const TONE_CLASS: Record<Tone, string> = {
  * 이 칩이 오류를 띄우지 않는다(그 상황은 계정 영역이 이미 알린다).
  *
  * 색에만 기대지 않도록 글자와 함께 보여 주고(톤 앞의 점은 장식), 자세한 안내(무엇을 하면 되는지)는 마우스를 올리면 나온다.
- * 상태는 이 칩 안의 일시적 값이라 저장소가 필요 없다(docs/ui-state.md).
+ * 상태는 이 칩 안의 일시적 값이라 저장소가 필요 없다(docs/ui.md).
  */
 export function createSyncStatusChip(
   options: SyncStatusChipOptions = {},

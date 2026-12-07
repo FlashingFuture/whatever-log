@@ -1,7 +1,7 @@
 """운영 서버가 이 앱이 요구하는 API 계약 번호를 갖췄는지 확인한다(앱 출시 전에 release 워크플로가 부른다).
 
 서버의 `GET /version`이 돌려준 `api`가 `cloud.compat.REQUIRED_SERVER_API`보다 작으면 실패(종료 코드 1)한다 — 서버를 먼저 배포해야 한다
-(docs/deploy.md의 "서버를 먼저, 앱은 그다음"). 서버 주소는 앱의 기본값이고, `WHATEVER_LOG_SERVER_URL`로 바꿀 수 있다(앱과 같은 규칙).
+(docs/server.md의 "서버를 먼저, 앱은 그다음"). 서버 주소는 앱의 기본값이고, `WHATEVER_LOG_SERVER_URL`로 바꿀 수 있다(앱과 같은 규칙).
 
     uv run python scripts/check_server_api.py
 """

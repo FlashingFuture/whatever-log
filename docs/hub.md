@@ -1,0 +1,70 @@
+# 로컬 API (apps/hub)
+
+화면이 상대하는 유일한 서버다. `127.0.0.1:8787`(`common.ports.HUB_PORT`)에서 `ThreadingHTTPServer`로 돌고, desktop이 창을 열 때 자식 프로세스로
+띄운다(창이 닫히면 끈다). `recorder.db`는 읽기 전용으로 연다. 서버(Cloudflare)를 부르는 곳은 `cloud_adapter.py` 한 파일뿐이다.
+
+## 구조
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `__main__.py` | 경로 표(`_ROUTES`)와 처리 함수, 공통 입구(`_dispatch`), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`) |
+| `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
+| `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
+| `mail_service.py` | 보고서 메일 요청 검사 |
+| `icons.py` / `site_icons.py` / `memory_cache.py` | exe 아이콘 추출(ctypes)·사이트 아이콘(브라우저 `Favicons`)과 캐시 |
+| `process_launch.py` | 화면에서 바로 실행하기의 규칙과 실행 |
+| `external_links.py` | 시스템 브라우저로 열 수 있는 바깥 주소의 고정 목록 |
+
+새 API는 `_ROUTES`에 한 줄을 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
+(이미 응답을 보내기 시작했으면 덧붙이지 않고 연결을 닫는다).
+
+## 엔드포인트
+
+| 묶음 | 요청 |
+| --- | --- |
+| 사용량 | `GET /api/usage?start&end`(구간 전체·요약), `GET /api/processes/<이름>/usage?edges=`(칸별), `GET /api/sites?start&end&process`, `GET /api/browsers` |
+| 아이콘 | `GET /api/icons/<이름>`, `GET /api/site-icons/<도메인>` |
+| 기록된 대상 | `GET /api/processes`(목표에 연결할 수 있는 이름), `GET /api/tracked-sites` |
+| 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch` |
+| 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
+| 알림 | `GET /api/alerts/today`, `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
+| 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
+| 동기화 | `GET /api/sync/plan`, `POST /api/sync/apply`, `GET /api/sync/status`, `GET /api/devices`, `DELETE /api/devices/<id>` |
+| 메일 | `GET·PUT·DELETE /api/mail/subscription`, `POST /api/mail/subscription/status`, `POST /api/mail/test` |
+| 기타 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/settings`, `POST /api/links/open` |
+
+각 묶음의 규칙은 [goals.md](goals.md), [account-and-sync.md](account-and-sync.md), [install-and-run.md](install-and-run.md)(업데이트)에 있다.
+
+## 보호 규칙
+
+- **Host가 로컬이 아니면 403**(모든 요청, DNS 리바인딩 방어).
+- **허용된 Origin은 정확히 일치할 때만**: hub를 띄우는 쪽이 `--allowed-origin`으로 알려 준다(desktop은 자기가 서빙하는 UI의 origin, 따로 띄우면
+  Vite dev server 5173). CORS 응답·preflight·쓰기 검사·아이콘 Referer 검사가 모두 같은 목록을 쓴다. 다른 로컬 웹 서버의 페이지도 읽고 쓰지 못한다.
+- **쓰기**(POST·PUT·DELETE): Origin이 허용 목록과 정확히 같아야 한다. 본문이 있는 요청은 `application/json`·32KB 이하·모르는 칸 없음, 본문이 없는
+  요청(DELETE, 로그아웃·취소, 실행)은 본문이 있으면 400.
+- **아이콘은 UI 페이지에서 온 요청만**(Referer) 답한다. 아니면 기록 여부와 무관하게 같은 404 — `<img>`로 기록된 프로세스·사이트를 떠보지 못하게.
+- 경로·스택은 응답에 싣지 않는다. 요청 로그에는 메서드·경로·상태만 남기고 쿼리(이메일·세션 키)와 본문은 남기지 않는다.
+- 본문을 읽기 전에 거절한 요청도 응답을 받게, 본문이 있던 요청은 응답 뒤에 남은 본문을 1초·1MB 한도 안에서 받아 버리고 닫는다(Windows는 읽지 않은
+  데이터가 남은 소켓을 닫을 때 연결을 강제로 끊는다).
+- 요청 소켓은 15초 제한 시간이 있다.
+
+## 화면에서 바로 실행하기 (`process_launch.py`)
+
+- 화면은 **이름만** 보낸다. recorder가 기록한 그 이름의 exe만, 인자 없이 `os.startfile`(탐색기에서 연 것과 같다, UAC는 Windows가 묻는다)로 띄운다.
+- 실행하지 않는 것: 지금 없는 파일, `.exe`가 아닌 것, whatever.log 자신과 파이썬, 그리고 임시 폴더·Windows 폴더(`%SystemRoot%`)·
+  스토어 앱 폴더(`Program Files\WindowsApps`) 아래의 파일.
+- `POST .../launch`는 본문 없음, 성공 204 · 실행할 수 없음 404 · 띄우지 못함 503.
+- hub가 띄워도 새 창이 앞으로 온다(실제 창에서 확인). 이미 떠 있는 앱은 앱에 따라 새 창이 하나 더 열린다.
+
+## 캐시
+
+- 프로세스 아이콘: 브라우저(`ETag` = sha256(경로|수정 시각|크기), 하루) → 메모리 LRU 256 → 디스크(`icon-cache/`). 실패는 5분 동안 "없음"으로 기억한다.
+- 사이트 아이콘: 메모리에만 10분. 서로 다른 도메인의 동시 복사는 2개로 제한한다.
+- 다른 기기 합계(`/api/goals/all-devices`): 로그인 세션 + 구간을 키로 1분.
+
+## 주요 이슈
+
+- `__main__.py`가 크다(약 1,700줄). 경로 표로 나누는 것까지 했고, 처리 함수를 영역별 파일로 나누는 것은 남았다.
+- 아이콘 디스크 캐시는 정리하지 않는다(파일당 수 KB).
+- 실행 목록에 실행해도 의미 없는 보조 프로그램(게임 보조 프로세스, 보안 프로그램 등)이 남는다 — 숨기기 기능을 1.0.0-beta.4에서 더한다.
+- 스토어 앱(메모장·터미널)은 실행할 수 없다(앱 식별자로 여는 방식은 없다).

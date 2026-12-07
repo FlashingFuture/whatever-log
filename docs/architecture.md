@@ -1,0 +1,78 @@
+# 전체 구조
+
+PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와 비교해 보여 주는 앱이다. 기록·집계·목표·알림은 **이 PC 안에서 로그인 없이** 돌고,
+로그인하면 목표와 날짜별 달성 분만 서버(Cloudflare)와 맞춘다.
+
+## 구성
+
+| 위치 | 하는 일 | 문서 |
+| --- | --- | --- |
+| `apps/recorder` | 15초마다 활성 창·창 목록·입력 여부·사이트를 `recorder.db`에 쓴다 | [recorder.md](recorder.md) |
+| `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 준다 | [hub.md](hub.md) |
+| `apps/ui` | 화면(Vite + TypeScript, 프레임워크 없음) | [ui.md](ui.md) |
+| `apps/desktop` | 화면을 네이티브 창(pywebview)으로 띄우고, 창이 떠 있는 동안 hub를 자식 프로세스로 감독한다 | [install-and-run.md](install-and-run.md) |
+| `apps/notifier` | 알림 규칙을 1분마다 확인해 Windows 알림을 띄운다 | [goals.md](goals.md) |
+| `apps/sync` | 로그인한 사용자의 목표·달성 분을 5분마다 서버와 맞춘다 | [account-and-sync.md](account-and-sync.md) |
+| `apps/launcher` | `whatever-log` 명령: 설치·시작·종료·상태·데이터 가져오기 | [install-and-run.md](install-and-run.md) |
+| `apps/server` | 서버(Cloudflare Workers + D1): 로그인, 목표 동기화, 보고서 메일 | [server.md](server.md) |
+| `packages/aggregation` | 기록을 구간·칸별로 집계하는 쿼리(순수 함수) | [recorder.md](recorder.md) |
+| `packages/goals` | 목표·연결·스냅샷·달성률·알림 규칙의 **유일한 원본**과 `goals.db` | [goals.md](goals.md) |
+| `packages/goalsync` | 로컬 목표와 서버의 계획·적용·주기 동기화 | [account-and-sync.md](account-and-sync.md) |
+| `packages/cloud` | 로그인과 서버 API 클라이언트 — 서버로 가는 유일한 통로 | [account-and-sync.md](account-and-sync.md) |
+| `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
+| `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
+| `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, 메모리, 업데이트 확인 | 이 문서 |
+| `packages/summary` | AI 요약 — 자리만 있고 구현 없음(로드맵 Phase 3) | — |
+
+## 프로세스
+
+```mermaid
+flowchart TD
+  Run["로그인 때 자동 시작(Run 키)"] --> RS[recorder.supervisor] --> R[recorder]
+  Run --> SS[sync_agent.supervisor] --> S[sync_agent]
+  Run --> NS[notifier.supervisor] --> N[notifier]
+  Menu["시작 메뉴 → whatever-log start"] -->|꺼져 있으면 띄움| RS & SS & NS
+  Menu --> D["desktop(창)"] -->|창이 떠 있는 동안 감독| H[hub]
+```
+
+- 백그라운드 프로그램은 모두 **supervisor 아래에서** 돈다. 감시·종료·재시작·포기(크래시 루프)는 `supervision.supervise()` 한 곳의 책임이다.
+- hub는 창이 떠 있을 때만 필요해서 desktop이 띄우고 창이 닫히면 함께 끈다.
+
+## 데이터
+
+| 파일 | 쓰는 쪽 | 읽는 쪽 |
+| --- | --- | --- |
+| `recorder.db` | recorder | hub·notifier·goalsync(모두 읽기 전용) |
+| `goals.db` | hub, sync 에이전트, notifier(알린 기록) | 같은 셋 — WAL, 쓰기는 `BEGIN IMMEDIATE` |
+| `sync.db` | sync 에이전트 | hub(이 PC의 기기 ID만, 읽기 전용) |
+
+- 경로는 `common.paths`가 정한다(`recorder_db_path`·`goals_db_path`·`sync_db_path`·`data_path`). 개발 모양은 각 앱 폴더, 릴리스 번들은 `%LOCALAPPDATA%\whatever.log`.
+- 서버로 나가는 값은 [data-handling.md](data-handling.md)가 기준이다. 프로세스·사이트 이름과 기록은 서버로 가지 않는다.
+
+## 의존 규칙
+
+- **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier는 `cloud`·`goalsync`를 import·의존하지 않는다
+  (`packages/cloud/tests/test_isolation.py`). hub만 예외이고 `apps/hub/src/hub/cloud_adapter.py` 한 파일(import는 함수 안)에서만 쓴다.
+- 앱끼리 엔트리포인트를 import하지 않는다. 함께 쓰는 값은 `common`(경로 `paths`, 포트 `ports`)에 둔다 — 가벼운 값 하나 때문에 무거운 앱이 딸려 오지 않게.
+- 범용 계약만 `common`에 두고, 한 앱에서만 쓰는 것은 그 앱에 둔다.
+- 화면은 hub만 상대한다(서버·DB를 모른다). 화면 안의 층 규칙은 [ui.md](ui.md).
+
+## 공통 계약 (`packages/common`)
+
+- **종료 코드**: `EXIT_ARGUMENT_ERROR = 2`, `EXIT_ALREADY_RUNNING = 3`. 앱 고유 코드는 4 이상. supervisor는 `supervision.standard_exit_classifier`로
+  정상 종료(0)·인자 오류·이미 실행 중을 "재시작해도 소용없음"으로 보고, 그 밖은 크래시로 보고 다시 띄운다.
+- **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`unavailable`·`internal`,
+  `message`는 사용자에게 보여도 되는 문장(내부 경로·스택을 싣지 않는다). TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
+
+## 오류 처리 원칙
+
+1. 조용히 삼키지 않는다 — 잡았으면 로그나 화면 중 하나에는 남긴다(창 없는 프로세스는 파일 로그가 유일한 기록이다).
+2. 재시도해도 안 풀리는 실패는 전용 예외·전용 종료 코드로 구분한다. 나머지는 크래시로 보고 재시작하되 루프는 포기한다.
+3. 죽는 쪽은 원인을 로그에 남기고 다시 던진다(삼키면 supervisor가 정상 종료로 오인한다).
+4. 백그라운드 갱신의 실패는 조용히 넘기고, 사용자가 일으킨 동작의 실패는 화면에 알린다.
+5. 밖에 주는 오류에는 내부 정보를 싣지 않는다. 입력 검증은 한 곳에서 한 종류의 예외로 던지고 경계에서 한 번만 변환한다.
+
+## 주요 이슈
+
+- 에러 형식·응답 타입이 Python과 TS에 두 벌로 선언돼 있다. 바꿀 때 양쪽을 같이 고친다(공통 스키마에서 생성하는 것은 아직 하지 않았다).
+- Windows 전용이다(recorder·알림·자동 시작·아이콘이 Win32에 기댄다). 다른 기기 구상은 [versions/later/mobile-extension.md](versions/later/mobile-extension.md).

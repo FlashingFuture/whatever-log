@@ -45,7 +45,7 @@ export interface UpdateNotice {
 }
 
 /**
- * 새 버전 알림(docs/updates.md 1단계). 시작할 때와 창으로 돌아왔을 때(성공 뒤 6시간에 한 번) hub에 묻는다. 새 버전이 있으면 "받기"(릴리스 페이지)·
+ * 새 버전 알림(docs/install-and-run.md 1단계). 시작할 때와 창으로 돌아왔을 때(성공 뒤 6시간에 한 번) hub에 묻는다. 새 버전이 있으면 "받기"(릴리스 페이지)·
  * "나중에"(그 버전은 다시 알리지 않음 — hub가 기억한다)·"알림 끄기"를 보인다. 받기·설치는 사용자가 한다 — 앱은 알리기만 한다.
  */
 export function createUpdateNotice(): UpdateNotice {

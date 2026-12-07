@@ -1,6 +1,6 @@
 """TickSample을 SQLite에 저장한다.
 
-docs/recorder-sqlite-design.md의 결정을 그대로 구현한다:
+docs/recorder.md의 결정을 그대로 구현한다:
 
 - WAL 모드 + synchronous=NORMAL — 앱 크래시(프로세스 kill 등)에는 안전하면서도
   매 틱 커밋 오버헤드를 최소화한다. (synchronous=NORMAL이 WAL 모드에서 잃을 수

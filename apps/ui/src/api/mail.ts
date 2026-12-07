@@ -1,4 +1,4 @@
-// 보고서 메일 구독(hub가 서버에 중개한다 — docs/mail-design.md). 목표는 이 PC의 목표 id로 주고받는다.
+// 보고서 메일 구독(hub가 서버에 중개한다 — docs/server.md). 목표는 이 PC의 목표 id로 주고받는다.
 
 import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client";
 import type {
