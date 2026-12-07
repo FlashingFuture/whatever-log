@@ -4,6 +4,7 @@ import json
 import sqlite3
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 from http.server import ThreadingHTTPServer
@@ -69,9 +70,13 @@ def server(tmp_path, monkeypatch):
         http.shutdown()
 
 
-def _call(server, method, path, *, origin=UI_ORIGIN):
+def _call(server, method, path, *, origin=UI_ORIGIN, body=None):
     headers = {"Origin": origin} if origin else {}
-    request = urllib.request.Request(f"{server['url']}{path}", method=method, headers=headers)
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(f"{server['url']}{path}", method=method, headers=headers, data=data)
     try:
         with urllib.request.urlopen(request, timeout=3) as response:
             body = response.read()
@@ -83,7 +88,7 @@ def _call(server, method, path, *, origin=UI_ORIGIN):
 
 def test_only_programs_that_can_be_started_are_listed(server) -> None:
     """지워진 파일, 경로를 모르는 것, 임시 폴더·Windows 폴더의 파일, whatever.log가 쓰는 파이썬은 목록에 없다."""
-    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": ["Game.exe"]})
+    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": ["Game.exe"], "hidden": []})
 
 
 def test_launching_starts_the_recorded_path(server) -> None:
@@ -127,7 +132,7 @@ def test_an_old_database_without_paths_has_nothing_to_start(server) -> None:
     conn.commit()
     conn.close()
 
-    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": []})
+    assert _call(server, "GET", "/api/processes/launchable") == (200, {"processes": [], "hidden": []})
     assert _call(server, "POST", "/api/processes/Game.exe/launch")[0] == 404
 
 
@@ -139,3 +144,50 @@ def test_the_real_blocked_folders_include_windows_and_store_apps(monkeypatch) ->
 
     assert r"c:\windows" in folders
     assert r"c:\program files\windowsapps" in folders
+
+
+# --- 실행 목록에서 숨기기 ---
+
+
+def _visibility(server, name, body, **kwargs):
+    return _call(server, "POST", f"/api/processes/{name}/launch-visibility", body=body, **kwargs)
+
+
+def test_a_hidden_program_leaves_the_list_and_can_be_shown_again(server) -> None:
+    assert _visibility(server, "Game.exe", {"hidden": True})[0] == 204
+    assert _call(server, "GET", "/api/processes/launchable")[1] == {"processes": [], "hidden": ["Game.exe"]}
+
+    assert _visibility(server, "game.EXE", {"hidden": False})[0] == 204  # 이름의 대소문자는 가리지 않는다
+    assert _call(server, "GET", "/api/processes/launchable")[1] == {"processes": ["Game.exe"], "hidden": []}
+
+
+def test_hiding_only_hides_the_button_and_the_program_can_still_be_started(server) -> None:
+    """숨김은 화면의 선택이다 — 실행 규칙은 그대로라 요청이 오면 띄운다(단추가 없어 보통은 오지 않는다)."""
+    _visibility(server, "Game.exe", {"hidden": True})
+
+    assert _call(server, "POST", "/api/processes/Game.exe/launch")[0] == 204
+    assert server["started"] == [server["game"]]
+
+
+def test_the_hidden_list_survives_a_restart(server, tmp_path) -> None:
+    _visibility(server, "Game.exe", {"hidden": True})
+
+    stored = json.loads((tmp_path / "hub-data" / "launch-hidden.json").read_text(encoding="utf-8"))
+    assert stored == {"hidden": ["game.exe"]}
+
+
+@pytest.mark.parametrize("body", [{}, {"hidden": "yes"}, {"hidden": True, "extra": 1}])
+def test_a_visibility_change_needs_exactly_one_boolean(server, body) -> None:
+    assert _visibility(server, "Game.exe", body)[0] == 400
+
+
+def test_a_visibility_change_needs_a_proper_name_and_the_ui_origin(server) -> None:
+    assert _visibility(server, urllib.parse.quote("not a program"), {"hidden": True})[0] == 400
+    assert _visibility(server, "Game.exe", {"hidden": True}, origin="http://evil.example")[0] == 403
+    assert _call(server, "GET", "/api/processes/launchable")[1]["hidden"] == []
+
+
+def test_a_broken_settings_file_counts_as_nothing_hidden(server, tmp_path) -> None:
+    (tmp_path / "hub-data" / "launch-hidden.json").write_text("{not json", encoding="utf-8")
+
+    assert _call(server, "GET", "/api/processes/launchable")[1] == {"processes": ["Game.exe"], "hidden": []}

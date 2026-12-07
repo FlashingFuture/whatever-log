@@ -4,6 +4,7 @@ import urllib.request
 import pytest
 
 from hub.__main__ import _Handler
+from hub.process_launch import HiddenLaunchStore
 
 # desktop이 서빙하는 UI나 Vite dev server가 보내는 Referer. 아이콘 요청은 이 UI에서 온 것만
 # 응답하므로(hub.__main__.is_trusted_page) 아이콘 테스트는 이 헤더를 붙여서 요청한다.
@@ -21,6 +22,7 @@ def _handler_uses_temp_dbs(tmp_path, monkeypatch):
     monkeypatch.setattr(_Handler, "db_path", data / "recorder.db")
     monkeypatch.setattr(_Handler, "goals_db_path", data / "goals.db")
     monkeypatch.setattr(_Handler, "sync_db_path", data / "sync.db")
+    monkeypatch.setattr(_Handler, "hidden_launch", HiddenLaunchStore(data / "launch-hidden.json"))
     yield
     # 이 아래는 monkeypatch가 경로를 되돌리기 **전에** 돈다(monkeypatch를 받은 픽스처라서). 요청을 처리 중인 작업자가 남아 있으면, 경로가
     # 되돌려진 뒤에 그 요청이 진짜 개발용 DB(apps/hub/goals.db 등)를 열 수 있다 — 서버를 닫는 server_close()는 데몬 작업자를 기다리지 않는다.

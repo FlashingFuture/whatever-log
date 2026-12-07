@@ -1,4 +1,4 @@
-import { fetchLaunchable, launchProcess } from "../../api";
+import { fetchLaunchable, launchProcess, setLaunchHidden } from "../../api";
 import { errorText } from "../../lib/errorText";
 import { settleWithin } from "../../lib/settle";
 import { createButton } from "../common/Button";
@@ -71,15 +71,61 @@ export function createLaunchButton(
   return root;
 }
 
-/** 실행할 수 있는지 hub에 물어본 뒤, 그렇다면 단추를 채우는 자리(프로세스 상세처럼 한 번만 그려지는 곳). 목록을 못 받으면 빈 자리로 둔다. */
+/**
+ * 프로세스 상세의 실행 자리(한 번만 그려지는 곳): hub에 물어본 뒤 실행할 수 있으면 "실행"과 "실행 목록에서 숨기기"를, 사용자가 숨긴 프로세스면
+ * "실행 단추 다시 보이기"를 채운다. 숨기면 차트 칸·알림 카드의 ▶도 다음 갱신부터 사라진다(실행 단추만 — 기록·목표에는 영향이 없다).
+ * 목록을 못 받으면 빈 자리로 둔다.
+ */
 export function createLaunchSlot(process: string): HTMLElement {
   const slot = document.createElement("span");
-  void fetchLaunchable()
-    .then((names) => {
-      if (names.includes(process)) {
-        slot.append(createLaunchButton(process));
+  slot.className = styles.slot;
+
+  const render = (state: "shown" | "hidden" | "none"): void => {
+    slot.replaceChildren();
+    if (state === "none") {
+      return;
+    }
+    const problem = document.createElement("span");
+    problem.className = styles.problem;
+    problem.setAttribute("role", "status");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = styles.toggle;
+    toggle.textContent =
+      state === "shown" ? "실행 목록에서 숨기기" : "실행 단추 다시 보이기";
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      problem.textContent = "";
+      try {
+        await setLaunchHidden(process, state === "shown");
+        const next = state === "shown" ? "hidden" : "shown";
+        render(next);
+        // 단추가 바뀌어 포커스를 잃지 않게 새 토글로 옮긴다.
+        slot.querySelector<HTMLElement>(`.${styles.toggle}`)?.focus();
+      } catch (error) {
+        problem.textContent = errorText(
+          error,
+          "hub에 닿지 못해 바꾸지 못했어요.",
+        );
+        toggle.disabled = false;
       }
-    })
+    });
+    if (state === "shown") {
+      slot.append(createLaunchButton(process));
+    }
+    slot.append(toggle, problem);
+  };
+
+  void fetchLaunchable()
+    .then((launchable) =>
+      render(
+        launchable.processes.includes(process)
+          ? "shown"
+          : launchable.hidden.includes(process)
+            ? "hidden"
+            : "none",
+      ),
+    )
     // 목록을 못 받으면(hub가 아직 안 떴거나 옛 hub) 단추 없이 둔다 — 실행은 덤이라 화면의 나머지는 그대로다.
     .catch(() => undefined);
   return slot;
@@ -94,8 +140,9 @@ let lastLaunchable: ReadonlySet<string> = new Set();
  */
 export async function loadLaunchable(): Promise<ReadonlySet<string>> {
   const request = fetchLaunchable().then(
-    (names) => {
-      lastLaunchable = new Set(names);
+    (launchable) => {
+      // 숨긴 프로세스(`hidden`)에는 ▶를 그리지 않는다.
+      lastLaunchable = new Set(launchable.processes);
       return lastLaunchable;
     },
     () => lastLaunchable,

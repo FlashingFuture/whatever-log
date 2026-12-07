@@ -31,3 +31,31 @@
   background: var(--color-danger-bg);
   white-space: normal;
 }
+/* 프로세스 상세의 실행 자리: "실행" 옆에 숨기기·다시 보이기를 글자 링크처럼 둔다(주 동작인 실행보다 눈에 덜 띄게). */
+.slot {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: normal;
+  cursor: pointer;
+}
+.toggle:hover {
+  text-decoration: underline;
+}
+.toggle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.toggle:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
