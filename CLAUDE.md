@@ -44,7 +44,7 @@
 
 - **패키지 매니저**: pnpm (workspace: `apps/*`, `packages/*`). `packageManager` 필드로 버전이 고정되어 있어 corepack이 자동으로 맞는 버전을 사용합니다.
 - **Lint/Format**: Biome. `pnpm lint`(검사) / `pnpm format`(수정). ESLint·Prettier는 쓰지 않습니다.
-- **커밋 전 검증**: Husky `pre-commit` → `lint-staged`가 staged 파일에 Biome을 적용합니다.
+- **커밋 전 검증**: Husky `pre-commit` → `lint-staged`가 staged 파일 중 Biome이 다루는 확장자에만 Biome을 적용합니다(패턴은 `package.json` — 모든 파일을 넘기면 Windows에서 파일이 많은 커밋이 명령줄 길이 한도로 실패합니다).
 - **커밋 메시지 본문**: 한글로 작성합니다.
 - **Node**: LTS 24.x 기준 (`engines.node: ">=22.23.4"`, `lint-staged`의 실제 요구 버전 + 2026-10 Node 보안 릴리스 반영). Node 18은 2025-04 EOL이라 지원하지 않습니다.
 - **Dockerfile + docker-compose.yml (루트)**: 디바이스 간 Node 버전을 동일하게 맞추기 위한 개발 컨테이너입니다. 앱을 빌드/배포하는 용도가 아닙니다. `docker compose run --rm dev bash`로 들어가서 씁니다. 빌드·실행 검증 완료 (Node/pnpm 버전이 호스트와 일치함을 확인함). `server` 서비스(`docker compose up server`)는 Cloudflare 쪽(Worker + 로컬 D1)을 `127.0.0.1:8790`에 띄워 동기화 에이전트를 실제 Cloudflare 없이 시험하는 용도입니다(`docs/account-and-sync.md`). recorder는 Windows 전용이라 컨테이너에서 돌지 않습니다.
