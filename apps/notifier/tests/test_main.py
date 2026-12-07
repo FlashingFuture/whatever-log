@@ -69,10 +69,12 @@ def _add(goals_db, goal_id, **overrides):
 class _Recorder:
     def __init__(self, result=True) -> None:
         self.calls: list[tuple[str, str]] = []
+        self.launches: list[str | None] = []
         self.result = result
 
-    def __call__(self, title, body) -> bool:
+    def __call__(self, title, body, launch=None) -> bool:
         self.calls.append((title, body))
+        self.launches.append(launch)
         return self.result
 
 
@@ -233,3 +235,13 @@ def test_a_rule_changed_while_being_evaluated_is_not_notified_with_the_old_value
 def test_an_abbreviated_interval_is_an_argument_error(argument, tmp_path) -> None:
     """supervisor는 정확한 `--interval`만 읽는다 — 자식이 축약형을 받아들이면 둘이 주기를 다르게 읽어 박동 허용 시간이 어긋난다."""
     assert notifier.main([argument, "600", "--log-path", str(tmp_path / "n.log")]) == EXIT_ARGUMENT_ERROR
+
+
+def test_clicking_an_alert_opens_that_goal(env) -> None:
+    """알림에는 그 목표의 개요를 여는 주소(목표 id만)를 싣는다 — 이름·프로세스는 싣지 않는다."""
+    goals_db, _, goal_id = env
+    _add(goals_db, goal_id, deadline="21:00", min_minutes=60)
+    notify = _Recorder()
+
+    assert _check(env, 21, 30, notify) == 1
+    assert notify.launches == [f"whatever-log://goal/{goal_id}"]

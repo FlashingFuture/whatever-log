@@ -108,10 +108,12 @@ jobs:
           grep -q '자동 시작 등록 안 됨' <<<"$status" && { echo "자동 시작에 등록되지 않은 구성 요소가 있어요"; exit 1; }
           grep -q '자동 시작 등록됨' <<<"$status" || { echo "자동 시작에 등록된 구성 요소가 없어요"; exit 1; }
           grep -q "runtime.whatever-log-cli.exe" <<<"$status" || { echo "번들 안의 파이썬으로 실행되지 않았어요"; exit 1; }
+          grep -q '알림에서 열기(whatever-log://): 등록됨' <<<"$status" || { echo "알림에서 열기(whatever-log://)가 등록되지 않았어요"; exit 1; }
 
           run uninstall
           after="$(run status)"
           if grep -q '자동 시작 등록됨' <<<"$after"; then echo "$after"; echo "uninstall 뒤에도 자동 시작이 남아 있어요"; exit 1; fi
+          grep -q '알림에서 열기(whatever-log://): 등록 안 됨' <<<"$after" || { echo "$after"; echo "uninstall 뒤에도 whatever-log:// 등록이 남아 있어요"; exit 1; }
 
       # 설치 시험을 통과한 zip만 다음 job(Release 올리기)에 넘긴다.
       - name: 번들 넘기기

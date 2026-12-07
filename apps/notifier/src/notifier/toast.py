@@ -23,6 +23,7 @@ _TIMEOUT_SECONDS = 20
 
 _TITLE_VARIABLE = "WHATEVER_LOG_TOAST_TITLE"
 _BODY_VARIABLE = "WHATEVER_LOG_TOAST_BODY"
+_LAUNCH_VARIABLE = "WHATEVER_LOG_TOAST_LAUNCH"
 
 # 글자는 환경 변수에서 읽는다. CreateTextNode를 쓰므로 XML 특수문자를 따로 처리할 필요가 없다.
 _SCRIPT = f"""
@@ -32,6 +33,10 @@ $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([
 $texts = $xml.GetElementsByTagName('text')
 $texts.Item(0).AppendChild($xml.CreateTextNode($env:{_TITLE_VARIABLE})) | Out-Null
 $texts.Item(1).AppendChild($xml.CreateTextNode($env:{_BODY_VARIABLE})) | Out-Null
+if ($env:{_LAUNCH_VARIABLE}) {{
+    $xml.DocumentElement.SetAttribute('activationType', 'protocol')
+    $xml.DocumentElement.SetAttribute('launch', $env:{_LAUNCH_VARIABLE})
+}}
 $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{APP_ID}').Show($toast)
 """
@@ -53,9 +58,10 @@ def register_app_id() -> None:
             winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_ID)
 
 
-def show_toast(title: str, body: str) -> bool:
+def show_toast(title: str, body: str, launch: str | None = None) -> bool:
     """알림을 띄운다. 띄웠으면 True, 못 띄웠으면(Windows가 아님, PowerShell 오류, 시간 초과) 이유를 로그에 남기고 False.
 
+    launch(`whatever-log://…` 주소)를 주면 알림을 눌렀을 때 Windows가 그 주소를 연다(등록된 프로토콜 — launcher의 `open`이 그 화면으로 창을 연다).
     알림은 부가 기능이라 실패해도 예외를 내지 않는다 — 알림이 안 떠도 에이전트는 계속 돌아야 한다.
     """
     if sys.platform != "win32":
@@ -64,7 +70,7 @@ def show_toast(title: str, body: str) -> bool:
         register_app_id()
     except OSError:
         logger.warning("알림 앱 이름을 등록하지 못했습니다. 기본 이름으로 알립니다.", exc_info=True)
-    environment = {**os.environ, _TITLE_VARIABLE: title, _BODY_VARIABLE: body}
+    environment = {**os.environ, _TITLE_VARIABLE: title, _BODY_VARIABLE: body, _LAUNCH_VARIABLE: launch or ""}
     try:
         completed = subprocess.run(
             [str(powershell_path()), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _SCRIPT],
