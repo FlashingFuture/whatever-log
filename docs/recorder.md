@@ -14,6 +14,12 @@
 
 키 입력 내용·화면·클립보드·페이지 제목·URL 경로는 모으지 않는다. 지원 브라우저가 아닌 앱의 창 제목은 읽지 않는다([data-handling.md](data-handling.md)).
 
+## 틱 처리 구조
+
+샘플링과 저장을 나눈다. `sample_tick()`(`sampling.py`)은 그 순간의 값을 읽어 돌려주기만 하는 순수 함수이고(DB·누적 상태를 건드리지 않는다),
+루프가 그 값을 `save_tick(conn, sample)`(`storage.py`)에 넘긴다. 사이트(`browser_site.py`)와 exe 경로(`process_paths.py`)는 루프가 따로 채운다.
+그래서 샘플링은 DB 없이, 저장은 임시 SQLite로 시험한다. 틱마다 바로 쓴다(메모리에 모으지 않는다 — 죽어도 잃는 것이 한 틱뿐이다).
+
 ## 저장 스키마
 
 - `processes(id, name UNIQUE, exe_path)`, `sites(id, domain UNIQUE)`

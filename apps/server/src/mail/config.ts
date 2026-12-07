@@ -23,7 +23,7 @@ export const SANDBOX_SENDERS: Record<MailProvider, string> = {
 };
 
 /**
- * 발송 한도(docs/server.md의 "비용 폭주를 막는 설계"). 무료 한도를 넘기지 않도록 서비스의 한도(Resend Free: 하루 100통, 월 3,000통)보다 낮게 잡는다.
+ * 발송 한도(docs/server.md의 "한도와 비용 가드"). 무료 한도를 넘기지 않도록 서비스의 한도(Resend Free: 하루 100통, 월 3,000통)보다 낮게 잡는다.
  * 넘으면 보내지 않고 429로 알린다 — 청구가 늘기 전에 코드가 먼저 멈춘다.
  */
 export const LIMITS = {
@@ -42,7 +42,7 @@ export const LIMITS = {
   welcomePerUserPerDay: 1,
   /**
    * 무료 요금제에서 매일 보고서를 받을 수 있는 구독자 수. 매일 구독자가 이만큼이면 서버 전체 하루 상한의 대부분을 쓰므로, 더는 매일을 열지 않고
-   * 매주·매월만 받는다(docs/goals.md "매일 주기와 비용"). 사람이 많아지면 유료 요금제로 넓힌다.
+   * 매주·매월만 받는다(docs/server.md "구독"). 사람이 많아지면 유료 요금제로 넓힌다.
    */
   dailySubscribers: 50,
 } as const;

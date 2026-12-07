@@ -1,7 +1,7 @@
 """recorder 워커를 자식 프로세스로 띄우고, 비정상 종료하면 다시 띄운다.
 
 ActivityWatch의 aw-qt가 aw-watcher-window/aw-watcher-afk를 감시하는 것과 같은
-패턴이다(docs/recorder.md "나중에 고려할 것" 참고). Windows
+패턴이다(docs/install-and-run.md 참고). Windows
 서비스는 쓰지 않는다 — 서비스는 Session 0에 격리돼서 recorder가 필요로 하는
 사용자 데스크톱(GetForegroundWindow 등)에 접근할 수 없다. 대신 이 supervisor를
 로그인 시 실행되게 등록하고(Registry Run 키 또는 시작 폴더), 크래시 복구는

@@ -1,4 +1,4 @@
--- 사용자와 로그인 토큰. `wrangler d1 migrations apply DB`가 순서대로 적용한다(docs/account-and-sync.md).
+-- 사용자와 로그인 토큰. `wrangler d1 migrations apply DB`가 순서대로 적용한다(docs/auth-design.md).
 
 -- Google 계정 하나가 사용자 한 명이다. google_sub는 Google이 계정마다 주는 고유 값이라 이메일이 바뀌어도 같다.
 CREATE TABLE users (

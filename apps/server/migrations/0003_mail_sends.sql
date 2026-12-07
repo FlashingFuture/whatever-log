@@ -1,4 +1,4 @@
--- 메일 발송 기록(docs/server.md). 하루 발송량을 세서 한도(사용자별·서버 전체)를 넘기 전에 멈추는 데 쓴다. 본문·제목·주소는 담지 않는다.
+-- 메일 발송 기록(docs/mail-design.md). 하루 발송량을 세서 한도(사용자별·서버 전체)를 넘기 전에 멈추는 데 쓴다. 본문·제목·주소는 담지 않는다.
 -- 사용자를 지우면 같이 지워진다(계정 삭제).
 CREATE TABLE mail_sends (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

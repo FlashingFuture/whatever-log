@@ -172,7 +172,7 @@ class _CloudBackend:
 
     def put_mail_subscription(self, goals_db: Path, request: dict[str, Any]) -> dict[str, Any]:
         """신청·변경. 이 PC의 목표가 서버와 연결돼 있어야 한다(아니면 goal_not_synced). 성공하면 이 PC의 옛 보고서 일정을 비운다 —
-        이제 일정의 원본은 서버다(docs/server.md "로컬의 옛 일정")."""
+        이제 일정의 원본은 서버다(docs/goals.md "보고서 메일")."""
 
         def run():
             api, email, key = self._server()

@@ -172,7 +172,7 @@ def today_alerts_payload(
 
 
 def schedule_json(schedule: ReportSchedule) -> dict[str, Any]:
-    """보고서 일정을 API 응답 모양으로. 이 PC에 저장된 설정일 뿐이고 실제 메일 발송은 서버 쪽 연결이 생길 때 붙는다(docs/goals.md)."""
+    """이 PC에 남은 옛 보고서 일정을 API 응답 모양으로. 지금 보고서 메일은 서버 구독이 보내고, 이 값은 그 목표의 신청 폼을 처음 채우는 데만 쓴다(docs/goals.md "보고서 메일")."""
     return {
         "goal_id": schedule.goal_id,
         "enabled": schedule.enabled,

@@ -1,4 +1,4 @@
-// 실패를 화면에 보여 줄 문장으로 바꾸는 규칙(docs/ui.md "오류 문장").
+// 실패를 화면에 보여 줄 문장으로 바꾸는 규칙(docs/ui.md "지켜야 할 화면 동작" 8).
 //
 // ApiError는 api/client.ts에 있지만, lib은 api를 모르는 층이고(tests/architecture.test.ts) 클래스 값을 가져오면 통신 코드가 딸려 온다.
 // 그래서 이름과 상태 코드로만 알아본다 — ApiError는 name을 "ApiError"로 정하고 status를 늘 숫자로 갖는다.

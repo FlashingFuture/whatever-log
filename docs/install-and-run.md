@@ -42,8 +42,15 @@
 - `scripts/build_release.py` → `whatever-log-<버전>-win64.zip`. 파이썬 임베더블 배포판(버전은 `.mise.toml`, SHA-256은 스크립트에 박아 확인) + `uv.lock` 그대로의
   의존성 + 앱·패키지 소스 + 빌드한 화면. 사용자 PC에 uv·파이썬·Node가 필요 없다.
 - 창·백그라운드는 `whatever-log.exe`(이름만 바꾼 `pythonw.exe` — 서명 유지), 관리 명령은 `whatever-log-cli.exe`로 뜬다. 원래 이름은 번들에 남기지 않는다.
-- **버전**은 루트 `VERSION` 한 곳(SemVer). 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해
+### 릴리스 만들기
+
+- **버전**은 루트 `VERSION` 한 곳(SemVer). `VERSION`을 올려 main에 병합한 뒤 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해
   본 뒤** GitHub Release로 올린다(하이픈이 든 태그는 pre-release). 한 번 공개한 버전 번호는 다시 쓰지 않는다.
+- 태그 전에 같은 과정을 예행연습하려면 Actions에서 `release` 워크플로를 직접 실행한다(번들과 설치 시험까지, Release는 올리지 않는다).
+  로컬에서는 `uv run python scripts/build_release.py`(결과는 `release-out/`).
+
+### 사용자 업데이트
+
 - 사용자 업데이트: 새 zip을 새 폴더에 풀고 `install.cmd`. 데이터는 데이터 폴더에 있어 이어진다.
 
 ## 업데이트
