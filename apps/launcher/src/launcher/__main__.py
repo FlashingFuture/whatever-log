@@ -44,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     start = sub.add_parser("start", help="꺼져 있는 구성 요소를 띄우고 창을 연다")
     start.add_argument("--no-window", action="store_true", help="백그라운드 구성 요소만 띄우고 창은 열지 않는다")
 
+    opener = sub.add_parser("open", help="whatever-log:// 주소를 연다(알림을 누르면 Windows가 부른다)")
+    opener.add_argument("address", help="예: whatever-log://goal/3")
+
     imp = sub.add_parser("import-data", help="개발용 저장소에 쌓인 기록·목표를 이 설치본의 데이터 폴더로 복사한다(원본은 그대로)")
     imp.add_argument("--from", dest="source", required=True, type=Path, help="개발용 저장소 폴더(apps/recorder 등이 들어 있는 폴더)")
     imp.add_argument("--dry-run", action="store_true", help="아무것도 바꾸지 않고 할 일만 보여 준다")
@@ -100,6 +103,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(0 if commands.uninstall(_say, dry_run=args.dry_run) else 1)
     elif args.command == "start":
         sys.exit(0 if commands.start(_say, open_window=not args.no_window) else 1)
+    elif args.command == "open":
+        sys.exit(0 if commands.open_address(_say, args.address) else 1)
     elif args.command == "import-data":
         sys.exit(0 if data_import.run(args.source, _say, dry_run=args.dry_run, replace=args.replace) else 1)
     elif args.command == "update":

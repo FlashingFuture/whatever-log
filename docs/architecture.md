@@ -21,7 +21,7 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `packages/cloud` | 로그인과 서버 API 클라이언트 — 서버로 가는 유일한 통로 | [account-and-sync.md](account-and-sync.md) |
 | `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
 | `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
-| `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, 메모리, 업데이트 확인 | 이 문서 |
+| `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, `whatever-log://` 주소(`app_links`), 메모리, 업데이트 확인 | 이 문서 |
 | `packages/summary` | AI 요약 — 자리만 있고 구현 없음(로드맵 Phase 3) | — |
 
 ## 프로세스

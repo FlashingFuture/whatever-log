@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 
 from aggregation.range import active_seconds_by_target
+from common.app_links import HOME_URL, goal_url
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
@@ -46,7 +47,8 @@ DEFAULT_GOALS_DB = goals_db_path()
 
 logger = logging.getLogger("notifier")
 
-Notify = Callable[[str, str], bool]
+# (제목, 본문, 누르면 열 주소) → 띄웠는지. 시험은 가짜로 바꾼다.
+Notify = Callable[[str, str, str | None], bool]
 
 
 def _interval_type(value: str) -> float:
@@ -122,7 +124,7 @@ def check_once(
             if not store.mark_alert_fired(due.alert.id, day, due.alert):
                 continue  # 다른 곳에서 먼저 알렸거나, 그새 규칙이 지워지거나 바뀌었다(다음 확인에서 바뀐 규칙으로 다시 평가한다)
             title, body = describe(due)
-            if notify(title, body):
+            if notify(title, body, goal_url(due.alert.goal_id)):
                 sent += 1
                 logger.info("알림을 띄웠습니다(규칙 %d).", due.alert.id)
             else:
@@ -157,7 +159,7 @@ def main(
 
     configure_logging(logger, args.log_path)
     if args.test:
-        ok = notify("whatever.log", "알림이 잘 보이나요? 이 알림은 시험용이에요.")
+        ok = notify("whatever.log", "알림이 잘 보이나요? 이 알림은 시험용이에요. 누르면 앱이 열려요.", HOME_URL)
         return 0 if ok else 1
 
     keep_trimmed()  # 쉬는 시간이 긴 백그라운드 프로세스 — 안 쓰는 물리 메모리를 돌려준다(common.memory)

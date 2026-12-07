@@ -240,6 +240,8 @@ def test_main_starts_hub_with_the_origin_of_the_served_ui(tmp_path, monkeypatch)
     monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
     monkeypatch.setattr(main_module, "supervise", MagicMock())
     monkeypatch.setattr(main_module, "_resolve_url", lambda use_dev_server: "http://127.0.0.1:40123/")
+    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
+    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
 
     try:
         with patch("desktop.__main__.webview") as mock_webview:
@@ -249,7 +251,7 @@ def test_main_starts_hub_with_the_origin_of_the_served_ui(tmp_path, monkeypatch)
 
     (command,) = main_module.supervise.call_args.args
     assert command[-2:] == ["--allowed-origin", "http://127.0.0.1:40123"]
-    mock_webview.create_window.assert_called_once_with("whatever.log", "http://127.0.0.1:40123/")
+    mock_webview.create_window.assert_called_once_with("whatever.log", "http://127.0.0.1:40123/#/")
 
 
 # --- 메모리: hub 모듈을 불러오지 않고, WebView2의 GPU 프로세스를 끈다 ---
@@ -333,3 +335,64 @@ def test_main_configures_webview2_before_any_window_exists(tmp_path, monkeypatch
         main_module.hub_supervisor_logger.handlers.clear()
 
     assert seen["env"] == "--disable-gpu"
+
+
+# --- 창은 하나만 ---
+
+
+def test_a_second_window_hands_its_route_to_the_first_and_stops(tmp_path, monkeypatch) -> None:
+    """이미 창이 있으면(lock이 잡혀 있으면) 창·hub를 만들지 않고 첫 창에 화면을 넘긴 뒤 끝난다."""
+    import desktop.__main__ as main_module
+    from supervision.lock import acquire_lock
+
+    monkeypatch.setattr(sys, "argv", ["desktop", "--route", "#/goal/7"])
+    monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
+    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
+    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
+    monkeypatch.setattr(main_module, "supervise", MagicMock())
+    handed = MagicMock(return_value=True)
+    monkeypatch.setattr(main_module, "send_to_running_window", handed)
+
+    first = acquire_lock(tmp_path / "desktop.lock")
+    try:
+        with patch("desktop.__main__.webview") as mock_webview:
+            main_module.main()
+    finally:
+        first.release()
+        main_module.hub_supervisor_logger.handlers.clear()
+
+    handed.assert_called_once_with(tmp_path / "desktop.port", "#/goal/7")
+    mock_webview.create_window.assert_not_called()
+    main_module.supervise.assert_not_called()
+
+
+@pytest.mark.parametrize("route", ["#/goal/abc", "javascript:alert(1)", "#/process/x.exe", ""])
+def test_only_home_and_goal_routes_are_accepted(monkeypatch, route) -> None:
+    import desktop.__main__ as main_module
+
+    monkeypatch.setattr(sys, "argv", ["desktop", "--route", route])
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main()
+    assert exit_info.value.code == 2
+
+
+def test_a_second_launch_opens_its_own_window_when_the_first_was_closing(tmp_path, monkeypatch) -> None:
+    """넘기지 못했는데 그사이 첫 창이 닫혀 lock이 풀렸다면, 이 실행이 창을 연다(요청이 사라지지 않게)."""
+    import desktop.__main__ as main_module
+    from supervision.lock import acquire_lock
+
+    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
+    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
+    first = acquire_lock(tmp_path / "desktop.lock")
+
+    def first_window_closes(port_file, route):
+        first.release()
+        return False
+
+    monkeypatch.setattr(main_module, "send_to_running_window", first_window_closes)
+    lock = main_module._take_window_lock("#/goal/4")
+    try:
+        assert lock is not None
+    finally:
+        if lock is not None:
+            lock.release()
