@@ -7,6 +7,7 @@ import {
   targetText,
 } from "../../lib/todayAlerts";
 import { createButton } from "../common/Button";
+import { createLaunchButton } from "../usage/LaunchButton";
 import styles from "./TodayAlerts.module.css";
 
 export interface TodayAlertsProps {
@@ -17,6 +18,8 @@ export interface TodayAlertsProps {
   onOpenGoal: (goalId: number) => void;
   /** "알림 추가"를 눌렀다(고른 목표면 그 목표의 개요, 목표 전체면 목표 관리). */
   onAddAlert: () => void;
+  /** 실행할 수 있는 프로세스들 — 대상이 그중 하나인 규칙에는 바로 띄우는 ▶가 붙는다(알림이 오기 전에 바로 하러 가게). */
+  launchable?: ReadonlySet<string>;
 }
 
 /**
@@ -91,6 +94,17 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
     detail.textContent = detailText(alert);
 
     row.append(badge, main, detail);
+    if (
+      alert.target_process !== null &&
+      props.launchable?.has(alert.target_process)
+    ) {
+      row.append(
+        createLaunchButton(alert.target_process, {
+          compact: true,
+          focusKey: `launch-alert-${alert.id}`,
+        }),
+      );
+    }
     list.append(row);
   }
   root.append(list, addButton(props));

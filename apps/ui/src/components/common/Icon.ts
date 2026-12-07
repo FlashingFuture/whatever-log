@@ -6,6 +6,7 @@ const PATHS = {
   pencil: "M4 20h4L19 9l-4-4L4 16z|M13.5 6.5l4 4",
   trash: "M5 7h14|M10 11v6|M14 11v6|M6.5 7l1 12h9l1-12|M9 7V4h6v3",
   close: "M6 6l12 12|M18 6L6 18",
+  play: "M8 5v14l11-7z",
   back: "M15 5l-7 7 7 7",
 } as const;
 

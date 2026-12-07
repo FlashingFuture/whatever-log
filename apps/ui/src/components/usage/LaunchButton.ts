@@ -1,48 +1,104 @@
 import { fetchLaunchable, launchProcess } from "../../api";
 import { errorText } from "../../lib/errorText";
+import { settleWithin } from "../../lib/settle";
 import { createButton } from "../common/Button";
+import { createIconButton } from "../common/IconButton";
 import { showToast } from "../common/Toast";
 import styles from "./LaunchButton.module.css";
 
-/**
- * 기록된 프로그램을 바로 띄우는 "실행" 단추(docs/home-alerts-and-launch.md 4단계). hub가 실행할 수 있다고 한 이름에만 나타나고(경로를 모르거나
- * 지워진 프로그램에 누를 수 없는 단추를 그리지 않는다), 확인하는 동안과 실행할 수 없는 이름이면 빈 자리다. 요청을 보내면 토스트로 알리고, 실패는 단추 옆에
- * 글로 남긴다(토스트는 읽고 무언가 해야 하는 내용에 쓰지 않는다).
- */
-export function createLaunchButton(process: string): HTMLElement {
-  const root = document.createElement("span");
-  root.className = styles.launch;
+export interface LaunchButtonOptions {
+  /** 아이콘(▶)만 있는 작은 단추 — 차트 칸·알림 카드처럼 자리가 좁은 곳. 기본은 "실행" 글자 단추. */
+  compact?: boolean;
+  /**
+   * 15초 갱신으로 단추가 다시 그려져도 포커스가 같은 단추로 이어지게 하는 키(PeriodView의 data-focus-key). 같은 프로세스가 차트 칸과 알림 카드에
+   * 함께 나올 수 있으니 자리를 구분해서 준다. 한 번만 그려지는 자리(프로세스 상세)는 없어도 된다.
+   */
+  focusKey?: string;
+}
 
+// 화면을 그릴 때 실행 가능 목록을 기다려 주는 최대 시간. 이보다 늦으면 마지막으로 받은 목록으로 그린다(사이트 목록과 같은 방식).
+const LAUNCHABLE_GRACE_MS = 300;
+
+/**
+ * 기록된 프로그램을 바로 띄우는 "실행" 단추(docs/home-alerts-and-launch.md 4단계). hub가 실행할 수 있다고 한 이름(`fetchLaunchable`)에만 쓴다 —
+ * 경로를 모르거나 지워진 프로그램에 누를 수 없는 단추를 그리지 않게. 요청을 보내면 토스트로 알리고, 실패는 단추 옆에 글로 남긴다(토스트는 읽고 무언가
+ * 해야 하는 내용에 쓰지 않는다).
+ */
+export function createLaunchButton(
+  process: string,
+  options: LaunchButtonOptions = {},
+): HTMLElement {
+  const root = document.createElement("span");
+  root.className = options.compact
+    ? `${styles.launch} ${styles.compact}`
+    : styles.launch;
+  const problem = document.createElement("span");
+  problem.className = styles.problem;
+  problem.setAttribute("role", "status");
+
+  const launch = async (button: HTMLButtonElement): Promise<void> => {
+    button.disabled = true;
+    problem.textContent = "";
+    try {
+      await launchProcess(process);
+      showToast(`${process} 실행을 요청했어요.`);
+    } catch (error) {
+      problem.textContent = errorText(
+        error,
+        "hub에 닿지 못해 실행하지 못했어요.",
+      );
+    } finally {
+      button.disabled = false;
+    }
+  };
+  const button = options.compact
+    ? createIconButton({
+        icon: "play",
+        label: `${process} 실행`,
+        onClick: (pressed) => void launch(pressed),
+      })
+    : createButton({
+        label: "실행",
+        onClick: (pressed) => void launch(pressed),
+      });
+  if (!options.compact) {
+    button.title = `${process} 실행`;
+  }
+  if (options.focusKey !== undefined) {
+    button.dataset.focusKey = options.focusKey;
+  }
+  root.append(button, problem);
+  return root;
+}
+
+/** 실행할 수 있는지 hub에 물어본 뒤, 그렇다면 단추를 채우는 자리(프로세스 상세처럼 한 번만 그려지는 곳). 목록을 못 받으면 빈 자리로 둔다. */
+export function createLaunchSlot(process: string): HTMLElement {
+  const slot = document.createElement("span");
   void fetchLaunchable()
     .then((names) => {
-      if (!names.includes(process)) {
-        return;
+      if (names.includes(process)) {
+        slot.append(createLaunchButton(process));
       }
-      const problem = document.createElement("span");
-      problem.className = styles.problem;
-      problem.setAttribute("role", "status");
-      const button = createButton({
-        label: "실행",
-        onClick: async () => {
-          button.disabled = true;
-          problem.textContent = "";
-          try {
-            await launchProcess(process);
-            showToast(`${process} 실행을 요청했어요.`);
-          } catch (error) {
-            problem.textContent = errorText(
-              error,
-              "hub에 닿지 못해 실행하지 못했어요.",
-            );
-          } finally {
-            button.disabled = false;
-          }
-        },
-      });
-      button.title = `${process} 실행`;
-      root.append(button, problem);
     })
     // 목록을 못 받으면(hub가 아직 안 떴거나 옛 hub) 단추 없이 둔다 — 실행은 덤이라 화면의 나머지는 그대로다.
     .catch(() => undefined);
-  return root;
+  return slot;
+}
+
+// 마지막으로 받은 실행 가능 목록. 목록이 늦게 오는 렌더는 이것으로 그리고, 늦게 온 목록은 다음 렌더(15초 갱신)에 쓰인다.
+let lastLaunchable: ReadonlySet<string> = new Set();
+
+/**
+ * 실행할 수 있는 이름들(한 화면을 그릴 때 한 번 부른다). 화면의 주 내용이 이 목록 때문에 늦어지지 않게 최대 LAUNCHABLE_GRACE_MS만 기다리고, 그보다
+ * 늦으면 마지막으로 받은 목록을 쓴다. 못 받으면 마지막 목록(처음이면 빈 목록) — 단추만 빠지고 화면은 그대로다.
+ */
+export async function loadLaunchable(): Promise<ReadonlySet<string>> {
+  const request = fetchLaunchable().then(
+    (names) => {
+      lastLaunchable = new Set(names);
+      return lastLaunchable;
+    },
+    () => lastLaunchable,
+  );
+  return (await settleWithin(request, LAUNCHABLE_GRACE_MS)) ?? lastLaunchable;
 }

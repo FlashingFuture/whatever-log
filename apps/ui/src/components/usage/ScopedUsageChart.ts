@@ -13,6 +13,8 @@ export interface ScopedUsageChartProps {
   selectedGoalId: number | null;
   /** 고른 목표에 연결한 프로세스가 없을 때 "프로세스 추가"를 눌렀다 — 그 목표의 연결 관리 화면으로 간다. */
   onAddProcesses: (goalId: number) => void;
+  /** 실행할 수 있는 프로세스들(칸에 실행 ▶가 붙는다). */
+  launchable?: ReadonlySet<string>;
 }
 
 /**
@@ -24,7 +26,7 @@ export function createScopedUsageChart(
   props: ScopedUsageChartProps,
 ): HTMLElement {
   if (props.selectedGoalId === null) {
-    return createUsageChart(props.usage);
+    return createUsageChart(props.usage, props.launchable);
   }
   const goal = props.progress?.goals.find(
     (candidate) => candidate.id === props.selectedGoalId,
@@ -45,7 +47,9 @@ export function createScopedUsageChart(
   }
   const maxTotal = maxOf(targets, (target) => target.usage.total_seconds);
   return createColumnChart(
-    targets.map((target) => createGoalTargetColumn(target, maxTotal)),
+    targets.map((target) =>
+      createGoalTargetColumn(target, maxTotal, props.launchable),
+    ),
     "",
   );
 }
