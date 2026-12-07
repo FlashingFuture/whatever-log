@@ -850,16 +850,18 @@ def test_uninstall_removes_only_this_installs_address(protocol_registry) -> None
         ("whatever-log://somewhere/else", []),
     ],
 )
-def test_opening_an_address_starts_the_window_on_that_screen(address, window_args) -> None:
+def test_opening_an_address_opens_only_the_window_on_that_screen(address, window_args) -> None:
+    """주소는 웹 페이지의 링크로도 열린다 — 창만 열고, 사용자가 멈춰 둔 기록기·에이전트는 켜지 않는다."""
     lines: list[str] = []
     with (
-        patch("launcher.commands.components.start", return_value=components.SUPERVISED),
+        patch("launcher.commands.components.start") as start_component,
         patch("launcher.commands.ui_build.is_built", return_value=True),
         patch("launcher.commands.subprocess.run") as run,
     ):
         run.return_value.returncode = 0
         assert commands.open_address(lines.append, address) is True
 
+    start_component.assert_not_called()
     command = run.call_args.args[0]
     assert command[1:3] == ["-m", "desktop"] and command[3:] == window_args
 

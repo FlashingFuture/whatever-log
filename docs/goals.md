@@ -35,7 +35,8 @@
   (`aggregation.active_seconds_by_target` + `compute_progress`). 알릴 것(`due_alerts` = 놓침 중 오늘 안 알린 것)마다 **먼저 "오늘 알렸다"를 적고**
   Windows 토스트를 띄운다 — 같은 규칙은 하루 한 번, 실패하면 그날은 다시 알리지 않는다. 서버를 부르지 않는다(격리 시험 대상).
 - **알림을 누르면** 그 목표의 개요가 열린다: 토스트가 `whatever-log://goal/<목표 id>`(이름·프로세스는 싣지 않는다)를 프로토콜로 열고, launcher의 `open`이 창을 그 화면으로
-  연다(이미 창이 있으면 그 창이 앞으로 온다 — [install-and-run.md](install-and-run.md)). 주소 등록은 `install`이 한다.
+  연다(이미 창이 있으면 그 창이 앞으로 온다 — [install-and-run.md](install-and-run.md)). **창만 열고 기록기·에이전트는 켜지 않는다**(웹 페이지도 이 주소를 열 수 있다).
+  주소 등록은 `install`이 한다.
 - 토스트는 PowerShell의 WinRT 호출로 띄우고 글자는 환경 변수로 넘긴다(따옴표가 코드로 해석되지 않게). `python -m notifier --test`로 시험 알림.
 - 박동: 에이전트는 주기마다 `beat()`만 부르고, supervisor가 박동이 끊기면(기본 300초) 다시 띄운다. hub는 같은 파일의 나이로 "알림 에이전트 멈춤"을 화면에 알린다.
 - **홈 "오늘의 알림"**: `GET /api/alerts/today` → 규칙별 상태·오늘 시간·알림 보냄 여부(마감 순), 규칙이 있는 목표들, 에이전트가 도는지.

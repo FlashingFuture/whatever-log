@@ -374,3 +374,25 @@ def test_only_home_and_goal_routes_are_accepted(monkeypatch, route) -> None:
     with pytest.raises(SystemExit) as exit_info:
         main_module.main()
     assert exit_info.value.code == 2
+
+
+def test_a_second_launch_opens_its_own_window_when_the_first_was_closing(tmp_path, monkeypatch) -> None:
+    """넘기지 못했는데 그사이 첫 창이 닫혀 lock이 풀렸다면, 이 실행이 창을 연다(요청이 사라지지 않게)."""
+    import desktop.__main__ as main_module
+    from supervision.lock import acquire_lock
+
+    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
+    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
+    first = acquire_lock(tmp_path / "desktop.lock")
+
+    def first_window_closes(port_file, route):
+        first.release()
+        return False
+
+    monkeypatch.setattr(main_module, "send_to_running_window", first_window_closes)
+    lock = main_module._take_window_lock("#/goal/4")
+    try:
+        assert lock is not None
+    finally:
+        if lock is not None:
+            lock.release()

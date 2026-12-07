@@ -248,15 +248,16 @@ def _desktop_log() -> Path:
     return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "hub-supervisor.log", subdir="logs")
 
 
-def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE) -> bool:
-    """꺼져 있는 백그라운드 구성 요소를 띄우고, 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
+def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE, background: bool = True) -> bool:
+    """꺼져 있는 백그라운드 구성 요소를 띄우고(background), 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
 
     이미 창이 떠 있으면 창(desktop)이 그 창을 앞으로 가져와 route로 옮기고 바로 끝난다(창은 하나만). 화면이 빌드되어 있지 않거나 창이 오류로 끝나면
     그 사실과 복구 방법을 알린다 — 콘솔이 없으면 대화 상자로.
     """
     problems: list[str] = []
-    for component in COMPONENTS:
-        _report_start(component, say, problems)
+    if background:
+        for component in COMPONENTS:
+            _report_start(component, say, problems)
     if open_window:
         if not ui_build.is_built():
             if paths.bundle_info() is not None:
@@ -277,8 +278,12 @@ def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE) -> boo
 
 
 def open_address(say: Say, address: str) -> bool:
-    """`whatever-log://` 주소(알림을 누르면 Windows가 넘긴다)를 연다: 꺼진 구성 요소를 띄우고 그 화면으로 창을 연다. 모르는 주소는 홈으로."""
-    return start(say, route=route_from_url(address))
+    """`whatever-log://` 주소(알림을 누르면 Windows가 넘긴다)를 연다: **창만** 그 화면으로 연다. 모르는 주소는 홈으로.
+
+    백그라운드 구성 요소(기록기·동기화·알림)는 켜지 않는다 — 이 주소는 웹 페이지의 링크로도 열 수 있어서, 켜면 사용자가 `stop`으로 멈춰 둔 기록을
+    밖에서 다시 켤 수 있다. 알림을 누른 경우에는 알림 에이전트가 이미 떠 있고, 백그라운드를 켜는 길은 시작 메뉴(`start`)와 자동 시작뿐이다.
+    """
+    return start(say, route=route_from_url(address), background=False)
 
 
 def stop(say: Say) -> bool:

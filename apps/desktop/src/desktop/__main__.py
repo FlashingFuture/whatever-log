@@ -40,6 +40,7 @@ import socket
 import sys
 import threading
 import time
+from collections.abc import Callable
 from functools import partial
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -215,23 +216,50 @@ def main() -> None:
         sys.exit(1)
 
     configure_logging(hub_supervisor_logger, DEFAULT_HUB_SUPERVISOR_LOG_PATH)
-    try:
-        lock = acquire_lock(DEFAULT_LOCK_PATH)
-    except AlreadyRunningError:
-        # 이미 창이 있다 — 그 창을 앞으로 가져오고 화면을 넘긴다(창이 둘이면 두 번째 창은 hub의 허용 출처에 없어 동작하지 않는다).
-        if send_to_running_window(DEFAULT_PORT_FILE, args.route):
-            hub_supervisor_logger.info("이미 떠 있는 창에 화면을 넘겼습니다.")
-        else:
-            hub_supervisor_logger.warning("이미 떠 있는 창에 화면을 넘기지 못했습니다.")
+    lock = _take_window_lock(args.route)
+    if lock is None:
         return
+    # 창이 만들어지면 채워진다. 통로는 lock 직후에 열어(창보다 먼저) 차가운 시작 중에 온 요청도 받고, 받은 화면은 창이 준비되면 옮긴다.
+    window_ready = threading.Event()
+    windows: list[webview.Window] = []
+
+    def show_when_ready(route: str) -> None:
+        window_ready.wait()
+        _show_route(windows[0], route)
+
+    listener = HandoffListener(DEFAULT_PORT_FILE, show_when_ready)
+    listener.start()
     try:
-        _run_window(args)
+        _run_window(args, on_window=lambda window: (windows.append(window), window_ready.set()))
     finally:
+        listener.close()
         lock.release()
 
 
-def _run_window(args: argparse.Namespace) -> None:
-    """창 하나의 생애: UI를 서빙하고, hub를 감독하며, 두 번째 실행의 요청을 받는 통로를 연 채 창을 띄운다."""
+def _take_window_lock(route: str):
+    """창의 중복 실행 lock을 잡는다. 이미 창이 있으면 그 창에 route를 넘기고 None(이 실행은 끝난다).
+
+    넘기지 못했는데 그사이 첫 창이 닫혀 lock이 풀렸다면(닫히는 순간에 들어온 경우) 이 실행이 창을 연다.
+    """
+    try:
+        return acquire_lock(DEFAULT_LOCK_PATH)
+    except AlreadyRunningError:
+        pass
+    # 이미 창이 있다 — 그 창을 앞으로 가져오고 화면을 넘긴다(창이 둘이면 두 번째 창은 hub의 허용 출처에 없어 동작하지 않는다).
+    if send_to_running_window(DEFAULT_PORT_FILE, route):
+        hub_supervisor_logger.info("이미 떠 있는 창에 화면을 넘겼습니다.")
+        return None
+    try:
+        lock = acquire_lock(DEFAULT_LOCK_PATH)
+    except AlreadyRunningError:
+        hub_supervisor_logger.warning("이미 떠 있는 창에 화면을 넘기지 못했습니다.")
+        return None
+    hub_supervisor_logger.info("떠 있던 창이 닫혀 이 실행이 창을 엽니다.")
+    return lock
+
+
+def _run_window(args: argparse.Namespace, on_window: Callable[[webview.Window], object]) -> None:
+    """창 하나의 생애: UI를 서빙하고, hub를 감독하며, 창을 띄운다. 창을 만들면 on_window에 알린다(넘겨받은 화면을 그때부터 옮긴다)."""
     if not set_app_user_model_id():  # 작업표시줄에서 python.exe의 창과 묶이지 않게(창을 만들기 전에)
         hub_supervisor_logger.warning("AppUserModelID를 설정하지 못했습니다. 작업표시줄이 이 창을 python.exe와 묶어 보일 수 있습니다.")
 
@@ -262,17 +290,12 @@ def _run_window(args: argparse.Namespace) -> None:
             # 실패를 감지해서 화면에 에러로 보여준다.
             hub_supervisor_logger.exception("hub 준비를 기다리지 못했지만 창은 엽니다.")
         window = webview.create_window(WINDOW_TITLE, ui_url + args.route)
-        # 두 번째 실행(시작 메뉴로 다시 열기, 알림 누르기)이 넘기는 화면을 받는다.
-        listener = HandoffListener(DEFAULT_PORT_FILE, partial(_show_route, window))
-        listener.start()
+        on_window(window)
         # 창이 실제로 만들어졌을 때 아이콘을 붙인다. 시간을 정해 두고 기다리면 창이 늦게 뜰 때(느린 PC, 첫 실행) 아이콘을 놓친다.
         window.events.shown += partial(_set_icon, WINDOW_TITLE)
         # --dev일 때 DevTools를 켠다 — 이 앱은 콘솔 없는 환경(pythonw.exe)에서
         # 돌아서 평소엔 네트워크 탭/콘솔로 디버깅할 방법이 없다.
-        try:
-            webview.start(debug=args.dev)
-        finally:
-            listener.close()
+        webview.start(debug=args.dev)
     finally:
         stop_event.set()
         supervisor_thread.join(timeout=10)
