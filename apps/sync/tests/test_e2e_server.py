@@ -3,8 +3,9 @@
 서버가 떠 있고 시험용 토큰이 있을 때만 돈다(기본으로는 건너뛴다). 클라이언트 코드(cloud.ServerApi, goalsync, 에이전트)를
 진짜 Worker와 D1에 대 보는 유일한 시험이라서, 가짜 서버가 실제 서버와 어긋났는지를 여기서 잡는다.
 
-    # 서버: 호스트에서 `corepack pnpm exec wrangler dev --port 8790`(apps/server) 또는 `docker compose up server`
-    # 토큰:  TOKEN=$(node apps/server/scripts/dev-token.mjs e2e@example.com)
+    # 서버: `docker compose up server` 또는 호스트의 apps/server에서 `corepack pnpm exec wrangler dev --port 8790`
+    # 토큰(그 서버의 로컬 D1에): Docker면 TOKEN=$(docker compose exec -T server node scripts/dev-token.mjs e2e@example.com),
+    #       호스트면 apps/server에서 TOKEN=$(node scripts/dev-token.mjs e2e@example.com)   (자세히: docs/development.md)
     WHATEVER_LOG_E2E_SERVER=http://127.0.0.1:8790 WHATEVER_LOG_E2E_TOKEN=$TOKEN uv run pytest apps/sync/tests/test_e2e_server.py
 
 시험이 만든 목표는 끝에 지운다(서버에는 삭제 표시만 30일 남는다). 이름에 무작위 접미사를 붙여 다른 실행과 겹치지 않는다.
