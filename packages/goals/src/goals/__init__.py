@@ -29,6 +29,20 @@ from goals.alerts import (
     alert_states,
     due_alerts,
 )
+from goals.daily_report import (
+    DAY_OFF,
+    DAY_OUTSIDE,
+    DAY_TARGET,
+    EARLIEST_SEND_TIME,
+    STREAK_COUNT_LIMIT,
+    STREAK_MET,
+    STREAK_MISSED,
+    STREAK_SKIP,
+    STREAK_STOP,
+    DailyReportNotice,
+    ReportDay,
+    count_streak,
+)
 from goals.progress import (
     GoalProgress,
     ProcessTime,
@@ -49,6 +63,7 @@ from goals.targets import (
     goals_for_day,
     local_midnight,
     period_target_minutes,
+    report_day,
 )
 from goals.validation import (
     MAX_GOALS,
@@ -62,6 +77,19 @@ from goals.validation import (
 )
 
 __all__ = [
+    "DAY_OFF",
+    "DAY_OUTSIDE",
+    "DAY_TARGET",
+    "EARLIEST_SEND_TIME",
+    "STREAK_COUNT_LIMIT",
+    "STREAK_MET",
+    "STREAK_MISSED",
+    "STREAK_SKIP",
+    "STREAK_STOP",
+    "DailyReportNotice",
+    "ReportDay",
+    "count_streak",
+    "report_day",
     "ALERT_MET",
     "ALERT_MISSED",
     "ALERT_PENDING",

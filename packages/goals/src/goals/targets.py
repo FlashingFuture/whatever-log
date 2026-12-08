@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
 
+from goals.daily_report import DAY_OFF, DAY_OUTSIDE, DAY_TARGET, ReportDay
 from goals.models import Goal
 from goals.store import GoalStore
 
@@ -105,3 +106,22 @@ def period_target_minutes(store: GoalStore, days: Sequence[date]) -> dict[int, i
             if goal.id in totals:
                 totals[goal.id] += goal.daily_target_minutes
     return totals
+
+
+def report_day(store: GoalStore, goal_id: int, day: date, current: Sequence[Goal], *, tz: tzinfo | None = None) -> ReportDay:
+    """그날이 이 목표에 어떤 날이었는가(하루 스냅샷 기준).
+
+    - 목표를 만들기 전(만든 시각을 tz의 날짜로 — None이면 이 PC의 시간대)이거나 기간 밖이면 DAY_OUTSIDE.
+    - 그날 연결이 하나도 없었으면 DAY_OUTSIDE — 하루 스냅샷은 연결을 행으로만 남겨 기간 밖과 구별되지 않고, 어차피 잴 수 있는 시간이 없다.
+    - 그날의 목표(`goals_for_day`)에 없으면 목표 없는 요일(DAY_OFF), 있으면 DAY_TARGET.
+    """
+    goal = next((item for item in current if item.id == goal_id), None)
+    if goal is None or day < datetime.fromisoformat(goal.created_at).astimezone(tz).date():
+        return ReportDay(DAY_OUTSIDE, None, 0)
+    counting = next((item for item in goals_counting_on(store, day, current) if item.id == goal_id), None)
+    if counting is None or not (counting.processes or counting.sites):
+        return ReportDay(DAY_OUTSIDE, None, 0)
+    applied = next((item for item in goals_for_day(store, day, current) if item.id == goal_id), None)
+    if applied is None:
+        return ReportDay(DAY_OFF, counting, 0)
+    return ReportDay(DAY_TARGET, counting, applied.daily_target_minutes)
