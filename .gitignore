@@ -45,6 +45,9 @@ desktop.port
 *.log.*
 # 새 버전 확인의 결과·설정(docs/install-and-run.md). 개발 모양에서는 apps/hub/ 안에 생긴다.
 update-check.json
+# 화면 시험(Playwright)의 결과·스크린샷·보고서
+apps/ui/test-results/
+apps/ui/playwright-report/
 # 실행 목록에서 숨긴 프로그램(docs/hub.md). 개발 모양에서는 apps/hub/ 안에 생긴다.
 launch-hidden.json
 *.tmp

@@ -58,6 +58,19 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
 
+      # 화면 시험(apps/ui/e2e)이 쓰는 브라우저. 앱 창(WebView2)과 같은 Chromium 하나만 받는다.
+      - name: 화면 시험 브라우저
+        run: pnpm --filter ui exec playwright install --with-deps chromium
+
       # check.py는 표준 라이브러리만 쓰므로 러너에 있는 python3로 부른다
       - name: Biome, 화면·서버 검사
         run: python3 scripts/check.py --only node $CHECK_SCOPE
+
+      # 화면 시험의 상태별 스크린샷과 실패 기록(trace) — 화면 개편 전후를 비교하거나 실패를 들여다볼 때 받는다.
+      - name: 화면 시험 결과
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-e2e
+          path: apps/ui/test-results/
+          if-no-files-found: ignore

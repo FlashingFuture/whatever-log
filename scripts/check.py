@@ -58,7 +58,8 @@ CROSS_CHECKS = {
 
 # 화면·서버의 검사(pnpm --filter <이름> <스크립트>)
 NODE_CHECKS = {
-    "ui": ("build", "test"),  # build가 tsc 타입 검사를 포함한다
+    # build가 tsc 타입 검사를 포함한다. e2e는 빌드한 화면을 실제 브라우저(Chromium)로 확인한다(apps/ui/e2e — build 뒤에 돌아야 한다)
+    "ui": ("build", "test", "e2e"),
     "server": ("typecheck", "test"),
 }
 

@@ -21,7 +21,9 @@
 
 - 파일을 직접 읽거나 다른 프로젝트를 import해 검사하는 시험은 `scripts/check.py`의 `CROSS_CHECKS`에 잇는다(의존 관계로는 찾지 못한다).
 - 시험은 실제 개발 폴더의 DB·lock을 건드리지 않게 임시 폴더를 쓴다.
-- 화면의 시험은 Node 내장 러너로 순수 로직과 층 규칙만 본다(DOM 동작 시험은 아직 없다 — [ui.md](ui.md)).
+- 화면의 시험은 둘이다: Node 내장 러너(`pnpm --filter ui test` — 순수 로직과 층 규칙)와 **화면 시험**(`pnpm --filter ui e2e` — 빌드한 화면을 Chromium으로, hub는 가짜,
+  [ui.md](ui.md) "화면 시험"). 화면 시험은 빌드 뒤에 돌고(`pnpm check`가 순서대로 부른다), 처음 한 번 브라우저를 받아야 한다:
+  `pnpm --filter ui exec playwright install chromium`. CI의 Node 작업은 매번 받는다.
 
 ## CI와 커밋
 
@@ -33,4 +35,4 @@
 
 ## 주요 이슈
 
-- 화면 DOM 동작의 자동 시험이 없다(1.0.0-beta.4에서 기반을 만든다).
+- 화면 시험이 Chromium을 받느라 CI의 Node 작업이 1분쯤 길어진다(화면이 바뀌지 않은 PR에서도 받는다).
