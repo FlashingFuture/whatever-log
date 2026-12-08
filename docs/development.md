@@ -41,6 +41,24 @@
 - 화면 시험의 결과는 `apps/ui/test-results/`에 남는다(git 제외): 상태별 스크린샷 `screens/`, 실패한 시험의 기록(trace). 실패 기록은
   `pnpm --filter ui exec playwright show-trace <trace.zip 경로>`로 연다. CI에서는 실행 결과의 `ui-e2e` 묶음으로 받는다.
 - 화면 시험은 `vite preview`(4173 포트)를 띄워 쓴다. 이미 떠 있으면 그것을 쓴다(CI 밖에서).
+- **언제 전부 도나**: `pnpm check`는 바뀐 파일로 고르지만, 루트 설정이 바뀌면 그쪽 전체를 돈다 — `pyproject.toml`·`uv.lock`·`.python-version`이면 파이썬 전부,
+  루트 `package.json`·`pnpm-lock.yaml`·`pnpm-workspace.yaml`·`biome.json`이면 화면·서버 전부, `.github/workflows/ci.yml`이면 둘 다(`scripts/check.py`의
+  `PYTHON_EVERYTHING`·`NODE_EVERYTHING`). 의존성을 더하거나 CI를 고친 PR은 그래서 오래 걸린다.
+
+### 실제 서버를 상대로 한 통합 시험 (평소에는 건너뛴다)
+
+`apps/sync/tests/test_e2e_server.py`(13개)는 동기화 클라이언트(`cloud.ServerApi`, `goalsync`, 에이전트)를 진짜 Worker·D1에 대 보는 유일한 시험이다. 서버와 시험용 토큰이
+있을 때만 돌고, 없으면 **skipped 13**으로 나온다(`pnpm check`·CI 모두 — 정상이다). 서버·동기화 쪽을 고쳤을 때 직접 돌린다.
+
+```
+docker compose up server                                   # 또는 apps/server에서 corepack pnpm exec wrangler dev --port 8790
+TOKEN=$(node apps/server/scripts/dev-token.mjs e2e@example.com)
+WHATEVER_LOG_E2E_SERVER=http://127.0.0.1:8790 WHATEVER_LOG_E2E_TOKEN=$TOKEN uv run pytest apps/sync/tests/test_e2e_server.py
+```
+
+- 그중 두 개는 토큰이 하나 더 필요하다: `WHATEVER_LOG_E2E_TOKEN_OTHER`(다른 사용자의 토큰 — 남의 목표에 닿지 못하는지), `WHATEVER_LOG_E2E_TOKEN_DISPOSABLE`(계정 삭제를
+  시험할 버릴 사용자의 토큰). 같은 스크립트로 다른 이메일의 토큰을 만든다.
+- 시험이 만든 목표는 끝에 지운다(로컬 서버에서 돌린다 — 운영 서버에 대지 않는다).
 
 ## CI와 커밋
 
