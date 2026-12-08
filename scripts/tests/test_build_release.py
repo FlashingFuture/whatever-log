@@ -136,6 +136,17 @@ def test_the_bundle_has_what_a_users_pc_needs(repo, tmp_path) -> None:
     assert "runtime/Lib/site-packages/psutil/__init__.py" in files
 
 
+def test_data_files_inside_a_package_source_ship_with_it(repo, tmp_path) -> None:
+    """하루 보고서의 문장 은행처럼 패키지 소스 안의 데이터 파일(`.py`가 아닌 것)도 번들에 들어간다 — 사용자 PC의 알림이 그 파일을 읽는다."""
+    _write(repo / "packages" / "summary" / "pyproject.toml")
+    _write(repo / "packages" / "summary" / "src" / "summary" / "__init__.py")
+    _write(repo / "packages" / "summary" / "src" / "summary" / "templates" / "ko.json", "{}")
+
+    _, files = _staged(repo, tmp_path)
+
+    assert "packages/summary/src/summary/templates/ko.json" in files
+
+
 def test_the_bundle_does_not_need_uv_or_a_python_on_the_users_pc(repo, tmp_path) -> None:
     """설치는 번들 안의 실행 파일로 한다 — uv.lock·pyproject.toml·.python-version은 더 이상 쓰이지 않는다."""
     target, files = _staged(repo, tmp_path)

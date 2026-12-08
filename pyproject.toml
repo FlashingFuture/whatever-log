@@ -36,6 +36,7 @@ testpaths = [
     "packages/common/tests",
     "packages/goals/tests",
     "packages/goalsync/tests",
+    "packages/summary/tests",
     "packages/supervision/tests",
     "scripts/tests",
 ]

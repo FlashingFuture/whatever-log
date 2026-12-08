@@ -65,7 +65,7 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 │  ├─ sync/       # 동기화 에이전트: 목표를 서버와 주기적으로 맞춤
 │  ├─ launcher/   # `whatever-log` 명령: 설치·시작·종료·상태
 │  └─ server/     # 서버(Cloudflare Workers + D1): 로그인, 목표 동기화
-├─ packages/      # 재사용 단위: aggregation, goals, goalsync, cloud, chromium, supervision, common, summary(예정)
+├─ packages/      # 재사용 단위: aggregation, goals, goalsync, cloud, chromium, supervision, common, summary
 ├─ docs/          # 문서: 영역별 지금 상태(최상위), 버전별 목표와 개발 목록(versions/)
 ├─ scripts/       # 릴리스 번들 만들기(build_release.py)와 설치 스크립트
 └─ .github/       # CI(ci.yml)와 릴리스(release.yml)
