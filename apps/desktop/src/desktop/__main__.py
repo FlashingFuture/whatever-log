@@ -83,6 +83,22 @@ DEFAULT_PORT_FILE = data_path(_APP_DIR, "desktop.port")
 hub_supervisor_logger = logging.getLogger("desktop.hub_supervisor")
 
 
+class _DistRequestHandler(SimpleHTTPRequestHandler):
+    """빌드된 화면 파일을 내주는 핸들러. 요청 로그를 stderr 대신 파일 로그(오류만)로 남긴다.
+
+    기본 핸들러는 요청마다 `sys.stderr.write`로 로그를 쓰는데, 콘솔 없이 뜬 창(번들의 whatever-log.exe)에서는
+    `sys.stderr`가 None이라 응답을 보내기 전에 예외가 나고 연결이 그냥 끊긴다 — 창에는 ERR_EMPTY_RESPONSE만 보인다.
+    (venv의 pythonw.exe일 때는 pywebview가 실행 파일 이름을 보고 stderr를 채워 줘서 가려져 있었다.)
+    """
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        """정상 요청 로그는 남기지 않는다 — 화면 파일 몇 개를 내주는 것뿐이라 남길 내용이 없다."""
+
+    def log_error(self, format: str, *args: object) -> None:  # noqa: A002
+        """없는 파일 요청 등 오류는 hub-supervisor.log에 남긴다(콘솔이 없어 다른 곳에선 볼 수 없다)."""
+        hub_supervisor_logger.warning("화면 서버: %s", format % args)
+
+
 def _serve_dist(directory: Path) -> str:
     """directory를 로컬 HTTP(127.0.0.1)로 띄우고 base URL을 반환한다.
 
@@ -91,7 +107,7 @@ def _serve_dist(directory: Path) -> str:
     필요해서 데몬 스레드로 돌리고(메인 프로세스 종료 시 함께 끝남), LAN에
     노출되지 않도록 127.0.0.1에만 바인딩한다.
     """
-    handler = partial(SimpleHTTPRequestHandler, directory=str(directory))
+    handler = partial(_DistRequestHandler, directory=str(directory))
     server = HTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_port}/"
