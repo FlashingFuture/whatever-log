@@ -10,9 +10,11 @@ r"""기록된 프로그램을 화면에서 바로 실행하기(docs/hub.md "화�
 - `Program Files\WindowsApps`: 스토어로 설치한 앱(메모장, 터미널 등)은 exe를 직접 띄우면 열리지 않는다(앱 식별자로 열어야 한다 — 필요해지면 그때 더한다).
 """
 
+import json
 import os
 import sqlite3
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -72,6 +74,66 @@ def recorded_exe_paths(db_path: Path) -> dict[str, str]:
 def launchable_names(paths: dict[str, str]) -> list[str]:
     """실행할 수 있는 이름들(이름 순, 대소문자 무시) — 화면이 실행 단추를 그릴 항목."""
     return sorted((name for name, path in paths.items() if is_launchable(name, path)), key=str.casefold)
+
+
+# 숨길 수 있는 이름의 개수 상한(파일이 끝없이 커지지 않게). 기록된 프로세스 수보다 넉넉하다.
+MAX_HIDDEN = 500
+
+
+class HiddenLaunchStore:
+    """사용자가 "실행 목록에서 숨기기"한 프로세스 이름들. 데이터 폴더의 작은 JSON 파일(`{"hidden": [...]}`)에 두고 이 PC에만 있다(동기화하지 않는다).
+
+    실행 규칙(`is_launchable`)과는 별개인 화면의 선택이다 — 숨겨도 실행 요청 자체는 막지 않고, 실행 가능 목록에서만 뺀다. 이름은 대소문자를 구분하지 않고
+    비교한다(기록된 이름의 대소문자가 실행마다 같다는 보장이 없다). 파일을 읽지 못하면 숨긴 것이 없는 것으로 본다.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._lock = threading.Lock()
+
+    def names(self) -> set[str]:
+        """숨긴 이름들(casefold) — 목록을 보여 줄 때. 파일이 없거나, 깨졌거나, 읽을 수 없으면 빈 집합(단추가 더 보일 뿐 화면은 그대로다)."""
+        try:
+            return self._read()
+        except OSError:
+            return set()
+
+    def _read(self) -> set[str]:
+        """파일의 숨긴 이름들. 파일이 없거나 내용이 깨졌으면(JSON이 아님, 너무 깊은 중첩, 모양이 다름) 빈 집합이고, 파일을 **읽을 수 없으면 OSError**를
+        그대로 던진다 — 바꾸는 쪽이 "숨긴 것 없음"으로 착각해 저장 없이 성공이라고 답하지 않게."""
+        try:
+            text = self._path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return set()
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):  # 깊이 중첩된 JSON은 RecursionError로 온다
+            return set()
+        hidden = data.get("hidden") if isinstance(data, dict) else None
+        if not isinstance(hidden, list):
+            return set()
+        return {name.casefold() for name in hidden if isinstance(name, str)}
+
+    def set_hidden(self, name: str, hidden: bool) -> None:
+        """이름을 숨기거나 다시 보이게 한다. 저장하지 못하면 OSError, 상한을 넘으면 ValueError(바뀐 것처럼 답하지 않게 호출부가 알린다)."""
+        key = name.casefold()
+        with self._lock:
+            current = self._read()  # 읽지 못하면 OSError — 호출부가 503으로 알린다
+            updated = current | {key} if hidden else current - {key}
+            if len(updated) > MAX_HIDDEN:
+                raise ValueError(f"숨길 수 있는 프로그램은 {MAX_HIDDEN}개까지입니다.")
+            if updated == current:
+                return
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self._path.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"hidden": sorted(updated)}, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(self._path)
+
+
+def split_by_hidden(names: list[str], hidden: set[str]) -> tuple[list[str], list[str]]:
+    """실행할 수 있는 이름들을 (보이는 것, 숨긴 것)으로 나눈다. 순서는 그대로다."""
+    shown = [name for name in names if name.casefold() not in hidden]
+    return shown, [name for name in names if name.casefold() in hidden]
 
 
 def start_program(exe_path: str) -> None:

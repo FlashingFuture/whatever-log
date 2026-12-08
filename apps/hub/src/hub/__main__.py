@@ -91,7 +91,15 @@ from hub.goals_service import (
     validation_error_body,
 )
 from hub.icons import IconStore
-from hub.process_launch import ProgramStarter, launchable_names, is_launchable, recorded_exe_paths, start_program
+from hub.process_launch import (
+    HiddenLaunchStore,
+    ProgramStarter,
+    is_launchable,
+    launchable_names,
+    recorded_exe_paths,
+    split_by_hidden,
+    start_program,
+)
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
@@ -343,6 +351,11 @@ _ROUTES: tuple[_Route, ...] = (
     # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
     _Route("GET", _exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
     _Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
+    _Route(
+        "POST",
+        re.compile(r"/api/processes/(.*)/launch-visibility", re.DOTALL),
+        lambda h, m, q: h._set_launch_visibility(unquote(m[1])),
+    ),
     _Route("GET", _exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
     # 목표와 달성도
     _Route("GET", _exact("/api/goals"), lambda h, m, q: h._get_goals()),
@@ -414,6 +427,8 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).
     program_starter: ProgramStarter = staticmethod(start_program)
+    # 사용자가 실행 목록에서 숨긴 이름들(데이터 폴더의 launch-hidden.json, 테스트가 바꾼다).
+    hidden_launch: HiddenLaunchStore = HiddenLaunchStore(data_path(_APP_DIR, "launch-hidden.json"))
     # 새 버전 확인(docs/install-and-run.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
     update_checker: UpdateChecker = default_checker(_APP_DIR)
     # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
@@ -1003,13 +1018,42 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
 
     def _get_launchable(self) -> None:
-        """GET /api/processes/launchable — 화면에서 실행할 수 있는 프로세스 이름들. 화면은 이 목록에 있는 항목에만 실행 단추를 그린다."""
+        """GET /api/processes/launchable — 화면에서 실행할 수 있는 프로세스 이름들(`processes`)과 그중 사용자가 숨긴 것(`hidden`).
+
+        화면은 `processes`에 있는 항목에만 실행 단추를 그리고, 숨긴 프로세스의 상세 화면에는 "다시 보이기"를 둔다.
+        """
         try:
             paths = recorded_exe_paths(self.db_path)
         except sqlite3.Error as error:
             self._send_unavailable("집계 DB", error)
             return
-        self._send_json(200, {"processes": launchable_names(paths)})
+        shown, hidden = split_by_hidden(launchable_names(paths), self.hidden_launch.names())
+        self._send_json(200, {"processes": shown, "hidden": hidden})
+
+    def _set_launch_visibility(self, name: str) -> None:
+        """POST /api/processes/<이름>/launch-visibility {"hidden": bool} — 이 프로세스를 실행 목록에서 숨기거나 다시 보이게 한다(이 PC에만 저장).
+
+        실행 단추만 숨긴다 — 기록·집계·목표 연결에는 영향이 없다. 저장하지 못하면 503(바뀐 것처럼 답하지 않는다).
+        """
+        body = self._check_account_write(json_body=True)
+        if body is None:
+            return
+        if set(body) != {"hidden"} or not isinstance(body["hidden"], bool):
+            self._send_error(400, api_error.INVALID_REQUEST, "hidden(true/false) 칸 하나만 보내야 합니다.")
+            return
+        if not is_valid_process_name(name):
+            self._send_error(400, api_error.INVALID_REQUEST, "프로그램 이름이 올바르지 않습니다.")
+            return
+        try:
+            self.hidden_launch.set_hidden(name, body["hidden"])
+        except ValueError as error:
+            self._send_error(400, api_error.INVALID_REQUEST, str(error))
+            return
+        except OSError as error:
+            logger.warning("실행 목록 숨김을 저장하지 못했습니다: %s", type(error).__name__)
+            self._send_error(503, api_error.UNAVAILABLE, "설정을 저장하지 못했습니다.")
+            return
+        self._send_empty(204)
 
     def _launch_process(self, name: str) -> None:
         """POST /api/processes/<이름>/launch — recorder가 기록한 그 이름의 프로그램을 띄운다(본문 없음).

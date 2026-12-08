@@ -25,7 +25,7 @@
 | 사용량 | `GET /api/usage?start&end`(구간 전체·요약), `GET /api/processes/<이름>/usage?edges=`(칸별), `GET /api/sites?start&end&process`, `GET /api/browsers` |
 | 아이콘 | `GET /api/icons/<이름>`, `GET /api/site-icons/<도메인>` |
 | 기록된 대상 | `GET /api/processes`(목표에 연결할 수 있는 이름), `GET /api/tracked-sites` |
-| 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch` |
+| 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch`, `POST /api/processes/<이름>/launch-visibility` |
 | 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
 | 알림 | `GET /api/alerts/today`, `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
@@ -55,6 +55,9 @@
   스토어 앱 폴더(`Program Files\WindowsApps`) 아래의 파일.
 - `POST .../launch`는 본문 없음, 성공 204 · 실행할 수 없음 404 · 띄우지 못함 503.
 - hub가 띄워도 새 창이 앞으로 온다(실제 창에서 확인). 이미 떠 있는 앱은 앱에 따라 새 창이 하나 더 열린다.
+- **실행 목록에서 숨기기**: 폴더 규칙으로 가릴 수 없는 보조 프로그램은 사용자가 숨긴다(`launch-visibility {"hidden": bool}`, 본문 필수, 204). 숨긴 이름은 데이터 폴더의
+  `launch-hidden.json`에 대소문자 무시로 두고(이 PC에만, 최대 500개), `launchable`은 `{processes: 보이는 것, hidden: 숨긴 것}`을 준다. **실행 단추만 숨긴다** —
+  실행 규칙은 그대로라 실행 요청은 받고, 기록·집계·목표 연결에는 영향이 없다. 파일이 깨졌으면 숨긴 것이 없는 것으로 본다.
 
 ## 캐시
 
@@ -66,5 +69,4 @@
 
 - `__main__.py`가 크다(약 1,700줄). 경로 표로 나누는 것까지 했고, 처리 함수를 영역별 파일로 나누는 것은 남았다.
 - 아이콘 디스크 캐시는 정리하지 않는다(파일당 수 KB).
-- 실행 목록에 실행해도 의미 없는 보조 프로그램(게임 보조 프로세스, 보안 프로그램 등)이 남는다 — 숨기기 기능을 1.0.0-beta.4에서 더한다.
 - 스토어 앱(메모장·터미널)은 실행할 수 없다(앱 식별자로 여는 방식은 없다).
