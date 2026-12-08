@@ -95,8 +95,13 @@ class _DistRequestHandler(SimpleHTTPRequestHandler):
         """정상 요청 로그는 남기지 않는다 — 화면 파일 몇 개를 내주는 것뿐이라 남길 내용이 없다."""
 
     def log_error(self, format: str, *args: object) -> None:  # noqa: A002
-        """없는 파일 요청 등 오류는 hub-supervisor.log에 남긴다(콘솔이 없어 다른 곳에선 볼 수 없다)."""
-        hub_supervisor_logger.warning("화면 서버: %s", format % args)
+        """없는 파일 요청 등 오류는 hub-supervisor.log에 남긴다(콘솔이 없어 다른 곳에선 볼 수 없다).
+
+        어느 화면 파일이 없는지 알 수 있게 요청 경로를 함께 남긴다 — 쿼리는 빼고, 제어 문자가 로그 줄을 깨지 않게 repr로.
+        요청 줄을 읽지 못한 오류(400 등)에서는 경로가 아직 없다.
+        """
+        path = urlsplit(getattr(self, "path", "")).path or "(경로 없음)"
+        hub_supervisor_logger.warning("화면 서버: %s (경로 %r)", format % args, path)
 
 
 def _serve_dist(directory: Path) -> str:
