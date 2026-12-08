@@ -48,9 +48,14 @@ test.describe("15초 갱신", () => {
   test("갱신이 실패해도 보이던 화면을 오류로 덮지 않는다", async ({ page }) => {
     const hub = await openHome(page);
     hub.state.down = true;
+    // 갱신 요청이 실제로 나가서 실패할 때까지 기다린다(시계만 앞당기고 바로 확인하면, 갱신이 안 나갔거나 오류가 늦게 그려지는 회귀도 통과한다).
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      request.url().includes("/api/usage"),
+    );
 
     await page.clock.runFor(REFRESH_MS);
-    await page.clock.runFor(1_000);
+    await failed;
+    await page.clock.runFor(1_000); // 실패 처리(그다음 콜백)까지 흘려보낸다
 
     await expect(
       page.getByRole("link", { name: /^Code\.exe: 활성/ }),

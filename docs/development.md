@@ -50,9 +50,20 @@
 `apps/sync/tests/test_e2e_server.py`(13개)는 동기화 클라이언트(`cloud.ServerApi`, `goalsync`, 에이전트)를 진짜 Worker·D1에 대 보는 유일한 시험이다. 서버와 시험용 토큰이
 있을 때만 돌고, 없으면 **skipped 13**으로 나온다(`pnpm check`·CI 모두 — 정상이다). 서버·동기화 쪽을 고쳤을 때 직접 돌린다.
 
+토큰은 **그 서버가 쓰는 로컬 D1에** 넣어야 한다(`apps/server/scripts/dev-token.mjs`는 실행한 곳의 `apps/server/.wrangler`에 쓴다). Docker 서버는 D1을
+컨테이너의 볼륨(`server_state`)에 두므로 컨테이너 안에서 만든다.
+
 ```
-docker compose up server                                   # 또는 apps/server에서 corepack pnpm exec wrangler dev --port 8790
-TOKEN=$(node apps/server/scripts/dev-token.mjs e2e@example.com)
+# Docker로 띄울 때
+docker compose up server
+TOKEN=$(docker compose exec -T server node scripts/dev-token.mjs e2e@example.com)
+
+# 호스트에서 띄울 때(apps/server에서, 처음 한 번 로컬 D1에 마이그레이션)
+corepack pnpm exec wrangler d1 migrations apply DB --local
+corepack pnpm exec wrangler dev --port 8790                # 다른 터미널에서 계속 띄워 둔다
+TOKEN=$(node scripts/dev-token.mjs e2e@example.com)
+
+# 시험(저장소 루트에서)
 WHATEVER_LOG_E2E_SERVER=http://127.0.0.1:8790 WHATEVER_LOG_E2E_TOKEN=$TOKEN uv run pytest apps/sync/tests/test_e2e_server.py
 ```
 
