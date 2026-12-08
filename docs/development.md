@@ -21,9 +21,26 @@
 
 - 파일을 직접 읽거나 다른 프로젝트를 import해 검사하는 시험은 `scripts/check.py`의 `CROSS_CHECKS`에 잇는다(의존 관계로는 찾지 못한다).
 - 시험은 실제 개발 폴더의 DB·lock을 건드리지 않게 임시 폴더를 쓴다.
-- 화면의 시험은 둘이다: Node 내장 러너(`pnpm --filter ui test` — 순수 로직과 층 규칙)와 **화면 시험**(`pnpm --filter ui e2e` — 빌드한 화면을 Chromium으로, hub는 가짜,
-  [ui.md](ui.md) "화면 시험"). 화면 시험은 빌드 뒤에 돌고(`pnpm check`가 순서대로 부른다), 처음 한 번 브라우저를 받아야 한다:
-  `pnpm --filter ui exec playwright install chromium`. CI의 Node 작업은 매번 받는다.
+
+### 시험 돌리기
+
+평소에는 `pnpm check` 하나면 된다(바뀐 것에 해당하는 것만 고른다). 무엇이 돌지 미리 보려면 `uv run python scripts/check.py --dry-run`,
+한쪽만 돌리려면 `--only python` / `--only node`. 하나만 따로 돌릴 때는 아래처럼 한다(모두 저장소 루트에서).
+
+| 무엇 | 명령 | 비고 |
+| --- | --- | --- |
+| 파이썬 전부 / 한 프로젝트 / 한 시험 | `uv run pytest` / `uv run pytest apps/hub` / `uv run pytest apps/hub/tests/test_main.py -k 이름` | Windows에서 돈다(레지스트리·창 API를 쓰는 시험) |
+| 화면 — 순수 로직·층 규칙 | `pnpm --filter ui test` | Node 내장 러너, DOM 없음 |
+| 화면 — 타입 검사·빌드 | `pnpm --filter ui build` | 화면 시험 전에 필요하다 |
+| **화면 시험**(실제 브라우저) | `pnpm --filter ui build` → `pnpm --filter ui e2e` | 빌드한 화면을 Chromium으로, hub는 가짜([ui.md](ui.md) "화면 시험") |
+| 화면 시험 하나만 | `pnpm --filter ui e2e -g "포커스"` | `-g`는 시험 이름의 일부 |
+| 화면 시험을 눈으로 보며 | `pnpm --filter ui e2e --headed` 또는 `--ui` | `--ui`는 단계별로 되감아 볼 수 있는 창 |
+| 서버 | `pnpm --filter server typecheck` / `pnpm --filter server test` | |
+
+- **화면 시험은 처음 한 번 브라우저를 받는다**: `pnpm --filter ui exec playwright install chromium`(사용자 폴더의 Playwright 캐시). CI의 Node 작업은 매번 받는다.
+- 화면 시험의 결과는 `apps/ui/test-results/`에 남는다(git 제외): 상태별 스크린샷 `screens/`, 실패한 시험의 기록(trace). 실패 기록은
+  `pnpm --filter ui exec playwright show-trace <trace.zip 경로>`로 연다. CI에서는 실행 결과의 `ui-e2e` 묶음으로 받는다.
+- 화면 시험은 `vite preview`(4173 포트)를 띄워 쓴다. 이미 떠 있으면 그것을 쓴다(CI 밖에서).
 
 ## CI와 커밋
 
