@@ -746,6 +746,16 @@ name = "summary"
 version = "0.1.0"
 source = { editable = "packages/summary" }
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+
 [[package]]
 name = "supervision"
 version = "0.1.0"

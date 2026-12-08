@@ -39,6 +39,8 @@ SELECTOR_TEST = "scripts/tests/test_check.py"
 CROSS_CHECKS = {
     # 서버의 nameKey를 node로 실행해 goals의 name_key와 비교한다
     "apps/server/src/": ("packages/goals/tests/test_name_key_parity.py",),
+    # 서버 메일의 formatMinutes를 node로 실행해 summary의 format_minutes와 비교한다
+    "apps/server/src/mail/report.ts": ("packages/summary/tests/test_text.py",),
     # 서버의 API 계약 번호(version.ts)와 앱의 요구(cloud.compat)가 같은지 scripts/tests가 본다
     "apps/server/src/version.ts": ("scripts/tests",),
     "packages/cloud/src/cloud/compat.py": ("scripts/tests",),
