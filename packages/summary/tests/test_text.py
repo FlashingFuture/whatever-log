@@ -38,8 +38,8 @@ def test_the_server_mail_formats_minutes_the_same_way() -> None:
         f"process.stdout.write(JSON.stringify({json.dumps(totals)}.map((t) => formatMinutes(t))));"
     )
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=60)
-    if result.returncode != 0:
-        pytest.skip(f"node가 서버 코드를 실행하지 못했다: {result.stderr[:200]}")
+    # node가 있는데 서버 코드가 실패하면 건너뛰지 않고 실패로 본다 — 건너뛰면 서버 쪽 표기 회귀를 놓친다
+    assert result.returncode == 0, f"node가 서버 코드를 실행하지 못했다: {result.stderr[:500]}"
     server = json.loads(result.stdout)
     assert [format_minutes(total) for total in totals] == server
 

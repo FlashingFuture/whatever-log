@@ -24,7 +24,7 @@
       "numbers": "전체 {minutes} · 이 PC {device} · 목표 {target} ({rate}%)",
       "numbers_off_day": "전체 {minutes} · 이 PC {device} · 목표 없는 날",
       "note_local": "이 PC 기준이에요.",
-      "note_incomplete": "아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해져요."
+      "note_incomplete": "전체는 아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해지고, 단계와 문장은 이 PC 기록 기준이에요."
     }
   },
   "main": {
