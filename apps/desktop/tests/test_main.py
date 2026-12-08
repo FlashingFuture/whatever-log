@@ -1,6 +1,7 @@
 import socket
 import sys
 import threading
+import urllib.error
 import urllib.request
 from unittest.mock import MagicMock, patch
 
@@ -49,6 +50,43 @@ def test_build_is_served_over_http_not_file(tmp_path, monkeypatch) -> None:
     assert url.startswith("http://127.0.0.1:")
     with urllib.request.urlopen(url, timeout=2) as response:
         assert "ok" in response.read().decode("utf-8")
+
+
+def test_build_is_served_without_stderr(tmp_path, monkeypatch) -> None:
+    """콘솔 없이 뜬 창(번들의 whatever-log.exe)은 sys.stderr가 None이다 — 그래도 화면 파일을 내줘야 한다.
+
+    1.0.0-beta.3에서 기본 핸들러가 요청 로그를 None인 stderr에 쓰다 예외가 나, 창이 ERR_EMPTY_RESPONSE만 보였다.
+    없는 파일(404) 요청처럼 오류 로그를 남기는 경로도 연결을 끊지 않고 응답해야 한다.
+    """
+    from desktop.__main__ import _serve_dist
+
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(sys, "stdout", None)
+
+    url = _serve_dist(dist_dir)
+
+    with urllib.request.urlopen(url, timeout=2) as response:
+        assert response.status == 200
+        assert "ok" in response.read().decode("utf-8")
+    with pytest.raises(urllib.error.HTTPError) as missing:
+        urllib.request.urlopen(url + "missing.js?v=1", timeout=2)
+    assert missing.value.code == 404
+
+
+def test_missing_file_is_logged_with_its_path(tmp_path, caplog) -> None:
+    """콘솔 없는 창에서는 hub-supervisor.log가 유일한 단서다 — 404가 나면 어느 화면 파일이 없는지(쿼리 제외) 남겨야 한다."""
+    from desktop.__main__ import _serve_dist
+
+    url = _serve_dist(tmp_path)
+
+    with caplog.at_level("WARNING", logger="desktop.hub_supervisor"):
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(url + "assets/missing.js?v=1", timeout=2)
+
+    assert any("'/assets/missing.js'" in message and "v=1" not in message for message in caplog.messages)
 
 
 def test_wait_for_hub_port_returns_once_port_is_listening() -> None:
