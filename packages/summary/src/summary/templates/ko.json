@@ -1,0 +1,1168 @@
+{
+  "version": 1,
+  "locale": "ko",
+  "thresholds": {
+    "partial": 40,
+    "close": 80,
+    "achieved": 100,
+    "exceeded": 120
+  },
+  "streaks": [3, 7, 14, 30, 100],
+  "maxLen": {
+    "main": 48,
+    "sub": 48
+  },
+  "layouts": {
+    "notice": {
+      "title": "'{goal}' 어제 {rate}% (이 PC)",
+      "title_off_day": "'{goal}' 어제 {minutes} (이 PC)",
+      "numbers": "이 PC {minutes} · 목표 {target}",
+      "numbers_off_day": "이 PC {minutes} · 목표 없는 날"
+    },
+    "app": {
+      "heading": "어제 보고서",
+      "numbers": "전체 {minutes} · 이 PC {device} · 목표 {target} ({rate}%)",
+      "numbers_off_day": "전체 {minutes} · 이 PC {device} · 목표 없는 날",
+      "note_local": "이 PC 기준이에요.",
+      "note_incomplete": "아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해져요."
+    }
+  },
+  "main": {
+    "none": [
+      {
+        "id": "main.none.00",
+        "text": "어제는 기록이 없어요."
+      },
+      {
+        "id": "main.none.01",
+        "text": "어제는 기록이 없어요. 쉬는 날도 계획의 일부예요."
+      },
+      {
+        "id": "main.none.02",
+        "text": "어제는 쉬어 갔네요. 오늘 다시 하면 돼요."
+      },
+      {
+        "id": "main.none.03",
+        "text": "어제는 비어 있어요. 그런 날도 있죠."
+      },
+      {
+        "id": "main.none.04",
+        "text": "어제는 손대지 못했어요. 오늘 조금만 해 봐도 충분해요."
+      },
+      {
+        "id": "main.none.05",
+        "text": "기록 없는 하루였어요. 쉬었다면 그것도 괜찮아요."
+      },
+      {
+        "id": "main.none.06",
+        "text": "어제는 0분이에요. 오늘은 10분만 열어 봐요."
+      },
+      {
+        "id": "main.none.07",
+        "text": "어제는 쉬었어요. 몸과 머리도 쉬어야 오래 가요."
+      },
+      {
+        "id": "main.none.08",
+        "text": "어제는 기록이 없어요. 오늘은 시작만 해 봐도 돼요."
+      },
+      {
+        "id": "main.none.09",
+        "text": "하루 쉬었어요. 흐름은 하루로 끊기지 않아요."
+      },
+      {
+        "id": "main.none.10",
+        "text": "어제는 다른 일이 더 급했나 봐요. 오늘 이어 가요."
+      },
+      {
+        "id": "main.none.11",
+        "text": "어제는 빈칸이에요. 오늘 한 칸 채워 봐요."
+      },
+      {
+        "id": "main.none.12",
+        "text": "어제는 쉬는 날이었어요. 다시 시작하는 건 언제든 돼요."
+      },
+      {
+        "id": "main.none.13",
+        "text": "기록이 없는 날도 기록이에요. 오늘은 뭐라도 하겠죠."
+      },
+      {
+        "id": "main.none.14",
+        "text": "어제는 멈춰 있었어요. 다시 움직이면 돼요."
+      },
+      {
+        "id": "main.none.15",
+        "text": "어제는 조용했어요. 오늘은 조금 움직여 봐요."
+      },
+      {
+        "id": "main.none.16",
+        "text": "어제는 못 했어요. 자책보다 오늘 5분이 나아요."
+      },
+      {
+        "id": "main.none.17",
+        "text": "어제는 쉬었어요. 쉬는 것도 실력이에요."
+      },
+      {
+        "id": "main.none.18",
+        "text": "어제 목표 {target}은 다음으로 넘겼어요. 괜찮아요."
+      },
+      {
+        "id": "main.none.19",
+        "text": "어제는 기록이 없어요. 오늘 한 번 열어 보는 걸로 시작해요."
+      },
+      {
+        "id": "main.none.20",
+        "text": "하루 비었어요. 계획은 다시 세우라고 있는 거예요."
+      },
+      {
+        "id": "main.none.21",
+        "text": "어제는 쉬어 간 날이에요. 오늘은 가볍게 출발해요."
+      },
+      {
+        "id": "main.none.22",
+        "text": "어제는 0이에요. 0에서 1이 제일 쉬워요."
+      },
+      {
+        "id": "main.none.23",
+        "text": "어제는 쉬었어요. 그만큼 오늘 힘이 남아 있겠죠."
+      },
+      {
+        "id": "main.none.24",
+        "text": "어제는 기록이 없어요. 바빴다면 그럴 만해요."
+      },
+      {
+        "id": "main.none.25",
+        "text": "하루 쉰다고 무너지지 않아요. 오늘 다시 해요."
+      },
+      {
+        "id": "main.none.26",
+        "text": "어제는 쉼표였어요. 오늘 문장을 이어 가요."
+      },
+      {
+        "id": "main.none.27",
+        "text": "기록 없는 어제예요. 오늘은 짧게라도 남겨 봐요."
+      },
+      {
+        "id": "main.none.28",
+        "text": "어제는 쉬었어요. 시작이 반이라니까 오늘 시작만 해요."
+      },
+      {
+        "id": "main.none.29",
+        "text": "어제는 비었지만 목표는 그대로예요. 천천히 가요."
+      },
+      {
+        "id": "main.none.30",
+        "text": "어제는 기록이 없어요. 오늘 첫 10분이 제일 커요."
+      }
+    ],
+    "low": [
+      {
+        "id": "main.low.00",
+        "text": "어제도 조금은 했어요."
+      },
+      {
+        "id": "main.low.01",
+        "text": "어제는 {minutes} 했어요. 그래도 기록은 남았으니 뭐라도 하겠죠."
+      },
+      {
+        "id": "main.low.02",
+        "text": "어제는 {minutes}. 0이 아닌 게 중요해요."
+      },
+      {
+        "id": "main.low.03",
+        "text": "{minutes}이라도 했어요. 오늘은 조금 더 해 봐요."
+      },
+      {
+        "id": "main.low.04",
+        "text": "어제는 {minutes} 했어요. 시작은 했네요."
+      },
+      {
+        "id": "main.low.05",
+        "text": "어제는 {minutes}. 짧아도 이어 가는 게 남아요."
+      },
+      {
+        "id": "main.low.06",
+        "text": "{minutes} 남겼어요. 작은 날도 쌓여요."
+      },
+      {
+        "id": "main.low.07",
+        "text": "어제는 맛보기로 {minutes} 했어요."
+      },
+      {
+        "id": "main.low.08",
+        "text": "어제는 {minutes}이었어요. 바쁜 날치고는 했어요."
+      },
+      {
+        "id": "main.low.09",
+        "text": "{minutes}도 기록이에요. 오늘은 한 걸음 더 가 봐요."
+      },
+      {
+        "id": "main.low.10",
+        "text": "어제는 {minutes} 했어요. 목표까지는 {remain} 남았었어요."
+      },
+      {
+        "id": "main.low.11",
+        "text": "어제는 {minutes}. 손을 놓지 않은 게 어디예요."
+      },
+      {
+        "id": "main.low.12",
+        "text": "조금이라도 했어요. 어제는 {minutes}이에요."
+      },
+      {
+        "id": "main.low.13",
+        "text": "어제는 {minutes} 했어요. 오늘은 그보다 조금만 더."
+      },
+      {
+        "id": "main.low.14",
+        "text": "{minutes}으로 끈은 이어 갔어요."
+      },
+      {
+        "id": "main.low.15",
+        "text": "어제는 {minutes}. 적어도 문은 열었어요."
+      },
+      {
+        "id": "main.low.16",
+        "text": "어제는 짧게 {minutes} 했어요. 그런 날도 있죠."
+      },
+      {
+        "id": "main.low.17",
+        "text": "어제는 {minutes} 했어요. 목표 {target}까지는 오늘 다시."
+      },
+      {
+        "id": "main.low.18",
+        "text": "{minutes} 했어요. 안 한 날보다 훨씬 나아요."
+      },
+      {
+        "id": "main.low.19",
+        "text": "어제는 {minutes}이었어요. 습관은 이런 날이 지켜 줘요."
+      },
+      {
+        "id": "main.low.20",
+        "text": "어제는 {minutes}. 가볍게라도 한 날이에요."
+      },
+      {
+        "id": "main.low.21",
+        "text": "{minutes} 했어요. 오늘은 그 두 배를 노려 봐요."
+      },
+      {
+        "id": "main.low.22",
+        "text": "어제는 {minutes} 했어요. 흐름은 살아 있어요."
+      },
+      {
+        "id": "main.low.23",
+        "text": "어제는 {minutes}. 작게 시작해도 괜찮아요."
+      },
+      {
+        "id": "main.low.24",
+        "text": "어제는 {minutes} 남겼어요. 오늘 조금 더 붙여 봐요."
+      },
+      {
+        "id": "main.low.25",
+        "text": "{minutes}이라도 한 날은 한 날이에요."
+      },
+      {
+        "id": "main.low.26",
+        "text": "어제는 {minutes}. 계획보다 짧았지만 멈추진 않았어요."
+      },
+      {
+        "id": "main.low.27",
+        "text": "어제는 {minutes} 했어요. 조금씩이면 충분해요."
+      },
+      {
+        "id": "main.low.28",
+        "text": "어제는 {minutes}이에요. 오늘은 한 번 더 앉아 봐요."
+      },
+      {
+        "id": "main.low.29",
+        "text": "{minutes} 했어요. 뭐라도 했으니 된 거예요."
+      },
+      {
+        "id": "main.low.30",
+        "text": "어제는 {minutes}. 다음엔 {remain}만 더 하면 목표예요."
+      }
+    ],
+    "partial": [
+      {
+        "id": "main.partial.00",
+        "text": "어제는 목표를 꽤 채웠어요."
+      },
+      {
+        "id": "main.partial.01",
+        "text": "어제는 목표의 {rate}%를 채웠어요. 꾸준히 쌓이고 있어요."
+      },
+      {
+        "id": "main.partial.02",
+        "text": "어제는 {rate}%. 꽤 했어요."
+      },
+      {
+        "id": "main.partial.03",
+        "text": "어제는 {minutes} 했어요. 목표까지 {remain} 남았었어요."
+      },
+      {
+        "id": "main.partial.04",
+        "text": "{rate}%까지 왔어요. 나쁘지 않은 하루예요."
+      },
+      {
+        "id": "main.partial.05",
+        "text": "어제는 {rate}%. 다음엔 {remain}만 더 내 봐요."
+      },
+      {
+        "id": "main.partial.06",
+        "text": "어제는 {minutes}, 목표의 {rate}%예요."
+      },
+      {
+        "id": "main.partial.07",
+        "text": "목표의 {rate}%를 했어요. 이 정도면 흐름은 탔어요."
+      },
+      {
+        "id": "main.partial.08",
+        "text": "어제는 {rate}%. 다 못 채워도 한 만큼은 남아요."
+      },
+      {
+        "id": "main.partial.09",
+        "text": "어제는 {minutes} 했어요. 꾸준함이 보이는 숫자예요."
+      },
+      {
+        "id": "main.partial.10",
+        "text": "어제는 {rate}%였어요. 오늘은 조금만 더 밀어 봐요."
+      },
+      {
+        "id": "main.partial.11",
+        "text": "{minutes} 했어요. 목표까지 {remain}이 남았었네요."
+      },
+      {
+        "id": "main.partial.12",
+        "text": "어제는 {rate}%. 할 만큼은 했어요."
+      },
+      {
+        "id": "main.partial.13",
+        "text": "목표의 {rate}%. 무리하지 않고 이어 가는 중이에요."
+      },
+      {
+        "id": "main.partial.14",
+        "text": "어제는 {rate}%. 다음엔 {remain}만 더하면 돼요."
+      },
+      {
+        "id": "main.partial.15",
+        "text": "어제는 {minutes}. 착실한 하루였어요."
+      },
+      {
+        "id": "main.partial.16",
+        "text": "어제는 목표의 {rate}%를 채웠어요. 페이스는 괜찮아요."
+      },
+      {
+        "id": "main.partial.17",
+        "text": "{rate}%까지 했어요. 남은 {remain}은 다음 기회에."
+      },
+      {
+        "id": "main.partial.18",
+        "text": "어제는 {rate}%. 조금씩 목표에 가까워져요."
+      },
+      {
+        "id": "main.partial.19",
+        "text": "어제는 {minutes} 했어요. 이 정도면 할 일은 했네요."
+      },
+      {
+        "id": "main.partial.20",
+        "text": "목표의 {rate}%예요. 담담하게 쌓아 가요."
+      },
+      {
+        "id": "main.partial.21",
+        "text": "어제는 {rate}%. 완벽하지 않아도 충분히 의미 있어요."
+      },
+      {
+        "id": "main.partial.22",
+        "text": "어제는 {minutes}. 목표 {target}의 {rate}%예요."
+      },
+      {
+        "id": "main.partial.23",
+        "text": "{rate}% 했어요. 바쁜 날에도 이만큼이면 좋아요."
+      },
+      {
+        "id": "main.partial.24",
+        "text": "어제는 {rate}%였어요. 다음엔 한 번만 더 앉아 봐요."
+      },
+      {
+        "id": "main.partial.25",
+        "text": "어제는 {minutes} 했어요. 차곡차곡 가고 있어요."
+      },
+      {
+        "id": "main.partial.26",
+        "text": "목표의 {rate}%를 채운 하루예요. 계속 가요."
+      },
+      {
+        "id": "main.partial.27",
+        "text": "어제는 {rate}%. {remain}만 더했으면 목표였어요."
+      },
+      {
+        "id": "main.partial.28",
+        "text": "어제는 {minutes}. 길게 보면 이런 날이 버팀목이에요."
+      },
+      {
+        "id": "main.partial.29",
+        "text": "{rate}%까지 왔어요. 다음엔 조금 더 일찍 시작해 봐요."
+      },
+      {
+        "id": "main.partial.30",
+        "text": "어제는 목표의 {rate}%. 이 흐름이면 뭐라도 하겠죠."
+      }
+    ],
+    "close": [
+      {
+        "id": "main.close.00",
+        "text": "어제는 목표 바로 앞까지 갔어요."
+      },
+      {
+        "id": "main.close.01",
+        "text": "어제는 목표까지 {remain} 모자랐어요. 거의 다 왔었어요."
+      },
+      {
+        "id": "main.close.02",
+        "text": "{rate}%. 아깝게 놓쳤어요."
+      },
+      {
+        "id": "main.close.03",
+        "text": "어제는 {remain} 차이였어요. 다음엔 넘을 거예요."
+      },
+      {
+        "id": "main.close.04",
+        "text": "목표까지 {remain}. 정말 거의였어요."
+      },
+      {
+        "id": "main.close.05",
+        "text": "어제는 {rate}%. 한 끗 차이예요."
+      },
+      {
+        "id": "main.close.06",
+        "text": "{remain}만 더했으면 달성이었어요. 아쉽네요."
+      },
+      {
+        "id": "main.close.07",
+        "text": "어제는 {minutes} 했어요. 목표까지 딱 {remain}."
+      },
+      {
+        "id": "main.close.08",
+        "text": "어제는 {rate}%까지 갔어요. 손에 거의 닿았어요."
+      },
+      {
+        "id": "main.close.09",
+        "text": "아깝게 {remain} 모자랐어요. 그래도 잘 버텼어요."
+      },
+      {
+        "id": "main.close.10",
+        "text": "어제는 {rate}%. 이 정도면 사실상 다 왔어요."
+      },
+      {
+        "id": "main.close.11",
+        "text": "목표까지 {remain} 남기고 멈췄어요. 다음엔 조금만 더."
+      },
+      {
+        "id": "main.close.12",
+        "text": "어제는 {minutes}. 목표 {target}에 아주 가까웠어요."
+      },
+      {
+        "id": "main.close.13",
+        "text": "{rate}%까지 왔어요. 마지막 한 걸음만 남았었네요."
+      },
+      {
+        "id": "main.close.14",
+        "text": "어제는 {remain} 차이로 놓쳤어요. 거의 다 왔다는 뜻이에요."
+      },
+      {
+        "id": "main.close.15",
+        "text": "아쉽게 {rate}%. 오늘은 마무리까지 가 봐요."
+      },
+      {
+        "id": "main.close.16",
+        "text": "어제는 {remain}이 모자랐어요. 아쉬움은 오늘의 연료로."
+      },
+      {
+        "id": "main.close.17",
+        "text": "{rate}%였어요. 목표가 바로 눈앞이었어요."
+      },
+      {
+        "id": "main.close.18",
+        "text": "어제는 {minutes} 했어요. {remain}만 더하면 됐는데 아깝네요."
+      },
+      {
+        "id": "main.close.19",
+        "text": "목표 직전까지 갔어요. 어제는 {rate}%."
+      },
+      {
+        "id": "main.close.20",
+        "text": "어제는 {remain} 모자랐어요. 이만하면 충분히 잘했어요."
+      },
+      {
+        "id": "main.close.21",
+        "text": "{rate}%. 다음엔 조금 일찍 시작하면 넘겠어요."
+      },
+      {
+        "id": "main.close.22",
+        "text": "어제는 목표까지 {remain}. 감은 다 잡았어요."
+      },
+      {
+        "id": "main.close.23",
+        "text": "거의 다 했어요. 어제는 {rate}%예요."
+      },
+      {
+        "id": "main.close.24",
+        "text": "{remain}이 아쉬운 하루였어요. 그래도 많이 했어요."
+      },
+      {
+        "id": "main.close.25",
+        "text": "어제는 {rate}%. 달성은 이제 시간문제예요."
+      },
+      {
+        "id": "main.close.26",
+        "text": "목표까지 {remain} 남았었어요. 다음엔 한 번 더 앉아 봐요."
+      },
+      {
+        "id": "main.close.27",
+        "text": "어제는 {minutes}. 목표 바로 밑까지 왔어요."
+      },
+      {
+        "id": "main.close.28",
+        "text": "{rate}%로 마감했어요. 조금만 더였어요."
+      },
+      {
+        "id": "main.close.29",
+        "text": "어제는 {remain} 차이. 거의 다 온 날이었어요."
+      },
+      {
+        "id": "main.close.30",
+        "text": "아깝게 놓쳤지만 {rate}%면 잘한 하루예요."
+      }
+    ],
+    "achieved": [
+      {
+        "id": "main.achieved.00",
+        "text": "어제 목표 달성!"
+      },
+      {
+        "id": "main.achieved.01",
+        "text": "어제 목표 달성! 할 몫은 했어요."
+      },
+      {
+        "id": "main.achieved.02",
+        "text": "목표 {target} 채웠어요! 잘했어요."
+      },
+      {
+        "id": "main.achieved.03",
+        "text": "어제는 {minutes}. 목표 달성이에요!"
+      },
+      {
+        "id": "main.achieved.04",
+        "text": "달성! 어제는 계획대로 갔어요."
+      },
+      {
+        "id": "main.achieved.05",
+        "text": "어제 목표를 채웠어요. 뭐라도 한 게 아니라 다 했네요!"
+      },
+      {
+        "id": "main.achieved.06",
+        "text": "{rate}%로 달성했어요!"
+      },
+      {
+        "id": "main.achieved.07",
+        "text": "목표 달성! 이런 하루가 쌓이면 습관이 돼요."
+      },
+      {
+        "id": "main.achieved.08",
+        "text": "어제는 목표만큼 해냈어요. 깔끔하네요!"
+      },
+      {
+        "id": "main.achieved.09",
+        "text": "{minutes} 했어요. 목표 달성!"
+      },
+      {
+        "id": "main.achieved.10",
+        "text": "달성했어요! 어제의 나에게 박수."
+      },
+      {
+        "id": "main.achieved.11",
+        "text": "목표 {target}, 해냈어요!"
+      },
+      {
+        "id": "main.achieved.12",
+        "text": "어제는 할 일을 다 했어요. 오늘은 가벼운 마음으로!"
+      },
+      {
+        "id": "main.achieved.13",
+        "text": "목표 달성! 꾸준함이 이기는 중이에요."
+      },
+      {
+        "id": "main.achieved.14",
+        "text": "어제는 {rate}%. 목표를 채웠어요!"
+      },
+      {
+        "id": "main.achieved.15",
+        "text": "해냈어요! 어제 목표는 완료예요."
+      },
+      {
+        "id": "main.achieved.16",
+        "text": "목표 달성! 계획한 만큼 한 하루예요."
+      },
+      {
+        "id": "main.achieved.17",
+        "text": "어제는 목표를 확실히 채웠어요. 잘했어요!"
+      },
+      {
+        "id": "main.achieved.18",
+        "text": "달성! {minutes}을 제대로 썼어요."
+      },
+      {
+        "id": "main.achieved.19",
+        "text": "목표 채웠어요! 이 리듬 그대로 가요."
+      },
+      {
+        "id": "main.achieved.20",
+        "text": "어제는 목표 달성이에요. 스스로 칭찬해도 돼요!"
+      },
+      {
+        "id": "main.achieved.21",
+        "text": "목표 {target} 완료! 할 만큼 했어요."
+      },
+      {
+        "id": "main.achieved.22",
+        "text": "어제 목표를 해냈어요. 오늘도 이렇게!"
+      },
+      {
+        "id": "main.achieved.23",
+        "text": "달성했어요! 계획이 계획대로 된 날이에요."
+      },
+      {
+        "id": "main.achieved.24",
+        "text": "어제는 {minutes}, 목표 달성!"
+      },
+      {
+        "id": "main.achieved.25",
+        "text": "목표 달성! 오늘은 조금 여유 부려도 돼요."
+      },
+      {
+        "id": "main.achieved.26",
+        "text": "다 했어요! 어제는 목표를 채운 하루예요."
+      },
+      {
+        "id": "main.achieved.27",
+        "text": "목표 달성! 작은 약속을 지켰어요."
+      },
+      {
+        "id": "main.achieved.28",
+        "text": "어제는 해냈어요! {rate}% 달성."
+      },
+      {
+        "id": "main.achieved.29",
+        "text": "목표 완료! 이 정도면 뿌듯해도 돼요."
+      },
+      {
+        "id": "main.achieved.30",
+        "text": "달성! 어제는 제 몫을 다 한 날이에요."
+      }
+    ],
+    "exceeded": [
+      {
+        "id": "main.exceeded.00",
+        "text": "어제는 목표를 넉넉히 넘겼어요!"
+      },
+      {
+        "id": "main.exceeded.01",
+        "text": "어제는 목표보다 {over} 더 했어요. 확실히 뭐라도 했네요!"
+      },
+      {
+        "id": "main.exceeded.02",
+        "text": "{rate}%! 목표를 훌쩍 넘었어요."
+      },
+      {
+        "id": "main.exceeded.03",
+        "text": "목표보다 {over} 더! 대단한 하루였어요."
+      },
+      {
+        "id": "main.exceeded.04",
+        "text": "어제는 {minutes}. 목표를 크게 넘겼어요!"
+      },
+      {
+        "id": "main.exceeded.05",
+        "text": "{over}이나 더 했어요! 몰입한 하루네요."
+      },
+      {
+        "id": "main.exceeded.06",
+        "text": "목표 초과 달성! {rate}%예요."
+      },
+      {
+        "id": "main.exceeded.07",
+        "text": "어제는 목표 {target}을 넘어 {minutes}까지 갔어요!"
+      },
+      {
+        "id": "main.exceeded.08",
+        "text": "넘쳤어요! 목표보다 {over} 더 했어요."
+      },
+      {
+        "id": "main.exceeded.09",
+        "text": "어제는 {rate}%. 목표가 작게 느껴지는 날이에요!"
+      },
+      {
+        "id": "main.exceeded.10",
+        "text": "{over} 더 했어요! 오늘은 쉬엄쉬엄 해도 돼요."
+      },
+      {
+        "id": "main.exceeded.11",
+        "text": "초과 달성! 어제는 제대로 달렸어요."
+      },
+      {
+        "id": "main.exceeded.12",
+        "text": "목표를 {over} 넘겼어요! 무리는 하지 말고요."
+      },
+      {
+        "id": "main.exceeded.13",
+        "text": "어제는 {minutes}! 목표를 한참 넘었어요."
+      },
+      {
+        "id": "main.exceeded.14",
+        "text": "{rate}%까지 갔어요! 잘했어요."
+      },
+      {
+        "id": "main.exceeded.15",
+        "text": "목표보다 {over} 더! 흐름 제대로 탔네요."
+      },
+      {
+        "id": "main.exceeded.16",
+        "text": "어제는 기대 이상이었어요! {over} 초과."
+      },
+      {
+        "id": "main.exceeded.17",
+        "text": "초과 달성! 이런 날은 기억해 둘 만해요."
+      },
+      {
+        "id": "main.exceeded.18",
+        "text": "목표를 넉넉히 넘겼어요! 어제는 {minutes}."
+      },
+      {
+        "id": "main.exceeded.19",
+        "text": "{over}만큼 더 했어요! 오늘은 페이스 조절도 괜찮아요."
+      },
+      {
+        "id": "main.exceeded.20",
+        "text": "어제는 {rate}%! 할 몫 이상을 했어요."
+      },
+      {
+        "id": "main.exceeded.21",
+        "text": "목표를 훌쩍 넘었어요! 몸도 챙겨 가며 해요."
+      },
+      {
+        "id": "main.exceeded.22",
+        "text": "{over} 초과! 어제는 확실히 뭐라도 했어요."
+      },
+      {
+        "id": "main.exceeded.23",
+        "text": "넘치게 했어요! 목표 {target}에 {over} 더."
+      },
+      {
+        "id": "main.exceeded.24",
+        "text": "어제는 목표의 {rate}%! 대단해요."
+      },
+      {
+        "id": "main.exceeded.25",
+        "text": "목표 초과! 어제는 시간이 잘 갔나 봐요."
+      },
+      {
+        "id": "main.exceeded.26",
+        "text": "{over} 더 한 하루! 꾸준히만 가면 돼요."
+      },
+      {
+        "id": "main.exceeded.27",
+        "text": "어제는 {minutes} 했어요! 목표를 크게 넘겼어요."
+      },
+      {
+        "id": "main.exceeded.28",
+        "text": "초과 달성! 목표를 조금 올려 봐도 되겠어요."
+      },
+      {
+        "id": "main.exceeded.29",
+        "text": "목표보다 {over} 더 했어요! 멋진 하루예요."
+      },
+      {
+        "id": "main.exceeded.30",
+        "text": "{rate}%! 어제는 제대로 몰입했네요."
+      }
+    ],
+    "off_day": [
+      {
+        "id": "main.off_day.00",
+        "text": "어제는 목표 없는 날이었어요."
+      },
+      {
+        "id": "main.off_day.01",
+        "text": "어제는 목표 없는 날이었어요. 쉬어도 되는 날이죠."
+      },
+      {
+        "id": "main.off_day.02",
+        "text": "어제는 쉬는 요일이었어요."
+      },
+      {
+        "id": "main.off_day.03",
+        "text": "목표가 없는 날이었어요. 평가는 쉬어 갈게요."
+      },
+      {
+        "id": "main.off_day.04",
+        "text": "어제는 쉬는 날이었어요. 숨 고르기 좋은 날이에요."
+      },
+      {
+        "id": "main.off_day.05",
+        "text": "어제는 목표를 정하지 않은 요일이에요."
+      },
+      {
+        "id": "main.off_day.06",
+        "text": "목표 없는 하루였어요. 한 만큼은 그대로 남아요."
+      },
+      {
+        "id": "main.off_day.07",
+        "text": "어제는 비워 둔 날이었어요."
+      },
+      {
+        "id": "main.off_day.08",
+        "text": "쉬는 요일이었어요. 기록은 참고로만 볼게요."
+      },
+      {
+        "id": "main.off_day.09",
+        "text": "어제는 계획에 없던 날이에요. 편하게 보내셨길."
+      },
+      {
+        "id": "main.off_day.10",
+        "text": "목표 없는 날이었어요. 쉬는 것도 계획이에요."
+      },
+      {
+        "id": "main.off_day.11",
+        "text": "어제는 자유 시간이었어요."
+      },
+      {
+        "id": "main.off_day.12",
+        "text": "어제는 목표가 쉬는 날이었어요."
+      },
+      {
+        "id": "main.off_day.13",
+        "text": "쉬는 날이었어요. 했다면 덤, 안 했다면 계획대로예요."
+      },
+      {
+        "id": "main.off_day.14",
+        "text": "어제는 평가 없는 날이에요."
+      },
+      {
+        "id": "main.off_day.15",
+        "text": "목표 없는 요일이었어요. 숫자는 기록으로만 남겨요."
+      },
+      {
+        "id": "main.off_day.16",
+        "text": "어제는 쉼표 같은 날이었어요."
+      },
+      {
+        "id": "main.off_day.17",
+        "text": "목표를 쉬어 가는 날이었어요."
+      },
+      {
+        "id": "main.off_day.18",
+        "text": "어제는 부담 없는 날이었어요."
+      },
+      {
+        "id": "main.off_day.19",
+        "text": "쉬는 요일이에요. 했든 안 했든 괜찮아요."
+      },
+      {
+        "id": "main.off_day.20",
+        "text": "어제는 목표 밖의 하루였어요."
+      },
+      {
+        "id": "main.off_day.21",
+        "text": "목표 없는 날이었어요. 다음 목표일에 봬요."
+      },
+      {
+        "id": "main.off_day.22",
+        "text": "어제는 쉬어 가는 요일이었어요."
+      },
+      {
+        "id": "main.off_day.23",
+        "text": "쉬기로 한 날이었어요. 계획대로예요."
+      },
+      {
+        "id": "main.off_day.24",
+        "text": "어제는 목표가 없었어요. 편히 보낸 하루면 충분해요."
+      },
+      {
+        "id": "main.off_day.25",
+        "text": "목표 없는 날이었어요. 기록은 참고만 해요."
+      },
+      {
+        "id": "main.off_day.26",
+        "text": "어제는 쉬어도 되는 날이었어요. 잘 쉬었길 바라요."
+      },
+      {
+        "id": "main.off_day.27",
+        "text": "쉬는 날이었어요. 했다면 보너스예요."
+      },
+      {
+        "id": "main.off_day.28",
+        "text": "어제는 목표 대신 여유가 있던 날이에요."
+      },
+      {
+        "id": "main.off_day.29",
+        "text": "목표 없는 요일이었어요. 다음 목표일까지 숨 고르기."
+      },
+      {
+        "id": "main.off_day.30",
+        "text": "어제는 쉬는 날이었어요. 쉬는 날도 계획의 일부예요."
+      }
+    ]
+  },
+  "sub": {
+    "streak": [
+      {
+        "id": "sub.streak.00",
+        "text": "이 PC 기록으로 {streak}일 연속 달성이에요."
+      },
+      {
+        "id": "sub.streak.01",
+        "text": "이 PC 기록으로 {streak}일 연속 달성 중이에요."
+      },
+      {
+        "id": "sub.streak.02",
+        "text": "이 PC에서 {streak}일째 연속 달성이에요."
+      },
+      {
+        "id": "sub.streak.03",
+        "text": "이 PC 기록으로 {streak}일 연속이에요. 습관이 되고 있어요."
+      },
+      {
+        "id": "sub.streak.04",
+        "text": "이 PC에서 {streak}일 연속 달성! 계속 가 봐요."
+      },
+      {
+        "id": "sub.streak.05",
+        "text": "이 PC 기록으로 {streak}일째 이어지고 있어요."
+      },
+      {
+        "id": "sub.streak.06",
+        "text": "이 PC에서 {streak}일 연속. 흐름이 단단해요."
+      },
+      {
+        "id": "sub.streak.07",
+        "text": "이 PC 기록으로 연속 {streak}일 달성했어요."
+      },
+      {
+        "id": "sub.streak.08",
+        "text": "이 PC에서 {streak}일 내리 해냈어요."
+      },
+      {
+        "id": "sub.streak.09",
+        "text": "이 PC 기록으로 {streak}일 연속, 대단해요."
+      },
+      {
+        "id": "sub.streak.10",
+        "text": "이 PC에서 {streak}일째 빠짐없이 달성했어요."
+      },
+      {
+        "id": "sub.streak.11",
+        "text": "이 PC 기록으로 {streak}일 연속 달성. 꾸준함이 보여요."
+      },
+      {
+        "id": "sub.streak.12",
+        "text": "이 PC에서 연속 {streak}일째예요."
+      },
+      {
+        "id": "sub.streak.13",
+        "text": "이 PC 기록으로 {streak}일 연속 목표를 채웠어요."
+      },
+      {
+        "id": "sub.streak.14",
+        "text": "이 PC에서 {streak}일 연속이에요. 이제 리듬이 생겼어요."
+      },
+      {
+        "id": "sub.streak.15",
+        "text": "이 PC 기록으로 {streak}일째 달성 행진이에요."
+      },
+      {
+        "id": "sub.streak.16",
+        "text": "이 PC에서 {streak}일 연속 달성, 기억해 둘 만해요."
+      },
+      {
+        "id": "sub.streak.17",
+        "text": "이 PC 기록으로 {streak}일 연속. 끊기지 않게 가 봐요."
+      },
+      {
+        "id": "sub.streak.18",
+        "text": "이 PC에서 {streak}일째 목표를 지켰어요."
+      },
+      {
+        "id": "sub.streak.19",
+        "text": "이 PC 기록으로 {streak}일 연속 해냈어요."
+      },
+      {
+        "id": "sub.streak.20",
+        "text": "이 PC에서 {streak}일 연속 달성. 잘하고 있어요."
+      },
+      {
+        "id": "sub.streak.21",
+        "text": "이 PC 기록으로 {streak}일째 약속을 지켰어요."
+      },
+      {
+        "id": "sub.streak.22",
+        "text": "이 PC에서 {streak}일 연속이에요. 스스로 칭찬해도 돼요."
+      },
+      {
+        "id": "sub.streak.23",
+        "text": "이 PC 기록으로 연속 {streak}일, 좋은 흐름이에요."
+      },
+      {
+        "id": "sub.streak.24",
+        "text": "이 PC에서 {streak}일째 이어 가는 중이에요."
+      },
+      {
+        "id": "sub.streak.25",
+        "text": "이 PC 기록으로 {streak}일 연속 목표 달성이에요."
+      },
+      {
+        "id": "sub.streak.26",
+        "text": "이 PC에서 {streak}일 연속. 이쯤 되면 습관이에요."
+      },
+      {
+        "id": "sub.streak.27",
+        "text": "이 PC 기록으로 {streak}일째 한 번도 놓치지 않았어요."
+      },
+      {
+        "id": "sub.streak.28",
+        "text": "이 PC에서 {streak}일 연속 달성했어요. 멋져요!"
+      },
+      {
+        "id": "sub.streak.29",
+        "text": "이 PC 기록으로 {streak}일 연속, 꾸준함이 이기는 중이에요."
+      },
+      {
+        "id": "sub.streak.30",
+        "text": "이 PC에서 {streak}일째 연속 달성. 계속 가 봐요."
+      }
+    ],
+    "top_target": [
+      {
+        "id": "sub.top_target.00",
+        "text": "가장 오래 한 건 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.01",
+        "text": "가장 오래 쓴 건 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.02",
+        "text": "어제의 주인공은 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.03",
+        "text": "제일 많이 머문 곳: {top_target}, {top_minutes}."
+      },
+      {
+        "id": "sub.top_target.04",
+        "text": "어제 시간은 대부분 {top_target} 쪽이었어요({top_minutes})."
+      },
+      {
+        "id": "sub.top_target.05",
+        "text": "가장 길게 한 건 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.06",
+        "text": "{top_minutes}을 {top_target}에서 보냈어요."
+      },
+      {
+        "id": "sub.top_target.07",
+        "text": "어제 제일 오래 쓴 건 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.08",
+        "text": "시간을 가장 많이 쓴 곳은 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.09",
+        "text": "{top_target}에서 {top_minutes}, 가장 길었어요."
+      },
+      {
+        "id": "sub.top_target.10",
+        "text": "어제의 중심은 {top_target} 쪽, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.11",
+        "text": "가장 오래 붙잡은 건 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.12",
+        "text": "{top_target}에 {top_minutes}을 썼어요. 가장 길었어요."
+      },
+      {
+        "id": "sub.top_target.13",
+        "text": "많이 한 순서로 첫째는 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.14",
+        "text": "어제는 {top_target}에서 가장 오래({top_minutes}) 있었어요."
+      },
+      {
+        "id": "sub.top_target.15",
+        "text": "1위는 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.16",
+        "text": "시간의 대부분은 {top_target}에 갔어요({top_minutes})."
+      },
+      {
+        "id": "sub.top_target.17",
+        "text": "어제 가장 오래 쓴 연결은 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.18",
+        "text": "{top_target}에 {top_minutes}. 어제 제일 집중한 곳이에요."
+      },
+      {
+        "id": "sub.top_target.19",
+        "text": "가장 오래 함께한 건 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.20",
+        "text": "어제의 대부분은 {top_target}에서 보냈어요({top_minutes})."
+      },
+      {
+        "id": "sub.top_target.21",
+        "text": "{top_target}에서 {top_minutes}으로 가장 길었어요."
+      },
+      {
+        "id": "sub.top_target.22",
+        "text": "제일 많이 쓴 건 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.23",
+        "text": "어제 시간은 {top_target}에 가장 많이 갔어요({top_minutes})."
+      },
+      {
+        "id": "sub.top_target.24",
+        "text": "가장 오래 머문 건 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.25",
+        "text": "{top_target}에서 보낸 {top_minutes}이 가장 길었어요."
+      },
+      {
+        "id": "sub.top_target.26",
+        "text": "어제 가장 큰 몫은 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.27",
+        "text": "{top_target}에 가장 오래 있었어요. {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.28",
+        "text": "가장 오래 쓴 앱·사이트는 {top_target}({top_minutes})이었어요."
+      },
+      {
+        "id": "sub.top_target.29",
+        "text": "어제의 1등은 {top_target}, {top_minutes}이었어요."
+      },
+      {
+        "id": "sub.top_target.30",
+        "text": "{top_target}에서 {top_minutes}. 어제 가장 긴 시간이었어요."
+      }
+    ]
+  }
+}
