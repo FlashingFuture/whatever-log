@@ -46,7 +46,7 @@ class DayFacts:
 
 @dataclass(frozen=True)
 class Report:
-    """만든 보고서. `template_ids`는 보낸 기록(`daily_report_sent`)에 남겨 다음 날의 문장 돌리기에 쓴다."""
+    """만든 보고서. `template_ids`는 보고서 칸(`daily_report_goals`)에 남겨 다음 날의 문장 돌리기에 쓴다."""
 
     tier: str
     rate: int | None

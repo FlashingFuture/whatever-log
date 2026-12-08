@@ -12,7 +12,7 @@ recorder.db와 파일을 나눈다: recorder.db는 recorder만 쓰고 hub는 읽
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -27,7 +27,15 @@ from goals.alerts import (
     validate_alert,
     validate_schedule,
 )
-from goals.daily_report import SENT_KEEP_DAYS, DailyReportNotice, validate_send_time
+from goals.daily_report import (
+    DEFAULT_SETTINGS,
+    REPORT_TIERS,
+    DailyReport,
+    ReportGoal,
+    ReportSettings,
+    validate_reflection,
+    validate_settings,
+)
 from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, SiteTarget, SyncLink
 from goals.validation import (
@@ -46,7 +54,7 @@ from goals.validation import (
 # 3: 서버와의 연결 칸(remote_id 등)과 동기화 보조 테이블을 더했다(docs/account-and-sync.md). 기존 목표는 모두 `ask`다.
 # 5: 목표의 기간(start_date·end_date, 둘 다 NULL이면 기간 없음)을 더했다. 기존 목표는 모두 기간 없음이다.
 # 4: 알림 규칙(goal_alerts)·알린 기록(goal_alert_log)·보고서 일정(goal_report_schedules)을 더했다. 새 테이블뿐이라 옛 파일은 열 때 테이블이 추가된다.
-# 6: 하루 보고서 알림(daily_report_notices)·보낸 기록(daily_report_sent)을 더했다. 4와 같이 새 테이블뿐이다.
+# 6: 하루 보고서 — 알림 설정(daily_report_settings)·보고서(daily_reports)·목표 칸(daily_report_goals)을 더했다. 4와 같이 새 테이블뿐이다.
 SCHEMA_VERSION = 6
 
 # sync_meta의 키: 동기화를 켰는지, 연결한 계정의 이메일(계정이 바뀌면 연결을 끊는 데 쓴다).
@@ -57,6 +65,7 @@ META_GENERATION = "sync_generation"
 # 이 PC의 기기 ID(에이전트가 적는다). 계정이 바뀌어도 같은 기기이므로 reset_sync가 지우지 않는다.
 META_DEVICE_ID = "device_id"
 
+_REPORT_TIERS_SQL = ", ".join(f"'{tier}'" for tier in REPORT_TIERS)
 _SYNC_STATES_SQL = ", ".join(f"'{state}'" for state in SYNC_STATES)
 
 # 연결 대상의 종류: 프로세스(`이름.exe`)와 사이트(`브라우저/도메인`). 종류 칸을 두되, CHECK로 허용 목록을 닫아
@@ -192,23 +201,63 @@ CREATE TABLE IF NOT EXISTS goal_report_schedules (
     CHECK ((frequency = 'monthly') = (day_of_month IS NOT NULL))
 );
 
--- 하루 보고서 알림: 목표마다 받을 시각 하나. 끄는 것은 지우는 것이다. 자정 직후(00:05 전)는 받지 않는다(어제 기록이 다 쓰이기 전).
-CREATE TABLE IF NOT EXISTS daily_report_notices (
-    goal_id INTEGER PRIMARY KEY REFERENCES goals(id) ON DELETE CASCADE,
-    send_time TEXT NOT NULL CHECK (send_time GLOB '[0-2][0-9]:[0-5][0-9]' AND send_time >= '00:05'),
-    created_at TEXT NOT NULL,
+-- 하루 보고서 알림 설정(앱 전체에 한 줄, docs/goals.md "하루 보고서"). 줄이 없으면 기본(켜짐, 09:00)이다.
+CREATE TABLE IF NOT EXISTS daily_report_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    send_time TEXT NOT NULL CHECK (send_time GLOB '[0-2][0-9]:[0-5][0-9]'),
     updated_at TEXT NOT NULL
 );
 
--- 보낸 하루 보고서: (목표, 보고서 날짜 = 어제)마다 한 번. 알림 설정이 아니라 목표에 묶는다 — 껐다 다시 켜도 같은 날 두 번 보내지 않고,
--- 문장 돌리기에 쓰는 기록(template_ids, JSON 배열)도 남는다.
-CREATE TABLE IF NOT EXISTS daily_report_sent (
-    goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-    report_day TEXT NOT NULL CHECK (report_day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-    template_ids TEXT NOT NULL CHECK (json_valid(template_ids) AND json_type(template_ids) = 'array'),
-    sent_at TEXT NOT NULL,
-    PRIMARY KEY (goal_id, report_day)
+-- 작성한 하루 보고서(하루에 하나). 작성한 뒤 바꿀 수 있는 것은 회고와 알린 시각(처음 한 번)뿐이다. 지우지 않는다.
+CREATE TABLE IF NOT EXISTS daily_reports (
+    day TEXT PRIMARY KEY CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    written_at TEXT NOT NULL,
+    notified_at TEXT,
+    reflection TEXT CHECK (reflection IS NULL OR (typeof(reflection) = 'text' AND length(reflection) BETWEEN 1 AND 2000)),
+    reflection_updated_at TEXT
 );
+
+-- 보고서의 목표 칸(작성할 때의 값 그대로). 목표를 지워도 남도록 goals에 외래 키를 두지 않는다 — 이름도 작성 때의 것이다.
+CREATE TABLE IF NOT EXISTS daily_report_goals (
+    day TEXT NOT NULL REFERENCES daily_reports(day),
+    goal_id INTEGER NOT NULL,
+    position INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position >= 0),
+    goal_name TEXT NOT NULL,
+    minutes INTEGER NOT NULL CHECK (typeof(minutes) = 'integer' AND minutes >= 0),
+    target_minutes INTEGER NOT NULL CHECK (typeof(target_minutes) = 'integer' AND target_minutes >= 0),
+    tier TEXT NOT NULL CHECK (tier IN ({_REPORT_TIERS_SQL})),
+    streak INTEGER NOT NULL CHECK (typeof(streak) = 'integer' AND streak >= 0),
+    sentence TEXT NOT NULL,
+    template_ids TEXT NOT NULL CHECK (json_valid(template_ids) AND json_type(template_ids) = 'array'),
+    links TEXT NOT NULL CHECK (json_valid(links) AND json_type(links) = 'array'),
+    PRIMARY KEY (day, goal_id),
+    UNIQUE (day, position)
+);
+
+-- 작성한 보고서는 바꾸지 않는다(마지막 방어선 — 코드도 고치는 길을 두지 않는다).
+CREATE TRIGGER IF NOT EXISTS daily_report_goals_no_update BEFORE UPDATE ON daily_report_goals
+BEGIN
+    SELECT RAISE(ABORT, 'daily report goals are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS daily_report_goals_no_delete BEFORE DELETE ON daily_report_goals
+BEGIN
+    SELECT RAISE(ABORT, 'daily report goals are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS daily_reports_no_delete BEFORE DELETE ON daily_reports
+BEGIN
+    SELECT RAISE(ABORT, 'daily reports are not deleted');
+END;
+CREATE TRIGGER IF NOT EXISTS daily_reports_fixed_columns BEFORE UPDATE OF day, written_at ON daily_reports
+WHEN NEW.day IS NOT OLD.day OR NEW.written_at IS NOT OLD.written_at
+BEGIN
+    SELECT RAISE(ABORT, 'daily report day and written_at are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS daily_reports_notified_once BEFORE UPDATE OF notified_at ON daily_reports
+WHEN OLD.notified_at IS NOT NULL AND NEW.notified_at IS NOT OLD.notified_at
+BEGIN
+    SELECT RAISE(ABORT, 'daily report notified_at is set once');
+END;
 """
 
 
@@ -793,90 +842,115 @@ class GoalStore:
             if self._conn.execute("DELETE FROM goal_report_schedules WHERE goal_id = ?", (goal_id,)).rowcount == 0:
                 raise GoalNotFoundError(goal_id)
 
-    # --- 하루 보고서 알림(docs/goals.md "하루 보고서 알림") ---
-    # 이 PC에만 저장된다(서버로 보내지 않는다). 목표를 지우면 설정과 보낸 기록이 함께 지워진다.
+    # --- 하루 보고서(docs/goals.md "하루 보고서") ---
+    # 이 PC에만 저장된다(서버로 보내지 않는다). 작성한 보고서는 바꾸지 않는다 — 바꿀 수 있는 것은 회고와 알린 시각(처음 한 번)뿐이다.
 
-    _NOTICE_COLUMNS = "goal_id, send_time, created_at, updated_at"
+    def report_settings(self) -> ReportSettings:
+        """앱 전체의 보고서 알림 설정. 한 번도 정하지 않았으면 기본값(켜짐, 09:00, updated_at None)."""
+        row = self._conn.execute("SELECT enabled, send_time, updated_at FROM daily_report_settings WHERE id = 1").fetchone()
+        if row is None:
+            return DEFAULT_SETTINGS
+        enabled, send_time, updated_at = row
+        return ReportSettings(bool(enabled), send_time, updated_at)
 
-    def report_notice(self, goal_id: int) -> DailyReportNotice | None:
-        """목표의 하루 보고서 알림(없으면 None = 꺼짐)."""
-        row = self._conn.execute(f"SELECT {self._NOTICE_COLUMNS} FROM daily_report_notices WHERE goal_id = ?", (goal_id,)).fetchone()
-        return None if row is None else DailyReportNotice(*row)
-
-    def list_report_notices(self) -> list[DailyReportNotice]:
-        """켜진 하루 보고서 알림들(목표 id 순) — 알림 에이전트가 주기마다 읽는다."""
-        rows = self._conn.execute(f"SELECT {self._NOTICE_COLUMNS} FROM daily_report_notices ORDER BY goal_id").fetchall()
-        return [DailyReportNotice(*row) for row in rows]
-
-    def set_report_notice(self, goal_id: int, *, send_time: Any) -> DailyReportNotice:
-        """목표의 하루 보고서 알림을 켜거나 받을 시각을 바꾼다. 처음 켠 시각(created_at)은 바꿔도 그대로다.
-
-        입력 오류와 **연결(프로세스·사이트)이 하나도 없는 목표**는 GoalValidationError — 잴 수 있는 시간이 없어 보고서가 늘 빈다. 없는 목표는 GoalNotFoundError.
-        """
-        spec = validate_send_time(send_time)
+    def set_report_settings(self, *, enabled: Any, send_time: Any) -> ReportSettings:
+        """보고서 알림을 켜고 끄거나 받을 시각을 바꾼다(아무 시각이나). 입력 오류는 GoalValidationError."""
+        spec = validate_settings(enabled=enabled, send_time=send_time)
         with self._write():
-            goal = self.get(goal_id)
-            if goal is None:
-                raise GoalNotFoundError(goal_id)
-            if not goal.processes and not goal.sites:
-                raise GoalValidationError(
-                    [FieldError("goal", "no_targets", "프로세스나 사이트를 연결한 목표에만 보고서 알림을 켤 수 있습니다.")]
-                )
-            now = self._timestamp()
             self._conn.execute(
-                "INSERT INTO daily_report_notices (goal_id, send_time, created_at, updated_at) VALUES (?, ?, ?, ?) "
-                "ON CONFLICT(goal_id) DO UPDATE SET send_time = excluded.send_time, updated_at = excluded.updated_at",
-                (goal_id, spec, now, now),
+                "INSERT INTO daily_report_settings (id, enabled, send_time, updated_at) VALUES (1, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, send_time = excluded.send_time, updated_at = excluded.updated_at",
+                (int(spec.enabled), spec.send_time, self._timestamp()),
             )
-            saved = self.report_notice(goal_id)
+        return self.report_settings()
+
+    def daily_report(self, day: date) -> DailyReport | None:
+        """그날의 보고서(작성하지 않았으면 None)."""
+        row = self._conn.execute(
+            "SELECT written_at, notified_at, reflection, reflection_updated_at FROM daily_reports WHERE day = ?", (day.isoformat(),)
+        ).fetchone()
+        if row is None:
+            return None
+        written_at, notified_at, reflection, reflection_updated_at = row
+        goal_rows = self._conn.execute(
+            "SELECT goal_id, goal_name, minutes, target_minutes, tier, streak, sentence, template_ids, links "
+            "FROM daily_report_goals WHERE day = ? ORDER BY position",
+            (day.isoformat(),),
+        ).fetchall()
+        goals = tuple(
+            ReportGoal(
+                goal_id, name, minutes, target, tier, streak, sentence,
+                tuple(json.loads(ids)), tuple((link_name, link_minutes) for link_name, link_minutes in json.loads(links)),
+            )
+            for goal_id, name, minutes, target, tier, streak, sentence, ids, links in goal_rows
+        )
+        return DailyReport(day, written_at, notified_at, reflection, reflection_updated_at, goals)
+
+    def daily_report_days(self) -> list[date]:
+        """작성한 보고서의 날짜들(새 날부터) — 화면의 보고서 목록."""
+        rows = self._conn.execute("SELECT day FROM daily_reports ORDER BY day DESC").fetchall()
+        return [date.fromisoformat(day) for (day,) in rows]
+
+    def write_daily_report(self, day: date, goals: Sequence[ReportGoal]) -> DailyReport:
+        """그날의 보고서를 작성한다 — **한 번만**. 이미 있으면 아무것도 바꾸지 않고 있는 것을 돌려준다(먼저 작성한 쪽이 이긴다).
+
+        notifier(받을 시각)와 hub(열 때)가 같은 날을 동시에 작성해도 한 트랜잭션 안에서 있는지 보고 쓰므로 하나만 남는다.
+        goals는 보고서에 실을 순서대로다(목표가 없는 날도 빈 보고서로 작성한다).
+        """
+        ids = [goal.goal_id for goal in goals]
+        if len(set(ids)) != len(ids):
+            raise ValueError("한 보고서에 같은 목표가 두 번 있다")
+        with self._write():
+            exists = self._conn.execute("SELECT 1 FROM daily_reports WHERE day = ?", (day.isoformat(),)).fetchone()
+            if exists is None:
+                self._conn.execute("INSERT INTO daily_reports (day, written_at) VALUES (?, ?)", (day.isoformat(), self._timestamp()))
+                self._conn.executemany(
+                    "INSERT INTO daily_report_goals (day, goal_id, position, goal_name, minutes, target_minutes, tier, streak, "
+                    "sentence, template_ids, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        (
+                            day.isoformat(), goal.goal_id, position, goal.goal_name, goal.minutes, goal.target_minutes, goal.tier,
+                            goal.streak, goal.sentence, json.dumps(list(goal.template_ids)),
+                            json.dumps([[name, minutes] for name, minutes in goal.links], ensure_ascii=False),
+                        )
+                        for position, goal in enumerate(goals)
+                    ],
+                )
+        written = self.daily_report(day)
+        assert written is not None
+        return written
+
+    def mark_report_notified(self, day: date) -> bool:
+        """그날의 보고서를 알렸다고 **먼저** 적는다. 처음 적으면 True — 호출부는 True일 때만 토스트를 띄운다(실패해도 그날은 다시 알리지 않는다).
+
+        보고서가 없거나 이미 알렸으면 False.
+        """
+        with self._write():
+            changed = self._conn.execute(
+                "UPDATE daily_reports SET notified_at = ? WHERE day = ? AND notified_at IS NULL", (self._timestamp(), day.isoformat())
+            ).rowcount
+        return changed == 1
+
+    def set_reflection(self, day: date, reflection: Any) -> DailyReport:
+        """그날 보고서의 회고를 쓰거나 고치거나 지운다(빈 글 = 지움). 보고서가 없으면 LookupError, 입력 오류는 GoalValidationError."""
+        text = validate_reflection(reflection)
+        with self._write():
+            changed = self._conn.execute(
+                "UPDATE daily_reports SET reflection = ?, reflection_updated_at = ? WHERE day = ?",
+                (text, self._timestamp(), day.isoformat()),
+            ).rowcount
+            if changed == 0:
+                raise LookupError(f"{day.isoformat()}의 보고서가 없습니다.")
+        saved = self.daily_report(day)
         assert saved is not None
         return saved
 
-    def delete_report_notice(self, goal_id: int) -> None:
-        """목표의 하루 보고서 알림을 끈다(지운다). 보낸 기록은 남긴다. 알림이 없으면 GoalNotFoundError."""
-        with self._write():
-            if self._conn.execute("DELETE FROM daily_report_notices WHERE goal_id = ?", (goal_id,)).rowcount == 0:
-                raise GoalNotFoundError(goal_id)
-
-    def report_history(self, goal_id: int) -> list[tuple[date, tuple[str, ...]]]:
-        """이 목표에 보낸 하루 보고서들 (보고서 날짜, 쓴 템플릿 id들), 날짜 순 — 문장 돌리기(summary.compose)의 입력이다."""
+    def report_template_history(self, goal_id: int) -> list[tuple[date, tuple[str, ...]]]:
+        """이 목표의 보고서 칸에 쓴 템플릿들 (보고서 날짜, 템플릿 id들), 날짜 순 — 문장 돌리기(summary.compose)의 입력이다."""
         rows = self._conn.execute(
-            "SELECT report_day, template_ids FROM daily_report_sent WHERE goal_id = ? ORDER BY report_day", (goal_id,)
+            "SELECT day, template_ids FROM daily_report_goals WHERE goal_id = ? ORDER BY day", (goal_id,)
         ).fetchall()
         return [(date.fromisoformat(day), tuple(json.loads(ids))) for day, ids in rows]
-
-    def report_sent(self, goal_id: int, report_day: date) -> bool:
-        """그날(보고서 날짜)의 보고서를 이미 보냈나."""
-        row = self._conn.execute(
-            "SELECT 1 FROM daily_report_sent WHERE goal_id = ? AND report_day = ?", (goal_id, report_day.isoformat())
-        ).fetchone()
-        return row is not None
-
-    def mark_report_sent(
-        self, goal_id: int, report_day: date, template_ids: Collection[str], evaluated: DailyReportNotice | None = None
-    ) -> bool:
-        """그날의 보고서를 보냈다고 **먼저** 적는다. 처음 적으면 True — 호출부는 True일 때만 알린다(실패해도 그날은 다시 보내지 않는다).
-
-        False인 경우: 이미 적혀 있다(다른 곳에서 먼저 보냄) / 알림이 꺼졌다 / evaluated(판단에 쓴 설정)와 지금 설정의 받을 시각이 다르다(다음 확인에서
-        바뀐 시각으로 다시 판단한다). 60일(SENT_KEEP_DAYS)이 지난 기록을 함께 지운다.
-        """
-        ids = list(template_ids)
-        if not ids or not all(isinstance(item, str) and item for item in ids):
-            raise ValueError("템플릿 id가 필요하다")
-        with self._write():
-            current = self.report_notice(goal_id)
-            if current is None:
-                return False
-            if evaluated is not None and current.send_time != evaluated.send_time:
-                return False
-            inserted = self._conn.execute(
-                "INSERT OR IGNORE INTO daily_report_sent (goal_id, report_day, template_ids, sent_at) VALUES (?, ?, ?, ?)",
-                (goal_id, report_day.isoformat(), json.dumps(ids), self._timestamp()),
-            ).rowcount
-            self._conn.execute(
-                "DELETE FROM daily_report_sent WHERE report_day < ?", ((report_day - timedelta(days=SENT_KEEP_DAYS)).isoformat(),)
-            )
-        return inserted == 1
 
     # --- 서버와의 연결(docs/account-and-sync.md) ---
     # 아래 메서드는 동기화(goalsync)와 hub의 확인 창이 쓴다. 서버로 가는 칸(이름·목표 시간·요일)만 다루고,

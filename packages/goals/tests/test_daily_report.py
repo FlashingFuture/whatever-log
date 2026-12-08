@@ -1,4 +1,4 @@
-"""하루 보고서 알림: 받을 시각 검증·저장, 보낸 기록, 그날이 어떤 날인지(하루 스냅샷), 연속 달성 세기."""
+"""하루 보고서: 앱 전체 알림 설정, 한 번만 작성하고 바꾸지 않는 보고서, 회고, 그날이 어떤 날인지(하루 스냅샷), 연속 달성 세기."""
 
 import sqlite3
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -9,14 +9,17 @@ from goals import (
     DAY_OFF,
     DAY_OUTSIDE,
     DAY_TARGET,
+    DEFAULT_SETTINGS,
+    MAX_REFLECTION_LENGTH,
     STREAK_COUNT_LIMIT,
     STREAK_MET,
     STREAK_MISSED,
     STREAK_SKIP,
     STREAK_STOP,
-    GoalNotFoundError,
     GoalStore,
     GoalValidationError,
+    ReportGoal,
+    ReportSettings,
     count_streak,
     report_day,
 )
@@ -25,6 +28,7 @@ from goals.store import SCHEMA_VERSION
 KST = timezone(timedelta(hours=9))
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 WEEKDAYS = [0, 1, 2, 3, 4]
+DAY = date(2026, 11, 4)
 
 
 class _Clock:
@@ -58,131 +62,183 @@ def _field_errors(call):
     return {(error.field, error.code) for error in caught.value.errors}
 
 
-# --- 받을 시각 ---
+def _card(goal_id=1, name="공부", minutes=45, **kw):
+    values = {
+        "goal_id": goal_id,
+        "goal_name": name,
+        "minutes": minutes,
+        "target_minutes": 60,
+        "tier": "close",
+        "streak": 0,
+        "sentence": "조금만 더 했으면 채웠어요.",
+        "template_ids": ("close.03",),
+        "links": (("Code.exe", 40), ("Notion.exe", 5)),
+    }
+    values.update(kw)
+    return ReportGoal(**values)
 
 
-def test_a_notice_is_stored_with_only_a_send_time(store) -> None:
-    goal = _goal(store)
-    saved = store.set_report_notice(goal.id, send_time="08:30")
-
-    assert (saved.goal_id, saved.send_time) == (goal.id, "08:30")
-    assert store.report_notice(goal.id) == saved
-    assert store.list_report_notices() == [saved]
+def _raw(store):
+    return store._conn  # 트리거(마지막 방어선)를 코드 밖에서 시험한다
 
 
-def test_changing_the_time_keeps_when_it_was_turned_on(store, clock) -> None:
-    goal = _goal(store)
-    first = store.set_report_notice(goal.id, send_time="08:30")
+# --- 알림 설정(앱 전체) ---
+
+
+def test_without_any_setting_the_notice_is_on_at_nine(store) -> None:
+    assert store.report_settings() == DEFAULT_SETTINGS == ReportSettings(True, "09:00", None)
+
+
+def test_settings_can_be_any_time_and_turned_off(store, clock) -> None:
+    saved = store.set_report_settings(enabled=False, send_time="00:00")
+    assert (saved.enabled, saved.send_time, saved.updated_at) == (False, "00:00", clock.now.isoformat())
     clock.now += timedelta(hours=1)
-    changed = store.set_report_notice(goal.id, send_time="21:00")
+    again = store.set_report_settings(enabled=True, send_time="23:59")
+    assert (again.enabled, again.send_time, again.updated_at) == (True, "23:59", clock.now.isoformat())
 
-    assert changed.send_time == "21:00"
-    assert changed.created_at == first.created_at and changed.updated_at != first.updated_at
+
+@pytest.mark.parametrize(
+    ("enabled", "send_time", "expected"),
+    [
+        (1, "09:00", {("enabled", "type")}),
+        (True, "9:00", {("send_time", "format")}),
+        (True, "24:00", {("send_time", "format")}),
+        (True, None, {("send_time", "type")}),
+        ("yes", 900, {("enabled", "type"), ("send_time", "type")}),
+    ],
+)
+def test_bad_settings_are_refused_all_at_once(store, enabled, send_time, expected) -> None:
+    assert _field_errors(lambda: store.set_report_settings(enabled=enabled, send_time=send_time)) == expected
+    assert store.report_settings() == DEFAULT_SETTINGS
+
+
+# --- 작성 ---
+
+
+def test_a_report_is_written_with_its_cards_in_order(store, clock) -> None:
+    cards = [_card(2, "운동", tier="off_day", target_minutes=0, links=()), _card(1, "공부")]
+    report = store.write_daily_report(DAY, cards)
+    assert report.day == DAY and report.written_at == clock.now.isoformat()
+    assert report.notified_at is None and report.reflection is None
+    assert report.goals == tuple(cards)
+    assert store.daily_report(DAY) == report
+    assert store.daily_report(DAY + timedelta(days=1)) is None
+
+
+def test_a_day_without_goals_is_written_as_an_empty_report(store) -> None:
+    assert store.write_daily_report(DAY, []).goals == ()
+
+
+def test_the_first_writer_wins(store, clock) -> None:
+    first = store.write_daily_report(DAY, [_card(minutes=45)])
+    clock.now += timedelta(hours=1)
+    second = store.write_daily_report(DAY, [_card(minutes=99)])
+    assert second == first
+
+
+def test_a_goal_appears_once_per_report(store) -> None:
+    with pytest.raises(ValueError):
+        store.write_daily_report(DAY, [_card(1), _card(1)])
+    assert store.daily_report(DAY) is None
+
+
+def test_written_days_are_listed_newest_first(store) -> None:
+    for day in (date(2026, 11, 2), date(2026, 11, 4), date(2026, 11, 3)):
+        store.write_daily_report(day, [])
+    assert store.daily_report_days() == [date(2026, 11, 4), date(2026, 11, 3), date(2026, 11, 2)]
+
+
+def test_deleting_or_renaming_the_goal_keeps_the_report(store) -> None:
+    goal = _goal(store)
+    store.write_daily_report(DAY, [_card(goal.id, "공부")])
+    store.update(goal.id, name="독서", daily_target_minutes=30, weekdays=ALL_DAYS, processes=["Code.exe"], known_processes=["Code.exe"])
+    store.delete(goal.id)
+    assert store.daily_report(DAY).goals[0].goal_name == "공부"
+
+
+def test_the_database_refuses_to_change_a_written_report(store) -> None:
+    store.write_daily_report(DAY, [_card()])
+    conn = _raw(store)
+    for statement in (
+        "UPDATE daily_report_goals SET minutes = 60",
+        "DELETE FROM daily_report_goals",
+        "DELETE FROM daily_reports",
+        "UPDATE daily_reports SET written_at = 'x'",
+        "UPDATE daily_reports SET day = '2026-11-03'",
+    ):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(statement)
+    assert store.daily_report(DAY).goals[0].minutes == 45
+
+
+def test_template_history_follows_the_goal_across_reports(store) -> None:
+    store.write_daily_report(date(2026, 11, 3), [_card(1, template_ids=("close.01", "streak.02")), _card(2)])
+    store.write_daily_report(DAY, [_card(1, template_ids=("achieved.05",))])
+    assert store.report_template_history(1) == [
+        (date(2026, 11, 3), ("close.01", "streak.02")),
+        (DAY, ("achieved.05",)),
+    ]
+    assert store.report_template_history(3) == []
+
+
+# --- 알림 ---
+
+
+def test_a_report_is_notified_once(store, clock) -> None:
+    assert store.mark_report_notified(DAY) is False  # 아직 작성하지 않았다
+    store.write_daily_report(DAY, [_card()])
+    assert store.mark_report_notified(DAY) is True
+    assert store.daily_report(DAY).notified_at == clock.now.isoformat()
+    assert store.mark_report_notified(DAY) is False
+
+
+def test_the_database_sets_notified_at_only_once(store) -> None:
+    store.write_daily_report(DAY, [])
+    store.mark_report_notified(DAY)
+    with pytest.raises(sqlite3.IntegrityError):
+        _raw(store).execute("UPDATE daily_reports SET notified_at = 'x'")
+
+
+# --- 회고 ---
+
+
+def test_the_reflection_is_the_only_thing_that_changes(store, clock) -> None:
+    written = store.write_daily_report(DAY, [_card()])
+    clock.now += timedelta(hours=2)
+    saved = store.set_reflection(DAY, "오전에 집중이 잘 됐다.\n오후엔 회의가 많았다.")
+    assert saved.reflection == "오전에 집중이 잘 됐다.\n오후엔 회의가 많았다."
+    assert saved.reflection_updated_at == clock.now.isoformat()
+    assert (saved.written_at, saved.goals) == (written.written_at, written.goals)
+
+
+@pytest.mark.parametrize("empty", [None, "", "  \n"])
+def test_an_empty_reflection_clears_it(store, empty) -> None:
+    store.write_daily_report(DAY, [])
+    store.set_reflection(DAY, "남길 말")
+    assert store.set_reflection(DAY, empty).reflection is None
 
 
 @pytest.mark.parametrize(
     ("value", "code"),
-    [("00:00", "too_early"), ("00:04", "too_early"), ("8:30", "format"), ("24:00", "format"), ("٠٨:٣٠", "format"), (830, "type"), (None, "type")],
+    [(123, "type"), ("가" * (MAX_REFLECTION_LENGTH + 1), "too_long"), ("벨\x07", "control"), ("널\x00", "control")],
 )
-def test_a_bad_send_time_is_refused(store, value, code) -> None:
-    goal = _goal(store)
-    assert _field_errors(lambda: store.set_report_notice(goal.id, send_time=value)) == {("send_time", code)}
+def test_a_bad_reflection_is_refused(store, value, code) -> None:
+    store.write_daily_report(DAY, [])
+    assert _field_errors(lambda: store.set_reflection(DAY, value)) == {("reflection", code)}
 
 
-def test_the_earliest_allowed_time_is_five_past_midnight(store) -> None:
-    goal = _goal(store)
-    assert store.set_report_notice(goal.id, send_time="00:05").send_time == "00:05"
+def test_the_longest_reflection_and_tabs_are_kept(store) -> None:
+    store.write_daily_report(DAY, [])
+    assert store.set_reflection(DAY, "가" * MAX_REFLECTION_LENGTH).reflection == "가" * MAX_REFLECTION_LENGTH
+    assert store.set_reflection(DAY, "할 일\t끝\r\n").reflection == "할 일\t끝\r\n"
 
 
-def test_a_goal_without_any_link_cannot_have_a_notice(store) -> None:
-    goal = _goal(store, processes=())
-    assert _field_errors(lambda: store.set_report_notice(goal.id, send_time="08:30")) == {("goal", "no_targets")}
+def test_a_reflection_needs_a_written_report(store) -> None:
+    with pytest.raises(LookupError):
+        store.set_reflection(DAY, "아직 없는 보고서")
 
 
-def test_an_unknown_goal_is_not_found(store) -> None:
-    with pytest.raises(GoalNotFoundError):
-        store.set_report_notice(999, send_time="08:30")
-    with pytest.raises(GoalNotFoundError):
-        store.delete_report_notice(999)
-
-
-def test_turning_off_deletes_the_notice(store) -> None:
-    goal = _goal(store)
-    store.set_report_notice(goal.id, send_time="08:30")
-    store.delete_report_notice(goal.id)
-
-    assert store.report_notice(goal.id) is None
-    with pytest.raises(GoalNotFoundError):
-        store.delete_report_notice(goal.id)
-
-
-def test_the_database_refuses_an_early_time_even_without_validation(store, tmp_path) -> None:
-    goal = _goal(store)
-    raw = sqlite3.connect(tmp_path / "goals.db")
-    with pytest.raises(sqlite3.IntegrityError):
-        raw.execute("INSERT INTO daily_report_notices VALUES (?, '00:01', 'x', 'x')", (goal.id,))
-    raw.close()
-
-
-# --- 보낸 기록 ---
-
-
-def test_a_report_is_marked_once_per_goal_and_day(store) -> None:
-    goal = _goal(store)
-    notice = store.set_report_notice(goal.id, send_time="08:30")
-    day = date(2026, 11, 4)
-
-    assert store.mark_report_sent(goal.id, day, ["main.close.01"], notice) is True
-    assert store.mark_report_sent(goal.id, day, ["main.close.02"], notice) is False
-    assert store.report_sent(goal.id, day)
-    assert store.report_history(goal.id) == [(day, ("main.close.01",))]
-
-
-def test_turning_off_and_on_again_keeps_the_sent_records(store) -> None:
-    goal = _goal(store)
-    store.set_report_notice(goal.id, send_time="08:30")
-    store.mark_report_sent(goal.id, date(2026, 11, 4), ["main.low.03", "sub.top_target.01"])
-    store.delete_report_notice(goal.id)
-    store.set_report_notice(goal.id, send_time="09:00")
-
-    assert store.report_sent(goal.id, date(2026, 11, 4))  # 같은 날 두 번 보내지 않는다
-    assert store.report_history(goal.id) == [(date(2026, 11, 4), ("main.low.03", "sub.top_target.01"))]
-
-
-def test_nothing_is_marked_when_the_notice_is_off_or_its_time_changed(store) -> None:
-    goal = _goal(store)
-    assert store.mark_report_sent(goal.id, date(2026, 11, 4), ["main.none.00"]) is False  # 꺼져 있다
-
-    evaluated = store.set_report_notice(goal.id, send_time="08:30")
-    store.set_report_notice(goal.id, send_time="21:00")  # 판단한 뒤에 시각이 바뀌었다
-    assert store.mark_report_sent(goal.id, date(2026, 11, 4), ["main.none.00"], evaluated) is False
-    assert not store.report_sent(goal.id, date(2026, 11, 4))
-
-
-def test_old_sent_records_are_pruned(store) -> None:
-    goal = _goal(store)
-    store.set_report_notice(goal.id, send_time="08:30")
-    store.mark_report_sent(goal.id, date(2026, 9, 1), ["main.none.00"])
-    store.mark_report_sent(goal.id, date(2026, 11, 4), ["main.none.01"])
-
-    assert [day for day, _ in store.report_history(goal.id)] == [date(2026, 11, 4)]
-
-
-@pytest.mark.parametrize("ids", [[], [""], [3]])
-def test_template_ids_are_required(store, ids) -> None:
-    goal = _goal(store)
-    store.set_report_notice(goal.id, send_time="08:30")
-    with pytest.raises(ValueError):
-        store.mark_report_sent(goal.id, date(2026, 11, 4), ids)
-
-
-def test_deleting_the_goal_deletes_its_notice_and_records(store) -> None:
-    goal = _goal(store)
-    store.set_report_notice(goal.id, send_time="08:30")
-    store.mark_report_sent(goal.id, date(2026, 11, 4), ["main.none.00"])
-    store.delete(goal.id)
-
-    assert store.list_report_notices() == [] and store.report_history(goal.id) == []
+# --- 스키마 ---
 
 
 def test_a_version_5_database_gets_the_new_tables(tmp_path, clock) -> None:
@@ -190,15 +246,20 @@ def test_a_version_5_database_gets_the_new_tables(tmp_path, clock) -> None:
     with GoalStore(path, now=clock):
         pass
     raw = sqlite3.connect(path)
-    raw.execute("DROP TABLE daily_report_notices")
-    raw.execute("DROP TABLE daily_report_sent")
+    for trigger in ("daily_report_goals_no_update", "daily_report_goals_no_delete", "daily_reports_no_delete",
+                    "daily_reports_fixed_columns", "daily_reports_notified_once"):
+        raw.execute(f"DROP TRIGGER {trigger}")
+    for table in ("daily_report_goals", "daily_reports", "daily_report_settings"):
+        raw.execute(f"DROP TABLE {table}")
     raw.execute("PRAGMA user_version = 5")
     raw.commit()
     raw.close()
 
     with GoalStore(path, now=clock) as reopened:
-        goal = _goal(reopened)
-        assert reopened.set_report_notice(goal.id, send_time="08:30").send_time == "08:30"
+        assert reopened.report_settings() == DEFAULT_SETTINGS
+        reopened.write_daily_report(DAY, [_card()])
+        with pytest.raises(sqlite3.IntegrityError):
+            _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
     assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (6,)
 
 
