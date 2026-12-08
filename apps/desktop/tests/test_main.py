@@ -73,8 +73,21 @@ def test_build_is_served_without_stderr(tmp_path, monkeypatch) -> None:
         assert response.status == 200
         assert "ok" in response.read().decode("utf-8")
     with pytest.raises(urllib.error.HTTPError) as missing:
-        urllib.request.urlopen(url + "missing.js", timeout=2)
+        urllib.request.urlopen(url + "missing.js?v=1", timeout=2)
     assert missing.value.code == 404
+
+
+def test_missing_file_is_logged_with_its_path(tmp_path, caplog) -> None:
+    """콘솔 없는 창에서는 hub-supervisor.log가 유일한 단서다 — 404가 나면 어느 화면 파일이 없는지(쿼리 제외) 남겨야 한다."""
+    from desktop.__main__ import _serve_dist
+
+    url = _serve_dist(tmp_path)
+
+    with caplog.at_level("WARNING", logger="desktop.hub_supervisor"):
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(url + "assets/missing.js?v=1", timeout=2)
+
+    assert any("'/assets/missing.js'" in message and "v=1" not in message for message in caplog.messages)
 
 
 def test_wait_for_hub_port_returns_once_port_is_listening() -> None:
