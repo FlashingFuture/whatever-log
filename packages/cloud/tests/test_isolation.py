@@ -38,6 +38,7 @@ LOCAL_MODULES = [
     "desktop.__main__",
     "notifier.__main__",
     "summary.compose",
+    "reports.writer",
 ]
 
 

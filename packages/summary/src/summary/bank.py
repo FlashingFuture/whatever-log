@@ -43,19 +43,12 @@ STREAK_MARK = "이 PC"
 # 틀(layouts)마다 쓸 수 있는 슬롯
 LAYOUT_SLOTS: Mapping[str, Mapping[str, frozenset[str]]] = MappingProxyType(
     {
-        "notice": MappingProxyType(
-            {
-                "title": frozenset({"goal", "rate"}),
-                "title_off_day": frozenset({"goal", "minutes"}),
-                "numbers": frozenset({"minutes", "target"}),
-                "numbers_off_day": frozenset({"minutes"}),
-            }
-        ),
+        "notice": MappingProxyType({"title": frozenset(), "body": frozenset({"count"})}),  # 준비됐다는 알림 — 목표 이름·시간은 싣지 않는다
         "app": MappingProxyType(
             {
-                "heading": frozenset(),
-                "numbers": frozenset({"minutes", "device", "target", "rate"}),
-                "numbers_off_day": frozenset({"minutes", "device"}),
+                "numbers": frozenset({"minutes", "target", "rate"}),  # 보고서 칸의 숫자 줄(이 PC)
+                "numbers_off_day": frozenset({"minutes"}),
+                "total": frozenset({"total"}),  # 보고서 밖의 참고 줄(모든 기기 합계, 화면을 열 때 읽는다)
                 "note_local": frozenset(),
                 "note_incomplete": frozenset(),
             }

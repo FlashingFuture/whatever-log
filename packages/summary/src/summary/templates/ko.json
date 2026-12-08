@@ -14,17 +14,15 @@
   },
   "layouts": {
     "notice": {
-      "title": "'{goal}' 어제 {rate}% (이 PC)",
-      "title_off_day": "'{goal}' 어제 {minutes} (이 PC)",
-      "numbers": "이 PC {minutes} · 목표 {target}",
-      "numbers_off_day": "이 PC {minutes} · 목표 없는 날"
+      "title": "어제 보고서가 준비됐어요",
+      "body": "목표 {count}개의 하루를 정리했어요. 눌러서 보고, 회고도 남겨 보세요."
     },
     "app": {
-      "heading": "어제 보고서",
-      "numbers": "전체 {minutes} · 이 PC {device} · 목표 {target} ({rate}%)",
-      "numbers_off_day": "전체 {minutes} · 이 PC {device} · 목표 없는 날",
-      "note_local": "이 PC 기준이에요.",
-      "note_incomplete": "전체는 아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해지고, 단계와 문장은 이 PC 기록 기준이에요."
+      "numbers": "이 PC {minutes} · 목표 {target} ({rate}%)",
+      "numbers_off_day": "이 PC {minutes} · 목표 없는 날",
+      "total": "모든 기기 합계 {total}",
+      "note_local": "이 PC의 기록만 있어요.",
+      "note_incomplete": "아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해져요."
     }
   },
   "main": {

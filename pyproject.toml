@@ -12,6 +12,7 @@ members = [
     "packages/common",
     "packages/goals",
     "packages/goalsync",
+    "packages/reports",
     "packages/summary",
     "packages/supervision",
 ]
@@ -36,6 +37,7 @@ testpaths = [
     "packages/common/tests",
     "packages/goals/tests",
     "packages/goalsync/tests",
+    "packages/reports/tests",
     "packages/summary/tests",
     "packages/supervision/tests",
     "scripts/tests",
