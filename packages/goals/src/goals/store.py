@@ -55,6 +55,7 @@ from goals.validation import (
 # 5: 목표의 기간(start_date·end_date, 둘 다 NULL이면 기간 없음)을 더했다. 기존 목표는 모두 기간 없음이다.
 # 4: 알림 규칙(goal_alerts)·알린 기록(goal_alert_log)·보고서 일정(goal_report_schedules)을 더했다. 새 테이블뿐이라 옛 파일은 열 때 테이블이 추가된다.
 # 6: 하루 보고서 — 알림 설정(daily_report_settings)·보고서(daily_reports)·목표 칸(daily_report_goals)을 더했다. 4와 같이 새 테이블뿐이다.
+#    보고서 두 테이블에는 고치기·지우기를 막는 트리거가 있다 — 나중에 이 테이블을 다시 만들 때(새 테이블로 복사한 뒤 DROP)는 트리거부터 지워야 한다.
 SCHEMA_VERSION = 6
 
 # sync_meta의 키: 동기화를 켰는지, 연결한 계정의 이메일(계정이 바뀌면 연결을 끊는 데 쓴다).
@@ -857,11 +858,14 @@ class GoalStore:
         """보고서 알림을 켜고 끄거나 받을 시각을 바꾼다(아무 시각이나). 입력 오류는 GoalValidationError."""
         spec = validate_settings(enabled=enabled, send_time=send_time)
         with self._write():
-            self._conn.execute(
-                "INSERT INTO daily_report_settings (id, enabled, send_time, updated_at) VALUES (1, ?, ?, ?) "
-                "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, send_time = excluded.send_time, updated_at = excluded.updated_at",
-                (int(spec.enabled), spec.send_time, self._timestamp()),
-            )
+            # 지금과 같은 값(처음이면 기본값)이면 적지 않는다 — updated_at이 바뀌면 받을 시각이 지난 날의 알림이 건너뛰어진다.
+            current = self.report_settings()
+            if (current.enabled, current.send_time) != (spec.enabled, spec.send_time):
+                self._conn.execute(
+                    "INSERT INTO daily_report_settings (id, enabled, send_time, updated_at) VALUES (1, ?, ?, ?) "
+                    "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, send_time = excluded.send_time, updated_at = excluded.updated_at",
+                    (int(spec.enabled), spec.send_time, self._timestamp()),
+                )
         return self.report_settings()
 
     def daily_report(self, day: date) -> DailyReport | None:
@@ -886,16 +890,11 @@ class GoalStore:
         )
         return DailyReport(day, written_at, notified_at, reflection, reflection_updated_at, goals)
 
-    def daily_report_days(self) -> list[date]:
-        """작성한 보고서의 날짜들(새 날부터) — 화면의 보고서 목록."""
-        rows = self._conn.execute("SELECT day FROM daily_reports ORDER BY day DESC").fetchall()
-        return [date.fromisoformat(day) for (day,) in rows]
-
     def write_daily_report(self, day: date, goals: Sequence[ReportGoal]) -> DailyReport:
         """그날의 보고서를 작성한다 — **한 번만**. 이미 있으면 아무것도 바꾸지 않고 있는 것을 돌려준다(먼저 작성한 쪽이 이긴다).
 
         notifier(받을 시각)와 hub(열 때)가 같은 날을 동시에 작성해도 한 트랜잭션 안에서 있는지 보고 쓰므로 하나만 남는다.
-        goals는 보고서에 실을 순서대로다(목표가 없는 날도 빈 보고서로 작성한다).
+        goals는 보고서에 실을 순서대로다. 빈 목록도 받지만, 작성하는 쪽(`reports.write_report`)은 들어갈 목표가 없으면 부르지 않는다.
         """
         ids = [goal.goal_id for goal in goals]
         if len(set(ids)) != len(ids):

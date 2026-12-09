@@ -136,7 +136,7 @@ def test_days_outside_the_window_are_not_written(server, day) -> None:
     body = _report(server, day)
     assert body["status"] == "out_of_range" and body["report"] is None
     with GoalStore(server["goals_db"]) as store:
-        assert store.daily_report_days() == []
+        assert store.daily_report(day) is None
 
 
 def test_a_written_report_stays_visible_after_the_window_moves(server) -> None:

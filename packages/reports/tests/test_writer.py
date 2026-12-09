@@ -132,7 +132,7 @@ def test_only_goals_inside_their_period_are_included(store, recorder_db, clock) 
 def test_a_day_without_any_goal_is_not_written(store, recorder_db) -> None:
     _goal(store, processes=())
     assert _write(store, recorder_db) is None
-    assert store.daily_report_days() == []
+    assert store.daily_report(DAY) is None
 
 
 # --- 연속 달성 ---
@@ -162,6 +162,17 @@ def test_the_streak_stops_at_the_day_the_goal_was_created(store, recorder_db) ->
     assert _write(store, recorder_db).goals[0].streak == 5  # 10-31은 목표를 만들기 전
 
 
+def test_the_streak_continues_from_the_previous_report_without_measuring_again(store, recorder_db, tmp_path) -> None:
+    _goal(store, processes=("Code.exe",))
+    _record(recorder_db, [(date(2026, 11, d), "Code.exe", 10, 20) for d in range(1, 5)])
+    assert _write(store, recorder_db, day=date(2026, 11, 4)).goals[0].streak == 4
+
+    only_today = tmp_path / "only-today.db"  # 어제까지의 기록이 없어도 어제 보고서의 "4일"을 이어 받는다
+    open_db(only_today).close()
+    _record(only_today, [(DAY, "Code.exe", 10, 20)])
+    assert _write(store, only_today).goals[0].streak == 5
+
+
 def test_a_missed_day_has_no_streak(store, recorder_db) -> None:
     _goal(store, processes=("Code.exe",))
     _record(recorder_db, [(date(2026, 11, 4), "Code.exe", 10, 20), (DAY, "Code.exe", 2, 20)])
@@ -182,6 +193,13 @@ def test_the_report_is_written_once_and_not_measured_again(store, recorder_db, t
     assert _write(store, recorder_db) == first
     assert write_report(store, tmp_path / "없는.db", DAY, now=NEXT_MORNING, tz=KST) == first  # 있으면 기록 DB를 열지 않는다
     assert first.goals[0].goal_name == "공부" and first.goals[0].minutes == 4
+
+
+def test_a_report_written_later_uses_the_name_the_goal_had_that_day(store, recorder_db, clock) -> None:
+    goal = _goal(store)
+    clock.now = NEXT_MORNING  # 그날이 지난 뒤에 이름을 바꿨다(그날까지의 하루 스냅샷이 남는다)
+    store.update(goal.id, name="독서", daily_target_minutes=10, weekdays=ALL_DAYS, processes=["Code.exe", "Notion.exe"], known_processes=["Code.exe", "Notion.exe"])
+    assert _write(store, recorder_db).goals[0].goal_name == "공부"
 
 
 def test_an_unreadable_recorder_db_writes_nothing(store, tmp_path) -> None:

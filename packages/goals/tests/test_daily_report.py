@@ -97,6 +97,14 @@ def test_settings_can_be_any_time_and_turned_off(store, clock) -> None:
     assert (again.enabled, again.send_time, again.updated_at) == (True, "23:59", clock.now.isoformat())
 
 
+def test_saving_the_same_settings_again_changes_nothing(store, clock) -> None:
+    # 바꾼 시각(updated_at)이 움직이면 받을 시각이 지난 날의 알림이 건너뛰어진다 — 같은 값이면 그대로 둔다(처음 저장이 기본값과 같을 때도).
+    assert store.set_report_settings(enabled=True, send_time="09:00") == DEFAULT_SETTINGS
+    first = store.set_report_settings(enabled=True, send_time="21:00")
+    clock.now += timedelta(hours=1)
+    assert store.set_report_settings(enabled=True, send_time="21:00") == first
+
+
 @pytest.mark.parametrize(
     ("enabled", "send_time", "expected"),
     [
@@ -140,12 +148,6 @@ def test_a_goal_appears_once_per_report(store) -> None:
     with pytest.raises(ValueError):
         store.write_daily_report(DAY, [_card(1), _card(1)])
     assert store.daily_report(DAY) is None
-
-
-def test_written_days_are_listed_newest_first(store) -> None:
-    for day in (date(2026, 11, 2), date(2026, 11, 4), date(2026, 11, 3)):
-        store.write_daily_report(day, [])
-    assert store.daily_report_days() == [date(2026, 11, 4), date(2026, 11, 3), date(2026, 11, 2)]
 
 
 def test_deleting_or_renaming_the_goal_keeps_the_report(store) -> None:

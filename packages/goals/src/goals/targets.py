@@ -121,7 +121,7 @@ def report_day(store: GoalStore, goal_id: int, day: date, current: Sequence[Goal
 
     - 목표를 만들기 전(만든 시각을 tz의 날짜로 — None이면 이 PC의 시간대)이거나 기간 밖이면 DAY_OUTSIDE.
     - 그날 연결이 하나도 없었으면 DAY_OUTSIDE — 하루 스냅샷은 연결을 행으로만 남겨 기간 밖과 구별되지 않고, 어차피 잴 수 있는 시간이 없다.
-    - 그날의 목표(`goals_for_day`)에 없으면 목표 없는 요일(DAY_OFF), 있으면 DAY_TARGET.
+    - 그날의 목표(`goals_for_day`)에 없으면 목표 없는 요일(DAY_OFF), 있으면 DAY_TARGET — 이름도 그날의 것이다(스냅샷이 없는 요일은 지금 이름).
     """
     goal = next((item for item in current if item.id == goal_id), None)
     if goal is None or day < datetime.fromisoformat(goal.created_at).astimezone(tz).date():
@@ -132,4 +132,4 @@ def report_day(store: GoalStore, goal_id: int, day: date, current: Sequence[Goal
     applied = next((item for item in goals_for_day(store, day, current) if item.id == goal_id), None)
     if applied is None:
         return ReportDay(DAY_OFF, counting, 0)
-    return ReportDay(DAY_TARGET, counting, applied.daily_target_minutes)
+    return ReportDay(DAY_TARGET, replace(counting, name=applied.name), applied.daily_target_minutes)

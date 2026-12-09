@@ -4,7 +4,9 @@
 - 시간: 그날 0시~24시(시간대 tz, None이면 이 PC)에 **그날의 연결**로 잰 활성 시간을 `summary.tiers.to_minutes`로 분으로 바꾼다
   (동기화가 올리는 달성 분과 같은 정의 — `goalsync.daily`).
 - 연속 달성: 그날부터 하루씩 거슬러 올라가며 그날의 목표량·연결로 다시 재서 `goals.count_streak`에 넘긴다. 필요한 날만 잰다(놓친 날에서 바로 멈춘다).
-  같은 날을 여러 목표가 쓰면 한 번만 잰다.
+  같은 날을 여러 목표가 쓰면 한 번만 잰다. 거슬러 가다 이 목표의 칸이 있는 보고서를 만나면 거기서 멈추고 그 칸의 연속 달성을 이어 받는다 —
+  보고서는 바뀌지 않으므로 어제 "6일"이었으면 오늘은 "7일"이고, 날마다 오래전까지 다시 재지 않는다.
+- 이름: 그날 목표가 있던 요일이면 그날 스냅샷의 이름, 아니면 지금 이름(`goals.report_day`).
 - 한 번만 쓴다: 이미 있으면 재지 않고 있는 것을 돌려준다. 들어갈 목표가 없으면 쓰지 않는다(None).
 """
 
@@ -19,6 +21,7 @@ from goals import (
     DAY_OUTSIDE,
     EARLIEST_WRITE_TIME,
     STREAK_MET,
+    STREAK_COUNT_LIMIT,
     STREAK_MISSED,
     STREAK_SKIP,
     STREAK_STOP,
@@ -98,16 +101,26 @@ def _card(
     day: date,
     tz: tzinfo | None,
 ) -> ReportGoal:
-    """목표 한 칸: goal은 지금 목표(이름은 작성 때의 것), kind는 그날이 어떤 날이었는지(그날의 연결·목표량)."""
+    """목표 한 칸: goal은 지금 목표, kind는 그날이 어떤 날이었는지(그날의 이름·연결·목표량)."""
     assert kind.goal is not None
     seconds, links = _measure(kind.goal, activity(day, kind.goal))
     minutes = to_minutes(seconds)
     link_minutes = {name: to_minutes(value) for name, value in links.items()}
 
+    # 거슬러 가다 만난 지난 보고서의 이 목표 칸의 연속 달성(만나면 거기서 멈추고 이어 받는다).
+    carried = 0
+
     def results() -> Iterator[str]:
+        nonlocal carried
         offset = 0
         while True:
             past = day - timedelta(days=offset)
+            if offset > 0:
+                stored = _stored_streak(store, past, goal.id)
+                if stored is not None:
+                    carried = stored
+                    yield STREAK_STOP
+                    return
             past_kind = kind if offset == 0 else report_day(store, goal.id, past, current, tz=tz)
             if past_kind.kind == DAY_OUTSIDE or past_kind.goal is None:
                 yield STREAK_STOP
@@ -120,12 +133,12 @@ def _card(
                 yield STREAK_MET if met else STREAK_MISSED
             offset += 1
 
-    streak = count_streak(results())
+    streak = min(count_streak(results()) + carried, STREAK_COUNT_LIMIT)
     facts = GoalDay(minutes=minutes, target=kind.target_minutes, streak=streak, link_minutes=link_minutes)
     composed = compose_goal(bank, facts, goal_id=goal.id, day=day, history=store.report_template_history(goal.id))
     return ReportGoal(
         goal_id=goal.id,
-        goal_name=goal.name,
+        goal_name=kind.goal.name,
         minutes=minutes,
         target_minutes=kind.target_minutes,
         tier=composed.tier,
@@ -134,6 +147,13 @@ def _card(
         template_ids=composed.template_ids,
         links=tuple(sorted(link_minutes.items(), key=lambda item: (-item[1], item[0].casefold()))),
     )
+
+
+def _stored_streak(store: GoalStore, day: date, goal_id: int) -> int | None:
+    report = store.daily_report(day)
+    if report is None:
+        return None
+    return next((card.streak for card in report.goals if card.goal_id == goal_id), None)
 
 
 def _measure(goal: Goal, activity: DayActivity) -> tuple[float, dict[str, float]]:
