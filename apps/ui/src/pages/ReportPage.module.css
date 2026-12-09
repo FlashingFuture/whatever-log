@@ -1,0 +1,56 @@
+.page {
+  max-width: 44rem;
+}
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+.title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.dayNav {
+  display: flex;
+  gap: var(--space-4);
+  font-size: var(--text-sm);
+}
+.dayLink {
+  color: var(--color-link);
+  text-decoration: none;
+}
+.dayLink:hover {
+  text-decoration: underline;
+}
+.dayLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.dayDisabled {
+  color: var(--color-text-disabled);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.notice {
+  margin: 0;
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-track);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}

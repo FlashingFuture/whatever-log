@@ -317,6 +317,8 @@ dependencies = [
     { name = "goals" },
     { name = "goalsync" },
     { name = "recorder" },
+    { name = "reports" },
+    { name = "summary" },
     { name = "supervision" },
 ]
 
@@ -334,6 +336,8 @@ requires-dist = [
     { name = "goals", editable = "packages/goals" },
     { name = "goalsync", editable = "packages/goalsync" },
     { name = "recorder", editable = "apps/recorder" },
+    { name = "reports", editable = "packages/reports" },
+    { name = "summary", editable = "packages/summary" },
     { name = "supervision", editable = "packages/supervision" },
 ]
 

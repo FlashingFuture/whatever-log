@@ -18,6 +18,8 @@ from hub.__main__ import _Handler
 # 규칙의 만든 시각(실제 지금)보다 뒤의 날이어야 "마감 뒤에 만든 규칙"으로 빠지지 않는다. 2030-01-02는 수요일.
 NOW = datetime(2030, 1, 2, 12, 30).astimezone()  # hub는 이 PC의 시간대 시각을 받는다(local_now)
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
+# 같은 카드에 실리는 하루 보고서 알림 설정(한 번도 정하지 않은 기본값)
+DEFAULT_REPORT = {"enabled": True, "send_time": "09:00", "updated_at": None, "is_default": True}
 
 
 @pytest.fixture
@@ -67,7 +69,7 @@ def _add_alert(server, **fields) -> int:
 
 
 def test_without_rules_the_list_is_empty(server) -> None:
-    assert _today(server) == {"alerts": [], "goals_with_rules": [], "notifier_running": False}
+    assert _today(server) == {"alerts": [], "goals_with_rules": [], "notifier_running": False, "daily_report": DEFAULT_REPORT}
 
 
 def test_each_rule_gets_todays_state_in_deadline_order(server) -> None:
@@ -122,4 +124,4 @@ def test_a_goal_whose_rules_do_not_apply_today_still_counts_as_having_rules(serv
     """꺼졌거나 오늘이 적용 요일이 아닌 규칙만 있으면 목록은 비지만, 화면이 "알림이 없다"고 하지 않도록 그 목표를 알린다."""
     _add_alert(server, enabled=False)
 
-    assert _today(server) == {"alerts": [], "goals_with_rules": [server["goal_id"]], "notifier_running": False}
+    assert _today(server) == {"alerts": [], "goals_with_rules": [server["goal_id"]], "notifier_running": False, "daily_report": DEFAULT_REPORT}

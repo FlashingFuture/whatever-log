@@ -5,6 +5,7 @@ import { createUpdateNotice } from "./components/update/UpdateNotice";
 import { createNavBar } from "./layouts/NavBar";
 import { mountGoalPage } from "./pages/GoalPage";
 import { mountProcessPage } from "./pages/ProcessPage";
+import { mountReportPage } from "./pages/ReportPage";
 import { mountUsagePage } from "./pages/UsagePage";
 import {
   currentRoute,
@@ -15,7 +16,7 @@ import {
   savedScroll,
   saveScroll,
 } from "./router/router";
-import { hasBack } from "./router/routes";
+import { hasBack, navSection } from "./router/routes";
 import { restoreScroll, trackScroll } from "./router/scroll";
 import {
   type AccountStore,
@@ -35,6 +36,8 @@ function mountPage(
       return mountProcessPage(content, route.process);
     case "goal":
       return mountGoalPage(content, route.goalId, { account });
+    case "report":
+      return mountReportPage(content, route.day);
     default:
       return mountUsagePage(content, { account });
   }
@@ -106,6 +109,7 @@ if (app) {
 
     const route = currentRoute();
     navBar.setBackVisible(hasBack(route));
+    navBar.setSection(navSection(route));
     destroyPage = mountPage(content, route, account);
     // 뒤로 가기로 돌아온 화면은 떠날 때의 위치로, 새로 들어간 화면은 맨 위로.
     cancelScrollRestore = restoreScroll(kind === "pop" ? savedScroll() : 0);

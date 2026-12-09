@@ -8,6 +8,7 @@ import { createDashboard } from "../components/common/Dashboard";
 import { createEmptyNotice } from "../components/common/EmptyNotice";
 import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalManager } from "../components/goals/GoalManager";
+import { createReportSettingsDialog } from "../components/goals/ReportSettingsDialog";
 import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
 import { loadLaunchable } from "../components/usage/LaunchButton";
@@ -51,6 +52,15 @@ export function mountUsagePage(
       opener?.focus();
       returnFocusKey = "goal-manage";
     },
+  });
+
+  // 하루 보고서 알림 설정 창. 카드(15초마다 다시 그려진다) 밖에 두고, 닫히면 지금 있는 카드의 "설정"으로 포커스를 돌려준다.
+  const reportSettings = createReportSettingsDialog({
+    onSaved: () => view.refresh(),
+    onClose: () =>
+      root
+        .querySelector<HTMLElement>('[data-focus-key="report-settings"]')
+        ?.focus(),
   });
 
   // 고른 목표(null = 목표 전체). 목표가 지워지면 다음에 그릴 때 목표 전체로 돌아간다(settleSelection). 조회가 실패한 갱신은 선택을 바꾸지 않는다.
@@ -129,6 +139,8 @@ export function mountUsagePage(
               settled === null
                 ? openGoalsFrom("today-alert-add")
                 : navigate({ name: "goal", goalId: settled }),
+            onEditReportSettings: () =>
+              reportSettings.open(todayAlerts.daily_report),
           }),
         );
       }
@@ -149,5 +161,6 @@ export function mountUsagePage(
     view.destroy();
     carousel.destroy();
     goals.destroy();
+    reportSettings.destroy();
   };
 }

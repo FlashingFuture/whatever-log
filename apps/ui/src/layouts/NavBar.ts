@@ -1,5 +1,7 @@
 import { createAccountMenu } from "../components/account/AccountMenu";
 import { createIconButton } from "../components/common/IconButton";
+import { createRouteLink, HOME } from "../router/router";
+import type { NavSection } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import styles from "./NavBar.module.css";
 
@@ -12,6 +14,8 @@ export interface NavBar {
   refreshSyncStatus: () => Promise<void>;
   /** 앱 이름 왼쪽의 뒤로 가기 버튼을 보이거나 감춘다(감춰도 자리는 남아 앱 이름이 움직이지 않는다). */
   setBackVisible: (visible: boolean) => void;
+  /** 앱 이름 옆의 탭(사용 현황 · 보고서) 중 지금 화면이 속한 것을 켠다. */
+  setSection: (section: NavSection) => void;
   destroy: () => void;
 }
 
@@ -27,8 +31,8 @@ export interface NavBarOptions {
 }
 
 /**
- * 모든 화면 위에 한 번만 붙는 상단 막대: 왼쪽에 뒤로 가기 버튼과 앱 이름, 오른쪽에 계정 영역(로그인/로그아웃).
- * 화면이 바뀌어도 그대로 있고, 어느 화면이 아래에 있는지는 모른다 — 뒤로 가기를 보일지는 main이 정한다.
+ * 모든 화면 위에 한 번만 붙는 상단 막대: 왼쪽에 뒤로 가기 버튼과 앱 이름, 그 옆에 화면 탭(사용 현황 · 보고서), 오른쪽에 계정 영역(로그인/로그아웃).
+ * 화면이 바뀌어도 그대로 있고, 어느 화면이 아래에 있는지는 모른다 — 뒤로 가기를 보일지, 어느 탭을 켤지는 main이 정한다.
  */
 export function createNavBar(
   store: AccountStore,
@@ -48,9 +52,24 @@ export function createNavBar(
   brand.className = styles.brand;
   brand.textContent = APP_NAME;
 
+  // 화면 탭: 사용 현황(홈과 그 아래 상세), 보고서(하루 보고서). 링크라 키보드·스크린 리더에서 이동으로 읽히고, 켜진 탭은 aria-current로 알린다.
+  const tabs = document.createElement("nav");
+  tabs.className = styles.tabs;
+  tabs.setAttribute("aria-label", "화면");
+  const tabLinks: Record<NavSection, HTMLAnchorElement> = {
+    usage: createRouteLink(HOME),
+    report: createRouteLink({ name: "report", day: null }),
+  };
+  tabLinks.usage.textContent = "사용 현황";
+  tabLinks.report.textContent = "보고서";
+  for (const link of Object.values(tabLinks)) {
+    link.className = styles.tab;
+    tabs.append(link);
+  }
+
   const start = document.createElement("div");
   start.className = styles.start;
-  start.append(back, brand);
+  start.append(back, brand, tabs);
 
   const account = createAccountMenu(store, options);
   bar.append(start, account.element);
@@ -60,6 +79,15 @@ export function createNavBar(
     refreshSyncStatus: account.refreshSyncStatus,
     setBackVisible(visible) {
       back.classList.toggle(styles.backHidden, !visible);
+    },
+    setSection(section) {
+      for (const [name, link] of Object.entries(tabLinks)) {
+        if (name === section) {
+          link.setAttribute("aria-current", "page");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      }
     },
     destroy: account.destroy,
   };

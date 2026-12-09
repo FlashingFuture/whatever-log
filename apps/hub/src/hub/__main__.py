@@ -91,6 +91,18 @@ from hub.goals_service import (
     validation_error_body,
 )
 from hub.icons import IconStore
+from hub.report_service import (
+    REPORT_NONE,
+    REPORT_NOT_READY,
+    REPORT_OUT_OF_RANGE,
+    REPORT_READY,
+    parse_report_day,
+    reflection_value,
+    report_response,
+    settings_fields,
+    settings_json,
+    writable_window,
+)
 from hub.process_launch import (
     HiddenLaunchStore,
     ProgramStarter,
@@ -101,6 +113,8 @@ from hub.process_launch import (
     start_program,
 )
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
+from reports import ReportNotReadyError, write_report
+from summary.bank import load_bank
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -305,6 +319,9 @@ _GOAL_PATH = re.compile(r"/api/goals/(\d{1,9})")
 _ALERTS_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts")
 _ALERT_PATH = re.compile(r"/api/goals/(\d{1,9})/alerts/(\d{1,9})")
 _SCHEDULE_PATH = re.compile(r"/api/goals/(\d{1,9})/report-schedule")
+# 하루 보고서(날짜마다 하나)와 그 회고
+_DAILY_REPORT_PATH = re.compile(r"/api/daily-reports/([^/]*)")
+_REFLECTION_PATH = re.compile(r"/api/daily-reports/([^/]*)/reflection")
 # 알림 에이전트의 박동이 이보다 오래 없으면 멈춘 것으로 본다. supervisor가 멈춤으로 판단하는 기본 허용 시간(기본 주기 60초 × 5)과 같다 —
 # 그 사이 supervisor가 다시 띄우므로, 이보다 오래 끊겼다면 supervisor까지 꺼져 있다(로그인 때 자동 시작이 안 됐거나 직접 껐다).
 # 주기는 기본값(60초)으로 본다: 자동 시작(launcher의 구성 요소 표)과 `whatever-log start`는 `--interval`을 넘기지 않는다. 손으로 주기를 늘려 띄운
@@ -373,6 +390,10 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1]))),
     _Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
     _Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
+    # 하루 보고서: 앱 전체의 알림 설정, 그날의 보고서(없으면 작성), 회고
+    _Route("PUT", _exact("/api/daily-report/settings"), lambda h, m, q: h._write_report_settings()),
+    _Route("GET", _DAILY_REPORT_PATH, lambda h, m, q: h._get_daily_report(m[1])),
+    _Route("PUT", _REFLECTION_PATH, lambda h, m, q: h._write_reflection(m[1])),
     # 계정(로그인·로그아웃·삭제)
     _Route("GET", _exact("/api/account"), lambda h, m, q: h._send_account(200)),
     _Route("POST", _exact("/api/account/login"), lambda h, m, q: h._start_login()),
@@ -1119,6 +1140,7 @@ class _Handler(BaseHTTPRequestHandler):
                 alerts = store.list_alerts()
                 goals = store.list_goals()
                 fired = store.fired_alert_ids(now.date())
+                report_settings = store.report_settings()
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -1142,12 +1164,12 @@ class _Handler(BaseHTTPRequestHandler):
         )
         age = heartbeat.age_seconds(self.notifier_heartbeat)
         running = age is not None and age <= NOTIFIER_SILENT_SECONDS
-        self._send_json(
-            200,
-            today_alerts_payload(
-                states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=running
-            ),
+        payload = today_alerts_payload(
+            states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=running
         )
+        # 같은 카드에 하루 보고서 알림 설정(앱 전체)도 보인다 — 카드가 설정을 따로 묻지 않게 함께 준다.
+        payload["daily_report"] = settings_json(report_settings)
+        self._send_json(200, payload)
 
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
         """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다."""
@@ -1254,6 +1276,76 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_unavailable("목표 DB", error)
             return
         self._send_empty(204)
+
+    def _write_report_settings(self) -> None:
+        """PUT /api/daily-report/settings — 하루 보고서 알림을 켜고 끄거나 받을 시각을 바꾼다(앱 전체에 하나, 아무 시각이나)."""
+        try:
+            check_write_origin(self.headers.get("Origin"), self.allowed_origins)
+            fields = settings_fields(read_json_object(self.headers, self.rfile))
+        except BadRequest as error:
+            self._send_bad_request(error)
+            return
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                saved = store.set_report_settings(**fields)
+        except GoalValidationError as error:
+            self._send_json(400, validation_error_body(error))
+            return
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        self._send_json(200, settings_json(saved))
+
+    def _get_daily_report(self, raw_day: str) -> None:
+        """GET /api/daily-reports/<날짜> — 그날의 보고서. 아직 없고 쓸 수 있는 날(지난 60일 ~ 어제, 오늘 00:05 뒤)이면 **지금 작성한다**
+        (알림 에이전트보다 먼저 열었을 때 — 먼저 쓴 쪽이 남는다, packages/reports). 이미 쓴 보고서는 범위와 상관없이 보인다. 서버를 부르지 않는다."""
+        try:
+            day = parse_report_day(unquote(raw_day))
+        except BadRequest as error:
+            self._send_bad_request(error)
+            return
+        now = self.local_now()
+        today = now.date()
+        first, last = writable_window(today)
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                report = store.daily_report(day)
+                status = REPORT_READY
+                if report is None and not first <= day <= last:
+                    status = REPORT_OUT_OF_RANGE
+                elif report is None:
+                    report = write_report(store, self.db_path, day, now=now)
+                    status = REPORT_READY if report is not None else REPORT_NONE
+        except ReportNotReadyError:
+            report, status = None, REPORT_NOT_READY
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB·집계 DB", error)
+            return
+        self._send_json(200, report_response(load_bank("ko"), day, status, report, today=today))
+
+    def _write_reflection(self, raw_day: str) -> None:
+        """PUT /api/daily-reports/<날짜>/reflection — 그날 보고서의 회고를 쓰거나 고치거나 지운다(`{"reflection": 글 또는 null}`).
+        보고서에서 바꿀 수 있는 것은 이것뿐이다. 보고서가 없으면 404."""
+        try:
+            check_write_origin(self.headers.get("Origin"), self.allowed_origins)
+            day = parse_report_day(unquote(raw_day))
+            value = reflection_value(read_json_object(self.headers, self.rfile))
+        except BadRequest as error:
+            self._send_bad_request(error)
+            return
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                saved = store.set_reflection(day, value)
+        except GoalValidationError as error:
+            self._send_json(400, validation_error_body(error))
+            return
+        except LookupError:
+            self._not_found("report")
+            return
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        self._send_json(200, {"reflection": saved.reflection, "reflection_updated_at": saved.reflection_updated_at})
 
     def _get_goal_progress(self, raw_query: str) -> None:
         """구간의 목표별 수행 시간과 요약(홈 왼쪽 요약용). 수행 시간 = 연결 프로세스의 활성 시간 합."""

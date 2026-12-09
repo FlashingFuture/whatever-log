@@ -1,0 +1,233 @@
+"""하루 보고서 API: 그날의 보고서(없으면 작성), 날의 상태(범위·00:05 전·목표 없음), 회고, 앱 전체의 알림 설정."""
+
+import json
+import threading
+import urllib.error
+import urllib.request
+from datetime import UTC, date, datetime, timedelta
+from http.server import ThreadingHTTPServer
+
+import pytest
+from goals import GoalStore
+from recorder.sampling import TickSample
+from recorder.storage import open_db, save_tick
+
+from hub.__main__ import _Handler
+
+ORIGIN = "http://127.0.0.1:5173"
+ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
+TODAY = date(2030, 1, 10)
+YESTERDAY = TODAY - timedelta(days=1)
+
+
+def _local(day: date, hour: int, minute: int = 0) -> datetime:
+    return datetime(day.year, day.month, day.day, hour, minute).astimezone()  # hub는 이 PC의 시간대 시각을 받는다
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = _local(TODAY, 9)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """어제 Code.exe를 10분 쓴 recorder.db, 그 프로세스를 연결한 목표 하나(지난달에 만듦), 시각을 바꿀 수 있는 실제 서버."""
+    db_path = tmp_path / "recorder.db"
+    conn = open_db(db_path)
+    start = _local(YESTERDAY, 20)
+    for step in range(41):
+        save_tick(
+            conn,
+            TickSample(
+                sampled_at=(start + timedelta(seconds=15 * step)).astimezone(UTC),
+                foreground_process="Code.exe",
+                windowed_processes=frozenset({"Code.exe"}),
+                seconds_since_last_input=0.0,
+            ),
+        )
+    conn.close()
+    goals_db = tmp_path / "goals.db"
+    with GoalStore(goals_db, now=lambda: _local(date(2029, 12, 1), 12)) as store:
+        goal = store.create(
+            name="공부", daily_target_minutes=10, weekdays=ALL_DAYS, processes=["Code.exe"], known_processes=["Code.exe"]
+        )
+    clock = _Clock()
+    monkeypatch.setattr(_Handler, "db_path", db_path)
+    monkeypatch.setattr(_Handler, "goals_db_path", goals_db)
+    monkeypatch.setattr(_Handler, "local_now", staticmethod(clock))
+    http = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        yield {"url": f"http://127.0.0.1:{http.server_port}", "goals_db": goals_db, "goal_id": goal.id, "clock": clock, "tmp": tmp_path}
+    finally:
+        http.shutdown()
+
+
+def _get(server, path: str) -> tuple[int, dict]:
+    try:
+        with urllib.request.urlopen(f"{server['url']}{path}", timeout=5) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def _put(server, path: str, body: object, origin: str | None = ORIGIN) -> tuple[int, dict]:
+    headers = {"Content-Type": "application/json"}
+    if origin is not None:
+        headers["Origin"] = origin
+    request = urllib.request.Request(f"{server['url']}{path}", data=json.dumps(body).encode(), headers=headers, method="PUT")
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def _report(server, day: date) -> dict:
+    status, body = _get(server, f"/api/daily-reports/{day.isoformat()}")
+    assert status == 200
+    return body
+
+
+# --- 보고서 ---
+
+
+def test_opening_yesterday_writes_the_report(server) -> None:
+    body = _report(server, YESTERDAY)
+
+    assert body["status"] == "ready" and body["day"] == "2030-01-09"
+    assert body["first_day"] == "2029-11-11" and body["last_day"] == "2030-01-09"  # 지난 60일 ~ 어제
+    report = body["report"]
+    assert report["reflection"] is None and report["notified_at"] is None
+    (card,) = report["goals"]
+    assert card["goal_name"] == "공부" and card["minutes"] == 10 and card["target_minutes"] == 10
+    assert card["tier"] == "achieved" and card["rate"] == 100
+    assert card["numbers"] == "이 PC 10분 · 목표 10분 (100%)"
+    assert card["links"] == [{"name": "Code.exe", "minutes": 10, "text": "10분"}]
+    assert card["sentence"]
+    assert body["texts"]["total"] == "모든 기기 합계 {total}"
+    assert set(body["texts"]) == {"total", "note_local", "note_incomplete"}
+
+
+def test_the_written_report_does_not_change(server) -> None:
+    first = _report(server, YESTERDAY)["report"]
+    with GoalStore(server["goals_db"]) as store:
+        store.update(server["goal_id"], name="독서", daily_target_minutes=60, weekdays=ALL_DAYS, processes=["Code.exe"], known_processes=["Code.exe"])
+    assert _report(server, YESTERDAY)["report"] == first
+
+
+def test_a_day_before_the_goal_existed_has_no_report(server) -> None:
+    assert _report(server, date(2029, 11, 20))["status"] == "none"
+
+
+def test_yesterday_waits_until_five_past_midnight(server) -> None:
+    server["clock"].now = _local(TODAY, 0, 4)
+    body = _report(server, YESTERDAY)
+    assert body["status"] == "not_ready" and body["report"] is None
+    server["clock"].now = _local(TODAY, 0, 5)
+    assert _report(server, YESTERDAY)["status"] == "ready"
+
+
+@pytest.mark.parametrize("day", [TODAY, TODAY + timedelta(days=3), TODAY - timedelta(days=61)])
+def test_days_outside_the_window_are_not_written(server, day) -> None:
+    body = _report(server, day)
+    assert body["status"] == "out_of_range" and body["report"] is None
+    with GoalStore(server["goals_db"]) as store:
+        assert store.daily_report_days() == []
+
+
+def test_a_written_report_stays_visible_after_the_window_moves(server) -> None:
+    _report(server, YESTERDAY)
+    server["clock"].now = _local(TODAY + timedelta(days=90), 9)
+    assert _report(server, YESTERDAY)["status"] == "ready"
+
+
+@pytest.mark.parametrize("raw", ["2030-1-9", "2030-02-30", "yesterday", ""])
+def test_a_bad_day_is_refused(server, raw) -> None:
+    status, body = _get(server, f"/api/daily-reports/{raw}")
+    assert status == 400 and body["error"]["code"] == "invalid_request"
+
+
+def test_an_unreadable_recorder_db_is_unavailable_and_writes_nothing(server, monkeypatch) -> None:
+    monkeypatch.setattr(_Handler, "db_path", server["tmp"] / "missing.db")
+    status, _ = _get(server, f"/api/daily-reports/{YESTERDAY.isoformat()}")
+    assert status == 503
+    with GoalStore(server["goals_db"]) as store:
+        assert store.daily_report(YESTERDAY) is None
+
+
+# --- 회고 ---
+
+
+def test_the_reflection_is_written_and_cleared(server) -> None:
+    _report(server, YESTERDAY)
+    path = f"/api/daily-reports/{YESTERDAY.isoformat()}/reflection"
+
+    status, body = _put(server, path, {"reflection": "오후에 집중이 잘 됐다."})
+    assert status == 200 and body["reflection"] == "오후에 집중이 잘 됐다." and body["reflection_updated_at"]
+    assert _report(server, YESTERDAY)["report"]["reflection"] == "오후에 집중이 잘 됐다."
+
+    status, body = _put(server, path, {"reflection": ""})
+    assert status == 200 and body["reflection"] is None
+
+
+def test_a_reflection_needs_a_report(server) -> None:
+    status, body = _put(server, f"/api/daily-reports/{YESTERDAY.isoformat()}/reflection", {"reflection": "아직 없다"})
+    assert status == 404
+
+
+def test_a_too_long_reflection_is_refused_with_the_field(server) -> None:
+    _report(server, YESTERDAY)
+    status, body = _put(server, f"/api/daily-reports/{YESTERDAY.isoformat()}/reflection", {"reflection": "가" * 2001})
+    assert status == 400 and body["error"]["fields"][0]["field"] == "reflection"
+
+
+@pytest.mark.parametrize("body", [{}, {"reflection": "a", "extra": 1}, {"text": "a"}])
+def test_the_reflection_body_has_exactly_one_field(server, body) -> None:
+    _report(server, YESTERDAY)
+    status, _ = _put(server, f"/api/daily-reports/{YESTERDAY.isoformat()}/reflection", body)
+    assert status == 400
+
+
+def test_writes_need_the_ui_origin(server) -> None:
+    _report(server, YESTERDAY)
+    status, _ = _put(server, f"/api/daily-reports/{YESTERDAY.isoformat()}/reflection", {"reflection": "x"}, origin="http://evil.example")
+    assert status == 403
+    status, _ = _put(server, "/api/daily-report/settings", {"enabled": False, "send_time": "09:00"}, origin=None)
+    assert status == 403
+
+
+# --- 알림 설정 ---
+
+
+def _today_settings(server) -> dict:
+    status, body = _get(server, "/api/alerts/today")
+    assert status == 200
+    return body["daily_report"]
+
+
+def test_the_home_card_gets_the_default_setting(server) -> None:
+    assert _today_settings(server) == {"enabled": True, "send_time": "09:00", "updated_at": None, "is_default": True}
+
+
+def test_the_setting_can_be_changed_to_any_time(server) -> None:
+    status, body = _put(server, "/api/daily-report/settings", {"enabled": False, "send_time": "21:30"})
+    assert status == 200 and body["enabled"] is False and body["send_time"] == "21:30" and body["is_default"] is False
+    assert _today_settings(server)["send_time"] == "21:30"
+
+
+@pytest.mark.parametrize(
+    ("body", "field"),
+    [({"enabled": "yes", "send_time": "09:00"}, "enabled"), ({"enabled": True, "send_time": "25:00"}, "send_time")],
+)
+def test_a_bad_setting_is_refused_with_the_field(server, body, field) -> None:
+    status, answer = _put(server, "/api/daily-report/settings", body)
+    assert status == 400 and [item["field"] for item in answer["error"]["fields"]] == [field]
+
+
+def test_unknown_setting_fields_are_refused(server) -> None:
+    status, _ = _put(server, "/api/daily-report/settings", {"enabled": True, "send_time": "09:00", "goal_id": 1})
+    assert status == 400
