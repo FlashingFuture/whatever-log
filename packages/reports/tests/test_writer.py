@@ -230,7 +230,8 @@ def test_site_time_is_measured_with_the_days_links_even_after_the_browser_is_unl
     finally:
         conn.close()
     _record(recorder_db, [(DAY, "Code.exe", 4, 9)])
-    clock.now = datetime(2026, 11, 6, 8, 0, tzinfo=KST)
+    # 하루 스냅샷은 이 PC의 날짜로 남는다 — 이 PC의 시간대로 11-06 낮에 바꾼다(KST로 주면 UTC·PST에서는 아직 11-05라 그날의 연결이 바뀐다)
+    clock.now = datetime(2026, 11, 6, 12, 0).astimezone()
     store.update(goal.id, name="공부", daily_target_minutes=10, weekdays=ALL_DAYS, processes=["Code.exe"], sites=[], known_processes=["Code.exe"])
 
     (card,) = _write(store, recorder_db).goals

@@ -187,7 +187,8 @@ def test_the_agent_checks_reports_without_alert_rules(env) -> None:
     code = notifier.main(
         ["--once", "--goals-db", str(goals_db), "--db-path", str(recorder_db), "--lock-path", str(goals_db.with_suffix(".lock")), "--log-path", str(goals_db.with_suffix(".log"))],
         notify=notify,
-        clock=_Clock(_at(9)),
+        # 에이전트는 이 PC의 시간대로 받을 시각을 정한다 — 시계도 이 PC의 시간대로, 어느 시간대에서든 09:00이 지난 시각을 준다
+        clock=_Clock(datetime(2026, 11, 6, 23, 0).astimezone()),
     )
     assert code == 0 and [call[0] for call in notify.calls] == [TITLE]
 
