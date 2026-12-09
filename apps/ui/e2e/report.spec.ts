@@ -152,6 +152,42 @@ test.describe("보고서 화면", () => {
     ]);
   });
 
+  test("저장 중에 화면을 떠났다 돌아와 쓴 글은 떠나기 전의 글보다 나중에 저장된다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/report/2026-12-07");
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    await page.route("**/api/daily-reports/*/reflection", async (route) => {
+      if (first) {
+        first = false;
+        await held;
+      }
+      await route.fallback();
+    });
+    const tabs = page.getByRole("navigation", { name: "화면" });
+
+    await page.getByRole("textbox", { name: "회고" }).fill("첫 글");
+    await page.getByRole("textbox", { name: "회고" }).blur();
+    await page.getByRole("textbox", { name: "회고" }).fill("떠나기 전 글");
+    await tabs.getByRole("link", { name: "사용 현황" }).click(); // 첫 저장이 끝나기 전에 떠난다
+    await tabs.getByRole("link", { name: "보고서" }).click(); // 같은 날(어제)로 돌아온다
+    await page.getByRole("textbox", { name: "회고" }).fill("돌아와 쓴 글");
+    await page.getByRole("textbox", { name: "회고" }).blur();
+    expect(hub.bodies).toEqual([]);
+
+    release();
+    await expect.poll(() => hub.bodies.length).toBe(3);
+    expect(hub.bodies).toEqual([
+      { reflection: "첫 글" },
+      { reflection: "떠나기 전 글" },
+      { reflection: "돌아와 쓴 글" },
+    ]);
+  });
+
   test("hub가 꺼져 있으면 한국어로 알리고 다시 시도할 수 있다", async ({
     page,
   }) => {

@@ -173,6 +173,18 @@ def test_the_streak_continues_from_the_previous_report_without_measuring_again(s
     assert _write(store, only_today).goals[0].streak == 5
 
 
+def test_a_report_of_a_deleted_goal_with_the_same_id_is_not_carried(store, recorder_db, clock) -> None:
+    old = _goal(store, processes=("Code.exe",))
+    _record(recorder_db, [(date(2026, 11, d), "Code.exe", 10, 20) for d in range(1, 6)])
+    assert _write(store, recorder_db, day=date(2026, 11, 4)).goals[0].streak == 4
+
+    clock.now = datetime(2026, 11, 5, 8, 0, tzinfo=KST)  # 지우고 새 목표를 만들면 id가 다시 쓰일 수 있다
+    store.delete(old.id)
+    new = _goal(store, name="독서", processes=("Code.exe",))
+    assert new.id == old.id
+    assert _write(store, recorder_db).goals[0].streak == 1  # 새 목표의 첫날 — 옛 목표의 "4일"을 이어 받지 않는다
+
+
 def test_a_missed_day_has_no_streak(store, recorder_db) -> None:
     _goal(store, processes=("Code.exe",))
     _record(recorder_db, [(date(2026, 11, 4), "Code.exe", 10, 20), (DAY, "Code.exe", 2, 20)])

@@ -115,16 +115,17 @@ def _card(
         offset = 0
         while True:
             past = day - timedelta(days=offset)
+            past_kind = kind if offset == 0 else report_day(store, goal.id, past, current, tz=tz)
+            if past_kind.kind == DAY_OUTSIDE or past_kind.goal is None:
+                yield STREAK_STOP
+                return
+            # 지난 보고서는 그날이 이 목표의 날(만든 뒤·기간 안)일 때만 이어 받는다 — 목표를 지우면 id가 다시 쓰일 수 있어, 같은 id의 옛 목표 칸일 수 있다.
             if offset > 0:
                 stored = _stored_streak(store, past, goal.id)
                 if stored is not None:
                     carried = stored
                     yield STREAK_STOP
                     return
-            past_kind = kind if offset == 0 else report_day(store, goal.id, past, current, tz=tz)
-            if past_kind.kind == DAY_OUTSIDE or past_kind.goal is None:
-                yield STREAK_STOP
-                return
             if past_kind.kind == DAY_OFF:
                 yield STREAK_SKIP
             else:
@@ -135,7 +136,10 @@ def _card(
 
     streak = min(count_streak(results()) + carried, STREAK_COUNT_LIMIT)
     facts = GoalDay(minutes=minutes, target=kind.target_minutes, streak=streak, link_minutes=link_minutes)
-    composed = compose_goal(bank, facts, goal_id=goal.id, day=day, history=store.report_template_history(goal.id))
+    # 문장 돌리기의 이력도 이 목표를 만든 뒤의 칸만 — 지운 목표의 id가 다시 쓰였으면 그 옛 칸은 다른 목표의 것이다.
+    created = datetime.fromisoformat(goal.created_at).astimezone(tz).date()
+    history = [(past, ids) for past, ids in store.report_template_history(goal.id) if past >= created]
+    composed = compose_goal(bank, facts, goal_id=goal.id, day=day, history=history)
     return ReportGoal(
         goal_id=goal.id,
         goal_name=kind.goal.name,
