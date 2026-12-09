@@ -1,4 +1,10 @@
-import { cancelLogin, fetchAccount, logout, startLogin } from "./api";
+import {
+  cancelLogin,
+  fetchAccount,
+  logout,
+  saveReflection,
+  startLogin,
+} from "./api";
 import { createDeleteAccountDialog } from "./components/account/DeleteAccountDialog";
 import { createSyncDialog } from "./components/sync/SyncDialog";
 import { createUpdateNotice } from "./components/update/UpdateNotice";
@@ -23,6 +29,10 @@ import {
   createAccountStore,
   createLoginWatcher,
 } from "./state/accountStore";
+import {
+  createReflectionSaves,
+  type ReflectionSaves,
+} from "./state/reflectionSaves";
 import "./styles/global.css";
 
 /** 라우트에 맞는 화면을 content에 그리고, 그 화면을 정리하는 함수를 돌려준다. */
@@ -30,6 +40,7 @@ function mountPage(
   content: HTMLElement,
   route: Route,
   account: AccountStore,
+  reflectionSaves: ReflectionSaves,
 ): () => void {
   switch (route.name) {
     case "process":
@@ -37,7 +48,7 @@ function mountPage(
     case "goal":
       return mountGoalPage(content, route.goalId, { account });
     case "report":
-      return mountReportPage(content, route.day);
+      return mountReportPage(content, route.day, { reflectionSaves });
     default:
       return mountUsagePage(content, { account });
   }
@@ -50,6 +61,8 @@ if (app) {
   const account = createAccountStore({
     api: { fetchAccount, startLogin, cancelLogin, logout },
   });
+  // 회고 저장 줄도 앱 전체에 하나다 — 보고서 화면을 떠났다 돌아와도 같은 날의 저장 순서와 떠난 뒤의 실패가 이어진다.
+  const reflectionSaves = createReflectionSaves(saveReflection);
   // 로그인한 뒤 "어떤 목표를 서버에 넘길까요?"를 묻는 창. 목표가 바뀌면(합치기·가져오기) 현재 화면을 다시 그린다.
   const syncDialog = createSyncDialog({
     onGoalsChanged: () => renderRoute("initial"),
@@ -110,7 +123,7 @@ if (app) {
     const route = currentRoute();
     navBar.setBackVisible(hasBack(route));
     navBar.setSection(navSection(route));
-    destroyPage = mountPage(content, route, account);
+    destroyPage = mountPage(content, route, account, reflectionSaves);
     // 뒤로 가기로 돌아온 화면은 떠날 때의 위치로, 새로 들어간 화면은 맨 위로.
     cancelScrollRestore = restoreScroll(kind === "pop" ? savedScroll() : 0);
   }

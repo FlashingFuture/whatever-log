@@ -21,6 +21,7 @@ import {
 } from "../lib/report";
 import { settleWithin } from "../lib/settle";
 import { createRouteLink } from "../router/router";
+import type { ReflectionSaves } from "../state/reflectionSaves";
 import styles from "./ReportPage.module.css";
 
 /** 참고 줄(모든 기기 합계)은 덤이다 — 이만큼만 기다리고 늦으면 보고서를 먼저 그린다(docs/ui.md 10). */
@@ -45,6 +46,7 @@ const STATUS_TEXT: Record<
 export function mountReportPage(
   root: HTMLElement,
   requestedDay: string | null,
+  options: { reflectionSaves: ReflectionSaves },
 ): () => void {
   const day = requestedDay ?? yesterdayOf(new Date());
   let destroyed = false;
@@ -77,6 +79,8 @@ export function mountReportPage(
     ]);
     let result: DailyReportDay;
     try {
+      // 화면을 떠나며 맡긴 이날의 회고 저장이 끝난 뒤에 조회한다 — 아니면 저장 전의 회고를 "저장된 글"로 알고 시작한다.
+      await options.reflectionSaves.settled(day);
       result = await fetchDailyReport(day);
     } catch (error) {
       if (!destroyed) {
@@ -172,6 +176,7 @@ export function mountReportPage(
     editor ??= createReflectionEditor({
       day: result.day,
       initial: report.reflection,
+      saves: options.reflectionSaves,
     });
     body.replaceChildren(...parts, editor.element);
   }

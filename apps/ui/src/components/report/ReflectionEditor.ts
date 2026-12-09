@@ -1,41 +1,20 @@
-import { saveReflection } from "../../api";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { MAX_REFLECTION_LENGTH } from "../../lib/report";
+import type { ReflectionSaves } from "../../state/reflectionSaves";
 import styles from "./ReflectionEditor.module.css";
 
 export interface ReflectionEditorProps {
   day: string;
   /** 지금 저장된 회고(없으면 null). */
   initial: string | null;
+  /** 앱 전체의 회고 저장 줄(날짜마다 순서대로 보내고, 화면을 떠난 뒤의 실패를 남긴다). */
+  saves: ReflectionSaves;
 }
 
 export interface ReflectionEditor {
   element: HTMLElement;
   /** 저장하지 않은 글이 있으면 지금 저장 줄에 맡긴다(화면을 떠날 때). 결과는 기다리지 않는다. */
   flush: () => void;
-}
-
-// 날짜마다 마지막으로 맡긴 저장(끝나면 다음을 보낸다). 화면을 떠났다 돌아오면 편집기가 새로 만들어지므로, 같은 날의 저장 순서는 편집기 밖에서 지킨다 —
-// 이전 편집기가 떠나며 맡긴 글이 새 편집기의 글보다 나중에 저장되지 않게.
-const lastSaveByDay = new Map<string, Promise<unknown>>();
-
-function saveInOrder(
-  day: string,
-  text: string,
-): ReturnType<typeof saveReflection> {
-  const previous = lastSaveByDay.get(day) ?? Promise.resolve();
-  const request = previous
-    .catch(() => undefined)
-    .then(() => saveReflection(day, text.trim() === "" ? null : text));
-  lastSaveByDay.set(day, request);
-  void request
-    .catch(() => undefined)
-    .then(() => {
-      if (lastSaveByDay.get(day) === request) {
-        lastSaveByDay.delete(day);
-      }
-    });
-  return request;
 }
 
 /**
@@ -88,6 +67,8 @@ export function createReflectionEditor(
   let sending: string | null = null;
   // 보내는 중에 새로 들어온 마지막 글. 지금 요청이 끝나면 이어서 보낸다(중간 글은 건너뛴다).
   let pending: string | null = null;
+  // 화면을 떠났다(flush). 그 뒤에 끝난 저장의 실패는 저장 줄에 남겨 두어 다시 열 때 보인다.
+  let left = false;
 
   // 지금 요청과 대기 중인 글까지 끝나면 저장돼 있을 글 — 입력이 이것과 같으면 보낼 것이 없다.
   function expected(): string {
@@ -119,7 +100,8 @@ export function createReflectionEditor(
     status.classList.remove(styles.error);
     input.removeAttribute("aria-invalid");
     updateCount();
-    saveInOrder(props.day, text)
+    props.saves
+      .save(props.day, text)
       .then((result) => {
         saved = text;
         sending = null;
@@ -131,6 +113,9 @@ export function createReflectionEditor(
       })
       .catch((error: unknown) => {
         sending = null; // 실패한 글은 다시 보낼 수 있게
+        if (!left) {
+          props.saves.takeFailure(props.day); // 이 화면에 보이므로 다시 열 때 되살릴 것은 아니다
+        }
         if (!sendPending()) {
           status.textContent = `저장하지 못했어요: ${errorText(error, HUB_UNREACHABLE_TEXT)}`;
           status.classList.add(styles.error);
@@ -159,17 +144,26 @@ export function createReflectionEditor(
   // 입력 칸 안의 방향키가 바깥(화면의 단축키)으로 새지 않게(docs/ui.md 6)
   input.addEventListener("keydown", (event) => event.stopPropagation());
   save.addEventListener("click", submit);
+  // 화면을 떠난 뒤에 실패한 글이 있으면 되살려 다시 저장할 수 있게 한다.
+  const failure = props.saves.takeFailure(props.day);
+  if (failure !== undefined) {
+    input.value = failure.text;
+    status.textContent = `화면을 떠나기 전에 쓴 글을 저장하지 못했어요: ${errorText(failure.error, HUB_UNREACHABLE_TEXT)}`;
+    status.classList.add(styles.error);
+    input.setAttribute("aria-invalid", "true");
+  }
   updateCount();
 
   return {
     element: root,
     flush() {
+      left = true;
       submit();
       // 보내는 중이라 기다리던 글은 지금 날짜의 줄에 맡긴다 — 화면을 떠난 뒤 다시 와서 쓴 글이 이 글보다 먼저 줄을 서지 않게.
       const waiting = pending;
       pending = null;
       if (waiting !== null) {
-        void saveInOrder(props.day, waiting).catch(() => undefined);
+        void props.saves.save(props.day, waiting).catch(() => undefined); // 실패하면 저장 줄이 남겨 두고, 다시 열면 보인다
       }
     },
   };
