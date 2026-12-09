@@ -1,0 +1,62 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.label {
+  font-weight: 600;
+}
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  resize: vertical;
+}
+.input:focus-visible {
+  outline: var(--focus-ring);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.count {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.status {
+  flex: 1;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.error {
+  color: var(--color-danger);
+}
+.save {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font: inherit;
+  cursor: pointer;
+}
+.save:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+.save:focus-visible {
+  outline: var(--focus-ring);
+}

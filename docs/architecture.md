@@ -11,7 +11,7 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 준다 | [hub.md](hub.md) |
 | `apps/ui` | 화면(Vite + TypeScript, 프레임워크 없음) | [ui.md](ui.md) |
 | `apps/desktop` | 화면을 네이티브 창(pywebview)으로 띄우고, 창이 떠 있는 동안 hub를 자식 프로세스로 감독한다 | [install-and-run.md](install-and-run.md) |
-| `apps/notifier` | 알림 규칙을 1분마다 확인해 Windows 알림을 띄운다 | [goals.md](goals.md) |
+| `apps/notifier` | 알림 규칙을 1분마다 확인해 Windows 알림을 띄우고, 정한 시각에 어제 보고서를 작성해 "준비됐다" 알림을 띄운다 | [goals.md](goals.md) |
 | `apps/sync` | 로그인한 사용자의 목표·달성 분을 5분마다 서버와 맞춘다 | [account-and-sync.md](account-and-sync.md) |
 | `apps/launcher` | `whatever-log` 명령: 설치·시작·종료·상태·데이터 가져오기 | [install-and-run.md](install-and-run.md) |
 | `apps/server` | 서버(Cloudflare Workers + D1): 로그인, 목표 동기화, 보고서 메일 | [server.md](server.md) |
@@ -22,7 +22,8 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
 | `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
 | `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, `whatever-log://` 주소(`app_links`), 메모리, 업데이트 확인 | 이 문서 |
-| `packages/summary` | 하루 보고서의 문장 계층: 문장 은행(`templates/ko.json`, 패키지 소스 안이라 번들에 들어간다)·단계 나누기·문장 고르기·채우기(순수 함수). AI 요약은 나중에 이 뒤에 붙인다 | [versions/1.0.0-beta.4.md](versions/1.0.0-beta.4.md) 11~15 |
+| `packages/summary` | 하루 보고서의 문장 계층: 문장 은행(`templates/ko.json`, 패키지 소스 안이라 번들에 들어간다)·단계 나누기·문장 고르기·채우기(순수 함수). AI 요약은 나중에 이 뒤에 붙인다 | [goals.md](goals.md) |
+| `packages/reports` | 하루 보고서 작성: 들어갈 목표 → 이 PC의 시간·연속 달성 → 문장(`summary`) → `goals.db`에 한 번. notifier와 hub가 같은 함수를 쓴다 | [goals.md](goals.md) |
 
 ## 프로세스
 
@@ -43,7 +44,7 @@ flowchart TD
 | 파일 | 쓰는 쪽 | 읽는 쪽 |
 | --- | --- | --- |
 | `recorder.db` | recorder | hub·notifier·goalsync(모두 읽기 전용) |
-| `goals.db` | hub, sync 에이전트, notifier(알린 기록) | 같은 셋 — WAL, 쓰기는 `BEGIN IMMEDIATE` |
+| `goals.db` | hub, sync 에이전트, notifier(알린 기록·하루 보고서) | 같은 셋 — WAL, 쓰기는 `BEGIN IMMEDIATE` |
 | `sync.db` | sync 에이전트 | hub(이 PC의 기기 ID만, 읽기 전용) |
 
 - 경로는 `common.paths`가 정한다(`recorder_db_path`·`goals_db_path`·`sync_db_path`·`data_path`). 개발 모양은 각 앱 폴더, 릴리스 번들은 `%LOCALAPPDATA%\whatever.log`.
@@ -51,7 +52,7 @@ flowchart TD
 
 ## 의존 규칙
 
-- **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier·summary는 `cloud`·`goalsync`를 import·의존하지 않는다
+- **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier·summary·reports는 `cloud`·`goalsync`를 import·의존하지 않는다
   (`packages/cloud/tests/test_isolation.py`). hub만 예외이고 `apps/hub/src/hub/cloud_adapter.py` 한 파일(import는 함수 안)에서만 쓴다.
 - 앱끼리 엔트리포인트를 import하지 않는다. 함께 쓰는 값은 `common`(경로 `paths`, 포트 `ports`)에 둔다 — 가벼운 값 하나 때문에 무거운 앱이 딸려 오지 않게.
 - 범용 계약만 `common`에 두고, 한 앱에서만 쓰는 것은 그 앱에 둔다.

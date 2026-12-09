@@ -114,3 +114,23 @@ test("목표 주소는 정수 id를 왕복하고 정규형이 아니면 홈으�
     assert.deepEqual(parseRoute(hash), HOME, hash);
   }
 });
+
+test("보고서 주소는 날짜를 싣고 왕복하며, 날짜가 없으면 가장 최근 날이다", () => {
+  const route = { name: "report", day: "2026-12-08" } as const;
+  assert.equal(routeHref(route), "#/report/2026-12-08");
+  assert.deepEqual(parseRoute(routeHref(route)), route);
+  assert.deepEqual(parseRoute("#/report"), { name: "report", day: null });
+  assert.deepEqual(parseRoute("#/report/"), { name: "report", day: null });
+  assert.equal(routeHref({ name: "report", day: null }), "#/report");
+});
+
+test("틀린 보고서 날짜는 홈이 아니라 가장 최근 보고서로", () => {
+  for (const hash of [
+    "#/report/2026-02-30",
+    "#/report/2026-12-8",
+    "#/report/yesterday",
+    "#/report/2026-12-08/x",
+  ]) {
+    assert.deepEqual(parseRoute(hash), { name: "report", day: null }, hash);
+  }
+});

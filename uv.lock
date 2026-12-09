@@ -15,6 +15,7 @@ members = [
     "launcher",
     "notifier",
     "recorder",
+    "reports",
     "summary",
     "supervision",
     "sync",
@@ -316,6 +317,8 @@ dependencies = [
     { name = "goals" },
     { name = "goalsync" },
     { name = "recorder" },
+    { name = "reports" },
+    { name = "summary" },
     { name = "supervision" },
 ]
 
@@ -333,6 +336,8 @@ requires-dist = [
     { name = "goals", editable = "packages/goals" },
     { name = "goalsync", editable = "packages/goalsync" },
     { name = "recorder", editable = "apps/recorder" },
+    { name = "reports", editable = "packages/reports" },
+    { name = "summary", editable = "packages/summary" },
     { name = "supervision", editable = "packages/supervision" },
 ]
 
@@ -458,6 +463,8 @@ dependencies = [
     { name = "common" },
     { name = "goals" },
     { name = "recorder" },
+    { name = "reports" },
+    { name = "summary" },
     { name = "supervision" },
 ]
 
@@ -472,6 +479,8 @@ requires-dist = [
     { name = "common", editable = "packages/common" },
     { name = "goals", editable = "packages/goals" },
     { name = "recorder", editable = "apps/recorder" },
+    { name = "reports", editable = "packages/reports" },
+    { name = "summary", editable = "packages/summary" },
     { name = "supervision", editable = "packages/supervision" },
 ]
 
@@ -723,6 +732,31 @@ requires-dist = [
     { name = "common", editable = "packages/common" },
     { name = "psutil", specifier = ">=6.1.0" },
     { name = "supervision", editable = "packages/supervision" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+
+[[package]]
+name = "reports"
+version = "0.1.0"
+source = { editable = "packages/reports" }
+dependencies = [
+    { name = "aggregation" },
+    { name = "goals" },
+    { name = "summary" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aggregation", editable = "packages/aggregation" },
+    { name = "goals", editable = "packages/goals" },
+    { name = "summary", editable = "packages/summary" },
 ]
 
 [package.metadata.requires-dev]

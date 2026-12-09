@@ -10,6 +10,8 @@ dependencies = [
     "goals",
     "goalsync",
     "recorder",
+    "reports",
+    "summary",
     "common",
     "supervision",
 ]
@@ -21,6 +23,8 @@ cloud = { workspace = true }
 goals = { workspace = true }
 goalsync = { workspace = true }
 recorder = { workspace = true }
+reports = { workspace = true }
+summary = { workspace = true }
 common = { workspace = true }
 supervision = { workspace = true }
 

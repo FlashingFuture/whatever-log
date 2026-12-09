@@ -1,4 +1,5 @@
 import { ApiError, type FieldError } from "../../api";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { createButton } from "../common/Button";
 import styles from "./GoalForm.module.css";
 
@@ -114,9 +115,10 @@ export function createFormKit(idPrefix: string): FormKit {
       }
       save()
         .catch((error: unknown) => {
+          // hub가 준 사유는 그대로, 연결 실패 같은 브라우저 예외(영어 문구)는 한국어 기본 문장으로(docs/ui.md).
           showErrors(
             error instanceof ApiError ? error.fields : [],
-            error instanceof Error ? error.message : String(error),
+            errorText(error, HUB_UNREACHABLE_TEXT),
           );
         })
         .finally(() => {

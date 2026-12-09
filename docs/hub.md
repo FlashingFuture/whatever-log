@@ -11,6 +11,7 @@
 | `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
 | `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
 | `mail_service.py` | 보고서 메일 요청 검사 |
+| `report_service.py` | 하루 보고서: 날짜 읽기, 새로 쓸 수 있는 날의 범위, 알림 설정·회고 본문, 응답 모양(숫자 줄·참고 줄의 글은 문장 은행의 틀) |
 | `icons.py` / `site_icons.py` / `memory_cache.py` | exe 아이콘 추출(ctypes)·사이트 아이콘(브라우저 `Favicons`)과 캐시 |
 | `process_launch.py` | 화면에서 바로 실행하기의 규칙과 실행 |
 | `external_links.py` | 시스템 브라우저로 열 수 있는 바깥 주소의 고정 목록 |
@@ -27,11 +28,16 @@
 | 기록된 대상 | `GET /api/processes`(목표에 연결할 수 있는 이름), `GET /api/tracked-sites` |
 | 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch`, `POST /api/processes/<이름>/launch-visibility` |
 | 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
-| 알림 | `GET /api/alerts/today`, `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
+| 알림 | `GET /api/alerts/today`(하루 보고서 알림 설정 `daily_report` 포함), `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
+| 하루 보고서 | `PUT /api/daily-report/settings`, `GET /api/daily-reports/<날짜>`, `PUT /api/daily-reports/<날짜>/reflection` |
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
 | 동기화 | `GET /api/sync/plan`, `POST /api/sync/apply`, `GET /api/sync/status`, `GET /api/devices`, `DELETE /api/devices/<id>` |
 | 메일 | `GET·PUT·DELETE /api/mail/subscription`, `POST /api/mail/subscription/status`, `POST /api/mail/test` |
 | 기타 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/settings`, `POST /api/links/open` |
+
+- **`GET /api/daily-reports/<날짜>`는 없으면 작성한다**(지난 60일 ~ 어제, 오늘 00:05 뒤 — `packages/reports`, 알림 에이전트와 먼저 쓴 쪽이 남는다). 그래서 GET이지만
+  `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
+  없음)·`not_ready`(00:05 전)·`out_of_range`(범위 밖 — 이미 쓴 보고서는 범위와 상관없이 보인다)로 200에 싣고, 날짜가 틀리면 400, 기록 DB를 못 읽으면 503.
 
 각 묶음의 규칙은 [goals.md](goals.md), [account-and-sync.md](account-and-sync.md), [install-and-run.md](install-and-run.md)(업데이트)에 있다.
 

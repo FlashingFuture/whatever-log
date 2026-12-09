@@ -1,4 +1,5 @@
 import type { TodayAlerts } from "../../api";
+import { reportSettingText } from "../../lib/report";
 import {
   alertsForGoal,
   cardKind,
@@ -20,6 +21,8 @@ export interface TodayAlertsProps {
   onAddAlert: () => void;
   /** 실행할 수 있는 프로세스들 — 대상이 그중 하나인 규칙에는 바로 띄우는 ▶가 붙는다(알림이 오기 전에 바로 하러 가게). */
   launchable?: ReadonlySet<string>;
+  /** 하루 보고서 알림의 "설정"을 눌렀다(설정 창은 카드 밖에 있다 — 카드는 15초마다 다시 그려진다). */
+  onEditReportSettings: () => void;
 }
 
 /**
@@ -27,6 +30,7 @@ export interface TodayAlertsProps {
  * 하는 카드다 — 규칙을 바꾸는 곳은 목표 개요의 알림 설정 한 곳이고, 카드 맨 아래의 "알림 추가"가 그리로 이어 준다(규칙이 있든 없든 늘 있다).
  * 규칙이 하나도 없으면 알림이 무엇인지 알리는 안내를, 오늘 적용되는 규칙만 없으면 그렇다는 한 줄을 보인다(cardKind).
  * 알림 에이전트가 멈춰 있으면 알림이 가지 않는다는 것을 함께 알린다(docs/goals.md).
+ * 카드 맨 아래에는 하루 보고서 알림(앱 전체에 하나 — 켜짐·받을 시각)이 한 줄로 있고, "설정"으로 바꾼다.
  */
 export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
   const alerts = alertsForGoal(props.data.alerts, props.goalId);
@@ -51,7 +55,7 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
       kind === "noRules"
         ? "아직 알림이 없어요. 정한 시각까지 하지 못했을 때 알려 드릴 수 있어요."
         : "오늘 적용되는 알림이 없어요.";
-    root.append(text, addButton(props));
+    root.append(text, addButton(props), reportSection(props));
     return root;
   }
 
@@ -107,8 +111,33 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
     }
     list.append(row);
   }
-  root.append(list, addButton(props));
+  root.append(list, addButton(props), reportSection(props));
   return root;
+}
+
+/** 카드 맨 아래의 하루 보고서 알림 한 줄과 "설정"(앱 전체에 하나). */
+function reportSection(props: TodayAlertsProps): HTMLElement {
+  const section = document.createElement("div");
+  section.className = styles.report;
+  const heading = document.createElement("span");
+  heading.className = styles.reportTitle;
+  heading.textContent = "하루 보고서 알림";
+  const text = document.createElement("p");
+  text.className = styles.reportText;
+  text.textContent = reportSettingText(props.data.daily_report);
+  const edit = createButton({
+    label: "설정",
+    ariaLabel: "하루 보고서 알림 설정",
+    onClick: () => props.onEditReportSettings(),
+  });
+  // 15초 갱신으로 카드가 다시 그려져도, 설정 창을 닫은 뒤에도 포커스가 이 단추로 이어진다.
+  edit.dataset.focusKey = "report-settings";
+  edit.classList.add(styles.reportEdit);
+  const row = document.createElement("div");
+  row.className = styles.reportRow;
+  row.append(text, edit);
+  section.append(heading, row);
+  return section;
 }
 
 /** 카드 맨 아래의 "알림 추가"(고른 목표면 그 목표의 개요, 목표 전체면 목표 관리로). */

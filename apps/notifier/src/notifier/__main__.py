@@ -1,16 +1,18 @@
-"""알림 에이전트: 목표의 알림 규칙을 주기적으로 확인해 마감 시각까지 하지 않았으면 Windows 알림을 띄운다 (docs/goals.md).
+"""알림 에이전트: 목표의 알림 규칙을 주기적으로 확인해 마감 시각까지 하지 않았으면 Windows 알림을 띄우고, 정한 시각에 어제의 하루 보고서를
+작성해 "준비됐다" 알림을 띄운다 (docs/goals.md).
 
 hub·창과 별개의 프로세스다(창이 닫혀 있어도 알림이 가야 하므로). 일정 간격으로 goals.db의 알림 규칙을 읽고, 규칙이 있을 때만 recorder.db(읽기
 전용)에서 오늘의 활성 시간을 재서 `goals.due_alerts`로 알릴 것을 가린다. **판단과 알림은 모두 이 PC 안에서 끝난다** — 서버를 부르지 않고 프로세스·
 목표 이름이 PC 밖으로 나가지 않는다(그래서 로그인하지 않아도 동작한다).
 
 같은 규칙은 하루에 한 번만 알린다. 알림을 띄우기 **전에** "오늘 알렸다"를 적는다 — 적은 뒤 알림이 실패하면 그날은 알리지 못하지만, 반대로(알린 뒤 적기)
-하면 적기 전에 죽었을 때 같은 알림이 반복될 수 있다. 알림은 부가 기능이라 하나를 놓치는 쪽이 덜 해롭다.
+하면 적기 전에 죽었을 때 같은 알림이 반복될 수 있다. 알림은 부가 기능이라 하나를 놓치는 쪽이 덜 해롭다. 보고서 알림도 같은 순서다(`notified_at`).
 
 사용법:
     uv run python -m notifier                # 1분마다 계속
     uv run python -m notifier --once         # 한 번만 확인하고 끝(시험·수동 실행)
     uv run python -m notifier --test         # 알림이 뜨는지 확인하는 시험 알림 하나를 띄우고 끝
+    uv run python -m notifier --test-report  # 보고서 알림 문구를 띄우고 끝(보고서를 작성하지 않는다)
 """
 
 import argparse
@@ -20,15 +22,19 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from datetime import UTC, date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import time as clock_time
 from pathlib import Path
 
 from aggregation.range import active_seconds_by_target
-from common.app_links import HOME_URL, goal_url
+from common.app_links import HOME_URL, goal_url, report_url
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
-from goals import DueAlert, GoalStore, SchemaVersionError, compute_progress, due_alerts, local_midnight
+from goals import DueAlert, GoalStore, ReportSettings, SchemaVersionError, compute_progress, due_alerts, local_midnight, local_time
+from reports import earliest_write_at, write_report
+from summary.bank import load_bank
+from summary.compose import compose_notice
 from supervision.heartbeat import beat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -132,6 +138,51 @@ def check_once(
         return sent
 
 
+def report_send_at(settings: ReportSettings, today: date, tz: tzinfo | None = None) -> datetime:
+    """오늘 어제 보고서를 알릴 시각: 받을 시각과 작성할 수 있는 가장 이른 시각(오늘 00:05) 중 늦은 쪽."""
+    chosen = local_time(today, clock_time.fromisoformat(settings.send_time), tz)
+    return max(chosen, earliest_write_at(today - timedelta(days=1), tz))
+
+
+def check_report_once(
+    goals_db: Path, recorder_db: Path, *, now: datetime, notify: Notify = show_toast, tz: tzinfo | None = None
+) -> bool:
+    """받을 시각이 지났으면 어제 보고서를 작성하고(이미 있으면 그대로) "준비됐다" 알림을 띄운다. 띄웠으면 True.
+
+    알리지 않는 경우: 알림이 꺼짐 / 오늘의 받을 시각 전 / 그 시각이 지난 뒤에 설정을 바꿈(바꾸자마자 뜨지 않게) / 이미 알림 / 보고서에 목표가 없음.
+    날이 바뀌면 그 전날 몫은 알리지 않는다(어제만 본다 — 보고서는 앱에서 열 때 작성된다). 알림 규칙(`check_once`)과 따로 부른다.
+    """
+    today = now.date()
+    yesterday = today - timedelta(days=1)
+    with GoalStore(goals_db) as store:
+        settings = store.report_settings()
+        if not settings.enabled:
+            return False
+        send_at = report_send_at(settings, today, tz)
+        if now < send_at:
+            return False
+        if settings.updated_at is not None and datetime.fromisoformat(settings.updated_at) > send_at:
+            return False
+        existing = store.daily_report(yesterday)
+        if existing is not None and existing.notified_at is not None:
+            return False
+        try:
+            report = write_report(store, recorder_db, yesterday, now=now, tz=tz)
+        except sqlite3.Error:
+            logger.warning("기록 DB를 읽지 못해 어제 보고서를 이번에는 작성하지 않습니다.", exc_info=True)
+            return False
+        if report is None or not report.goals:
+            return False
+        if not store.mark_report_notified(yesterday, settings):
+            return False  # 다른 곳에서 먼저 알렸거나, 작성하는 사이에 설정이 바뀌었다(다음 확인에서 바뀐 설정으로 다시 본다)
+        title, body = compose_notice(load_bank("ko"), goal_count=len(report.goals))
+        if notify(title, body, report_url(yesterday)):
+            logger.info("어제(%s) 보고서 알림을 띄웠습니다.", yesterday.isoformat())
+            return True
+        logger.warning("어제(%s) 보고서 알림을 띄우지 못했습니다. 오늘은 다시 알리지 않습니다.", yesterday.isoformat())
+        return False
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -148,6 +199,7 @@ def main(
     parser.add_argument("--interval", type=_interval_type, default=DEFAULT_INTERVAL_SECONDS, help="확인 주기(초)")
     parser.add_argument("--once", action="store_true", help="한 번만 확인하고 끝낸다")
     parser.add_argument("--test", action="store_true", help="시험 알림 하나를 띄우고 끝낸다")
+    parser.add_argument("--test-report", action="store_true", help="보고서 알림 문구를 띄우고 끝낸다(보고서는 작성하지 않는다)")
     parser.add_argument("--goals-db", type=Path, default=DEFAULT_GOALS_DB)
     parser.add_argument("--db-path", type=Path, default=DEFAULT_RECORDER_DB, help="recorder.db 경로")
     parser.add_argument("--lock-path", type=Path, default=DEFAULT_LOCK_PATH)
@@ -161,6 +213,10 @@ def main(
     if args.test:
         ok = notify("whatever.log", "알림이 잘 보이나요? 이 알림은 시험용이에요. 누르면 앱이 열려요.", HOME_URL)
         return 0 if ok else 1
+    if args.test_report:
+        title, body = compose_notice(load_bank("ko"), goal_count=1)
+        ok = notify(title, body, report_url(clock().date() - timedelta(days=1)))
+        return 0 if ok else 1
 
     keep_trimmed()  # 쉬는 시간이 긴 백그라운드 프로세스 — 안 쓰는 물리 메모리를 돌려준다(common.memory)
     try:
@@ -172,13 +228,15 @@ def main(
     try:
         while True:
             beat()  # supervisor에게 "살아서 돌고 있다"를 알린다(멈추면 supervisor가 다시 띄운다). 확인이 실패해도 돌고 있으니 결과와 무관하게 낸다
-            try:
-                check_once(args.goals_db, args.db_path, now=clock(), notify=notify)
-            except SchemaVersionError as error:
-                logger.error("%s", error)
-                return 1  # 더 새 프로그램이 만든 DB — 다시 시도해도 같다
-            except Exception:  # 한 번의 예상 못 한 오류가 에이전트를 죽이지 않게(다음 주기에 다시)
-                logger.exception("알림을 확인하는 중 예상하지 못한 오류가 났습니다.")
+            # 알림 규칙과 보고서 알림은 따로 확인한다(한쪽의 오류가 다른 쪽을 막지 않게)
+            for check in (check_once, check_report_once):
+                try:
+                    check(args.goals_db, args.db_path, now=clock(), notify=notify)
+                except SchemaVersionError as error:
+                    logger.error("%s", error)
+                    return 1  # 더 새 프로그램이 만든 DB — 다시 시도해도 같다
+                except Exception:  # 한 번의 예상 못 한 오류가 에이전트를 죽이지 않게(다음 주기에 다시)
+                    logger.exception("알림을 확인하는 중 예상하지 못한 오류가 났습니다.")
             beat()
             if args.once:
                 return 0

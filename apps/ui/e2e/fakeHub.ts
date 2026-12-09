@@ -32,12 +32,37 @@ export interface AlertRow {
   notified: boolean;
 }
 
+/** 하루 보고서의 목표 한 칸(hub가 주는 모양 그대로). */
+export interface ReportGoalRow {
+  goal_id: number;
+  goal_name: string;
+  minutes: number;
+  target_minutes: number;
+  tier: string;
+  rate: number | null;
+  streak: number;
+  numbers: string;
+  sentence: string;
+  links: { name: string; minutes: number; text: string }[];
+}
+
+/** 날짜 → 그날의 보고서 칸들과 회고. 없는 날은 "none"(그날 들어갈 목표가 없었다)으로 답한다. */
+export interface ReportRow {
+  goals: ReportGoalRow[];
+  reflection: string | null;
+}
+
 /** 가짜 hub의 상태. 시험이 필요한 만큼만 바꾼다. */
 export interface HubState {
   processes: ProcessRow[];
   goals: GoalRow[];
   alerts: AlertRow[];
   launchable: string[];
+  /** 하루 보고서 알림 설정(앱 전체). */
+  reportSettings: { enabled: boolean; send_time: string };
+  reports: Record<string, ReportRow>;
+  /** 보고서를 새로 볼 수 있는 날의 범위(지난 60일 ~ 어제). */
+  reportWindow: { first_day: string; last_day: string };
   /** true면 모든 요청이 연결 실패로 끝난다(hub가 꺼진 상태). */
   down: boolean;
 }
@@ -60,7 +85,57 @@ export function defaultState(): HubState {
     ],
     alerts: [],
     launchable: ["Code.exe", "chrome.exe"],
+    reportSettings: { enabled: true, send_time: "09:00" },
+    reports: {
+      "2026-12-07": {
+        goals: [
+          {
+            goal_id: 1,
+            goal_name: "공부",
+            minutes: 102,
+            target_minutes: 120,
+            tier: "close",
+            rate: 85,
+            streak: 0,
+            numbers: "이 PC 1시간 42분 · 목표 2시간 (85%)",
+            sentence: "어제는 목표까지 18분 모자랐어요.",
+            links: [{ name: "Code.exe", minutes: 102, text: "1시간 42분" }],
+          },
+        ],
+        reflection: null,
+      },
+    },
+    reportWindow: { first_day: "2026-10-09", last_day: "2026-12-07" },
     down: false,
+  };
+}
+
+function reportSettings(state: HubState) {
+  return { ...state.reportSettings, updated_at: null, is_default: true };
+}
+
+function dailyReport(state: HubState, day: string) {
+  const row = state.reports[day];
+  const inWindow =
+    day >= state.reportWindow.first_day && day <= state.reportWindow.last_day;
+  return {
+    day,
+    status: row ? "ready" : inWindow ? "none" : "out_of_range",
+    ...state.reportWindow,
+    report: row
+      ? {
+          written_at: `${day}T15:00:00+00:00`,
+          notified_at: null,
+          reflection: row.reflection,
+          reflection_updated_at: null,
+          goals: row.goals,
+        }
+      : null,
+    texts: {
+      total: "모든 기기 합계 {total}",
+      note_local: "이 PC의 기록만 있어요.",
+      note_incomplete: "아직 다 모이지 않은 값이에요.",
+    },
   };
 }
 
@@ -169,8 +244,11 @@ function answer(state: HubState, url: URL): unknown | undefined {
         ...new Set(state.alerts.map((alert) => alert.goal_id)),
       ],
       notifier_running: true,
+      daily_report: reportSettings(state),
     };
   }
+  const report = /^\/api\/daily-reports\/([^/]+)$/.exec(path);
+  if (report) return dailyReport(state, decodeURIComponent(report[1]));
   if (path === "/api/processes/launchable")
     return { processes: state.launchable, hidden: [] };
   if (path === "/api/processes")
@@ -204,8 +282,10 @@ function cors(route: Route): Record<string, string> {
 export async function installFakeHub(
   page: Page,
   state: HubState = defaultState(),
-): Promise<{ state: HubState; requests: string[] }> {
+): Promise<{ state: HubState; requests: string[]; bodies: unknown[] }> {
   const requests: string[] = [];
+  // 쓰기 요청의 본문(받은 순서). 시험이 "무엇을 저장하려 했는지"를 확인한다.
+  const bodies: unknown[] = [];
   await page.route(`${HUB}/**`, async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -226,7 +306,22 @@ export async function installFakeHub(
       return;
     }
     if (request.method() !== "GET") {
-      await route.fulfill({ status: 204, headers: cors(route) });
+      const written = write(
+        state,
+        request.method(),
+        url.pathname,
+        request.postDataJSON(),
+      );
+      bodies.push(request.postDataJSON());
+      if (written === undefined) {
+        await route.fulfill({ status: 204, headers: cors(route) });
+      } else {
+        await route.fulfill({
+          status: 200,
+          headers: { ...cors(route), "content-type": "application/json" },
+          body: JSON.stringify(written),
+        });
+      }
       return;
     }
     const body = answer(state, url);
@@ -246,5 +341,29 @@ export async function installFakeHub(
       body: JSON.stringify(body),
     });
   });
-  return { state, requests };
+  return { state, requests, bodies };
+}
+
+/** 본문으로 답하는 쓰기(보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지는 본문 없이(204). */
+function write(
+  state: HubState,
+  method: string,
+  path: string,
+  body: unknown,
+): unknown | undefined {
+  if (method === "PUT" && path === "/api/daily-report/settings") {
+    state.reportSettings = body as HubState["reportSettings"];
+    return { ...reportSettings(state), is_default: false };
+  }
+  const reflection = /^\/api\/daily-reports\/([^/]+)\/reflection$/.exec(path);
+  if (method === "PUT" && reflection) {
+    const row = state.reports[decodeURIComponent(reflection[1])];
+    const text = (body as { reflection: string | null }).reflection;
+    if (row) row.reflection = text;
+    return {
+      reflection: text,
+      reflection_updated_at: "2026-12-08T03:00:00+00:00",
+    };
+  }
+  return undefined;
 }

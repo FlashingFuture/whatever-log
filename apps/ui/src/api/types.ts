@@ -315,6 +315,70 @@ export interface TodayAlerts {
   goals_with_rules: number[];
   /** 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다). */
   notifier_running: boolean;
+  /** 하루 보고서 알림 설정(앱 전체에 하나) — 같은 카드에서 보이고 바꾼다. */
+  daily_report: DailyReportSettings;
+}
+
+/** 하루 보고서 알림 설정(앱 전체). is_default면 한 번도 정하지 않은 기본값(켜짐, 09:00)이다. */
+export interface DailyReportSettings {
+  enabled: boolean;
+  /** `HH:MM`(24시간, 이 PC의 시간대). */
+  send_time: string;
+  updated_at: string | null;
+  is_default: boolean;
+}
+
+/** 하루 보고서 알림 설정을 바꿀 때 보내는 칸. */
+export interface DailyReportSettingsInput {
+  enabled: boolean;
+  send_time: string;
+}
+
+/** 보고서의 목표 한 칸(작성한 그대로 — 바뀌지 않는다). 시간은 모두 이 PC의 분이다. */
+export interface DailyReportGoal {
+  goal_id: number;
+  /** 작성 때의 목표 이름. */
+  goal_name: string;
+  minutes: number;
+  target_minutes: number;
+  tier:
+    | "off_day"
+    | "none"
+    | "low"
+    | "partial"
+    | "close"
+    | "achieved"
+    | "exceeded";
+  /** 목표 대비 %(내림). 목표 없는 날은 null. */
+  rate: number | null;
+  streak: number;
+  /** 숫자 줄("이 PC 1시간 42분 · 목표 2시간 (85%)"). */
+  numbers: string;
+  sentence: string;
+  /** 연결(프로세스·사이트)별 시간, 긴 것부터. */
+  links: { name: string; minutes: number; text: string }[];
+}
+
+export interface DailyReport {
+  written_at: string;
+  notified_at: string | null;
+  /** 사용자가 쓴 회고(없으면 null) — 보고서에서 바꿀 수 있는 것은 이것뿐이다. */
+  reflection: string | null;
+  reflection_updated_at: string | null;
+  goals: DailyReportGoal[];
+}
+
+/**
+ * 그날의 보고서(`GET /api/daily-reports/<날짜>`). status: ready(있다) / none(그날 들어갈 목표가 없었다) / not_ready(어제지만 아직 00:05 전) /
+ * out_of_range(오늘 이후이거나 60일보다 앞). first_day~last_day는 새로 볼 수 있는 날의 범위, texts는 참고 줄의 글(`{total}`을 화면이 채운다).
+ */
+export interface DailyReportDay {
+  day: string;
+  status: "ready" | "none" | "not_ready" | "out_of_range";
+  first_day: string;
+  last_day: string;
+  report: DailyReport | null;
+  texts: { total: string; note_local: string; note_incomplete: string };
 }
 
 export interface GoalAlert {

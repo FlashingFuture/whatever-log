@@ -28,3 +28,34 @@
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+
+/* 화면 탭: 앱 이름 옆에 나란히. 켜진 탭은 굵은 글자와 밑줄(색에만 기대지 않는다). */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-4);
+}
+.tab {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+.tab:hover {
+  color: var(--color-text);
+  background: var(--color-track);
+}
+.tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+.tab[aria-current="page"] {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--color-active);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}

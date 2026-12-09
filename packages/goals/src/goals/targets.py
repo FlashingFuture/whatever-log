@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
 
+from goals.daily_report import DAY_OFF, DAY_OUTSIDE, DAY_TARGET, ReportDay
 from goals.models import Goal
 from goals.store import GoalStore
 
@@ -80,7 +81,15 @@ def counting_segments(store: GoalStore, days: Sequence[date], current: Sequence[
 
 def local_midnight(day: date, tz: tzinfo | None = None) -> datetime:
     """그날 0시(tz 기준, 기본은 이 PC의 시간대) — days_between과 같은 날짜 경계. 서머타임 날도 그날의 자정을 직접 구한다."""
-    return datetime.combine(day, time.min, tzinfo=tz) if tz is not None else datetime.combine(day, time.min).astimezone()
+    return local_time(day, time.min, tz)
+
+
+def local_time(day: date, clock: time, tz: tzinfo | None = None) -> datetime:
+    """그날의 벽시계 시각 clock(tz 기준, 기본은 이 PC의 시간대) — 보고서 알림처럼 "매일 이 시각"을 구할 때 쓴다.
+
+    자정에 시간을 더하면 자정의 오프셋이 그대로 남아 서머타임이 바뀌는 날 한 시간 어긋나므로, 날짜와 시각을 먼저 합친 뒤 그 시각의 오프셋을 구한다.
+    """
+    return datetime.combine(day, clock, tzinfo=tz) if tz is not None else datetime.combine(day, clock).astimezone()
 
 
 def days_between(start: datetime, end: datetime, tz: tzinfo | None = None) -> list[date]:
@@ -105,3 +114,22 @@ def period_target_minutes(store: GoalStore, days: Sequence[date]) -> dict[int, i
             if goal.id in totals:
                 totals[goal.id] += goal.daily_target_minutes
     return totals
+
+
+def report_day(store: GoalStore, goal_id: int, day: date, current: Sequence[Goal], *, tz: tzinfo | None = None) -> ReportDay:
+    """그날이 이 목표에 어떤 날이었는가(하루 스냅샷 기준).
+
+    - 목표를 만들기 전(만든 시각을 tz의 날짜로 — None이면 이 PC의 시간대)이거나 기간 밖이면 DAY_OUTSIDE.
+    - 그날 연결이 하나도 없었으면 DAY_OUTSIDE — 하루 스냅샷은 연결을 행으로만 남겨 기간 밖과 구별되지 않고, 어차피 잴 수 있는 시간이 없다.
+    - 그날의 목표(`goals_for_day`)에 없으면 목표 없는 요일(DAY_OFF), 있으면 DAY_TARGET — 이름도 그날의 것이다(스냅샷이 없는 요일은 지금 이름).
+    """
+    goal = next((item for item in current if item.id == goal_id), None)
+    if goal is None or day < datetime.fromisoformat(goal.created_at).astimezone(tz).date():
+        return ReportDay(DAY_OUTSIDE, None, 0)
+    counting = next((item for item in goals_counting_on(store, day, current) if item.id == goal_id), None)
+    if counting is None or not (counting.processes or counting.sites):
+        return ReportDay(DAY_OUTSIDE, None, 0)
+    applied = next((item for item in goals_for_day(store, day, current) if item.id == goal_id), None)
+    if applied is None:
+        return ReportDay(DAY_OFF, counting, 0)
+    return ReportDay(DAY_TARGET, replace(counting, name=applied.name), applied.daily_target_minutes)
