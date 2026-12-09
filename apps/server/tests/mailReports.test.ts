@@ -5,7 +5,7 @@ import worker, { type Env, runReports } from "../src/index.ts";
 import { LIMITS } from "../src/mail/config.ts";
 import { dispatchReports } from "../src/mail/dispatch.ts";
 import type { MailMessage, SendResult } from "../src/mail/port.ts";
-import { formatMinutes } from "../src/mail/report.ts";
+import { DEVICE_DETAIL_NOTE, formatMinutes } from "../src/mail/report.ts";
 import { addressHash } from "../src/mail/suppression.ts";
 import { GOAL, type Json, setup, uuid } from "./helpers/syncFixtures.ts";
 
@@ -128,6 +128,19 @@ test("달성은 모든 기기의 합, 목표량은 목표를 적용하는 날만
   assert.match(text, /11월 7일 \(토\) 20분 \(목표 없는 날\)/);
   assert.match(text, /마지막 동기화 2026-11-06/);
   assert.ok(!text.includes("Code.exe"));
+});
+
+test("목표별 내용 아래에 기기별 내용은 각 PC의 앱에서 본다는 한 줄이 있다", async () => {
+  const { run, port, progress } = await world();
+  await progress(uuid(), "2026-11-06", 60);
+  await run(MONDAY);
+  const { text, html } = port.sent[0];
+  const lines = text.split("\n");
+  const note = lines.indexOf(DEVICE_DETAIL_NOTE);
+  // 날짜별 줄 다음, 동기화 안내 앞
+  assert.ok(note > lines.findIndex((line) => line.startsWith("11월 6일")));
+  assert.ok(note < lines.findIndex((line) => line.startsWith("마지막 동기화")));
+  assert.ok(html?.includes(`<p>${DEVICE_DETAIL_NOTE}</p>`));
 });
 
 test("목표를 적용하는 날이 없는 구간은 그렇게 알린다", async () => {
