@@ -1,6 +1,6 @@
 """하루 보고서 알림: 받을 시각에 어제 보고서를 작성하고 "준비됐다" 알림 하나를 띄운다(알림 규칙과 따로)."""
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 
 import pytest
 from goals import GoalStore
@@ -117,6 +117,23 @@ def test_any_time_can_be_chosen(env) -> None:
     notify = _Recorder()
     assert _check(env, _at(21, 14), notify) is False
     assert _check(env, _at(21, 15), notify) is True
+
+
+class _EasternWithDst(tzinfo):
+    """미국 동부처럼 2026-03-08 02:00(벽시계)에 서머타임이 시작되는 시간대(-5 → -4). 시험 PC에 tzdata가 없어도 쓰도록 직접 만든다."""
+
+    def utcoffset(self, dt: datetime | None) -> timedelta:
+        assert dt is not None
+        return timedelta(hours=-4 if dt.replace(tzinfo=None) >= datetime(2026, 3, 8, 2) else -5)
+
+    def dst(self, dt: datetime | None) -> timedelta:
+        return self.utcoffset(dt) + timedelta(hours=5)
+
+
+def test_the_send_time_follows_the_clock_on_a_daylight_saving_day() -> None:
+    settings = notifier.ReportSettings(True, "09:00", None)
+    send_at = notifier.report_send_at(settings, date(2026, 3, 8), _EasternWithDst())
+    assert send_at.astimezone(UTC) == datetime(2026, 3, 8, 13, 0, tzinfo=UTC)  # 그날 벽시계 09:00(-4), 자정의 -5로 셈하면 10:00이 된다
 
 
 def test_a_time_before_five_past_midnight_waits_until_then(env) -> None:

@@ -81,7 +81,15 @@ def counting_segments(store: GoalStore, days: Sequence[date], current: Sequence[
 
 def local_midnight(day: date, tz: tzinfo | None = None) -> datetime:
     """그날 0시(tz 기준, 기본은 이 PC의 시간대) — days_between과 같은 날짜 경계. 서머타임 날도 그날의 자정을 직접 구한다."""
-    return datetime.combine(day, time.min, tzinfo=tz) if tz is not None else datetime.combine(day, time.min).astimezone()
+    return local_time(day, time.min, tz)
+
+
+def local_time(day: date, clock: time, tz: tzinfo | None = None) -> datetime:
+    """그날의 벽시계 시각 clock(tz 기준, 기본은 이 PC의 시간대) — 보고서 알림처럼 "매일 이 시각"을 구할 때 쓴다.
+
+    자정에 시간을 더하면 자정의 오프셋이 그대로 남아 서머타임이 바뀌는 날 한 시간 어긋나므로, 날짜와 시각을 먼저 합친 뒤 그 시각의 오프셋을 구한다.
+    """
+    return datetime.combine(day, clock, tzinfo=tz) if tz is not None else datetime.combine(day, clock).astimezone()
 
 
 def days_between(start: datetime, end: datetime, tz: tzinfo | None = None) -> list[date]:

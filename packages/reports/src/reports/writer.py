@@ -10,7 +10,7 @@
 
 import sqlite3
 from collections.abc import Iterator, Sequence
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
 from aggregation.range import active_seconds_by_target
@@ -30,6 +30,7 @@ from goals import (
     compute_progress,
     count_streak,
     local_midnight,
+    local_time,
     report_day,
 )
 from summary.bank import Bank, load_bank
@@ -46,8 +47,7 @@ class ReportNotReadyError(ValueError):
 
 def earliest_write_at(day: date, tz: tzinfo | None = None) -> datetime:
     """그날의 보고서를 쓸 수 있는 가장 이른 시각: 다음 날 00:05(시간대 tz, None이면 이 PC)."""
-    hour, minute = (int(part) for part in EARLIEST_WRITE_TIME.split(":"))
-    return local_midnight(day + timedelta(days=1), tz) + timedelta(hours=hour, minutes=minute)
+    return local_time(day + timedelta(days=1), time.fromisoformat(EARLIEST_WRITE_TIME), tz)
 
 
 def can_write(day: date, now: datetime, tz: tzinfo | None = None) -> bool:

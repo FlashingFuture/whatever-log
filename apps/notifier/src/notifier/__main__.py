@@ -23,6 +23,7 @@ import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import time as clock_time
 from pathlib import Path
 
 from aggregation.range import active_seconds_by_target
@@ -30,7 +31,7 @@ from common.app_links import HOME_URL, goal_url, report_url
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
-from goals import DueAlert, GoalStore, ReportSettings, SchemaVersionError, compute_progress, due_alerts, local_midnight
+from goals import DueAlert, GoalStore, ReportSettings, SchemaVersionError, compute_progress, due_alerts, local_midnight, local_time
 from reports import earliest_write_at, write_report
 from summary.bank import load_bank
 from summary.compose import compose_notice
@@ -139,8 +140,7 @@ def check_once(
 
 def report_send_at(settings: ReportSettings, today: date, tz: tzinfo | None = None) -> datetime:
     """오늘 어제 보고서를 알릴 시각: 받을 시각과 작성할 수 있는 가장 이른 시각(오늘 00:05) 중 늦은 쪽."""
-    hour, minute = (int(part) for part in settings.send_time.split(":"))
-    chosen = local_midnight(today, tz) + timedelta(hours=hour, minutes=minute)
+    chosen = local_time(today, clock_time.fromisoformat(settings.send_time), tz)
     return max(chosen, earliest_write_at(today - timedelta(days=1), tz))
 
 
@@ -173,8 +173,8 @@ def check_report_once(
             return False
         if report is None or not report.goals:
             return False
-        if not store.mark_report_notified(yesterday):
-            return False  # 다른 곳에서 먼저 알렸다
+        if not store.mark_report_notified(yesterday, settings):
+            return False  # 다른 곳에서 먼저 알렸거나, 작성하는 사이에 설정이 바뀌었다(다음 확인에서 바뀐 설정으로 다시 본다)
         title, body = compose_notice(load_bank("ko"), goal_count=len(report.goals))
         if notify(title, body, report_url(yesterday)):
             logger.info("어제(%s) 보고서 알림을 띄웠습니다.", yesterday.isoformat())

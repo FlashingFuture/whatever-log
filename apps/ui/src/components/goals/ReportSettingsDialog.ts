@@ -28,7 +28,11 @@ export function createReportSettingsDialog(
     onClose: props.onClose,
   });
 
+  // 지금 열린 폼의 번호. 저장 중에 취소하고 다시 열면 요청은 그대로 진행된다 — 그 늦은 응답이 새로 연 폼을 닫지 않게 한다.
+  let currentForm = 0;
+
   function form(current: DailyReportSettings): HTMLElement {
+    const formId = ++currentForm;
     const kit = createFormKit("report-settings");
     const enabled = document.createElement("input");
     enabled.type = "checkbox";
@@ -64,7 +68,9 @@ export function createReportSettingsDialog(
           enabled: enabled.checked,
           send_time: sendTime.value,
         });
-        modal.close();
+        if (formId === currentForm) {
+          modal.close();
+        }
         props.onSaved();
       });
     });

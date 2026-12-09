@@ -69,6 +69,7 @@ from goals.targets import (
     goals_counting_on,
     goals_for_day,
     local_midnight,
+    local_time,
     period_target_minutes,
     report_day,
 )
@@ -146,6 +147,7 @@ __all__ = [
     "counting_segments",
     "goals_counting_on",
     "local_midnight",
+    "local_time",
     "period_window",
     "days_between",
     "goals_for_day",

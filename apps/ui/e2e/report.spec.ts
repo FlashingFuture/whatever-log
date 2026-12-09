@@ -112,6 +112,46 @@ test.describe("보고서 화면", () => {
     expect(hub.bodies).toHaveLength(1);
   });
 
+  test("저장 중에 고친 글은 겹쳐 보내지 않고, 끝난 뒤 마지막 글만 이어서 보낸다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/report/2026-12-07");
+    // 첫 저장의 응답을 붙잡아 둔다(나중에 등록한 route가 먼저 받는다).
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let first = true;
+    await page.route("**/api/daily-reports/*/reflection", async (route) => {
+      if (first) {
+        first = false;
+        await held;
+      }
+      await route.fallback();
+    });
+    const input = page.getByRole("textbox", { name: "회고" });
+
+    await input.fill("첫 글");
+    await input.blur();
+    await expect(
+      page.getByRole("status").filter({ hasText: "저장 중…" }),
+    ).toBeVisible();
+    await input.fill("중간 글");
+    await input.blur();
+    await input.fill("마지막 글");
+    await input.blur();
+    expect(hub.bodies).toEqual([]); // 첫 저장이 끝나기 전에는 더 보내지 않는다
+
+    release();
+    await expect(
+      page.getByRole("status").filter({ hasText: "저장했어요." }),
+    ).toBeVisible();
+    expect(hub.bodies).toEqual([
+      { reflection: "첫 글" },
+      { reflection: "마지막 글" },
+    ]);
+  });
+
   test("hub가 꺼져 있으면 한국어로 알리고 다시 시도할 수 있다", async ({
     page,
   }) => {
@@ -164,6 +204,7 @@ test.describe("홈 알림 카드의 보고서 알림 설정", () => {
     await expect(dialog.getByLabel("받을 시각")).toBeDisabled();
     await dialog.getByRole("button", { name: "저장" }).click();
 
+    await expect(dialog).toBeHidden();
     expect(hub.bodies).toEqual([{ enabled: false, send_time: "09:00" }]);
     await expect(
       page.getByRole("region", { name: "오늘의 알림" }),

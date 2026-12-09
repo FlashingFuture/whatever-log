@@ -920,12 +920,15 @@ class GoalStore:
         assert written is not None
         return written
 
-    def mark_report_notified(self, day: date) -> bool:
+    def mark_report_notified(self, day: date, settings: ReportSettings) -> bool:
         """그날의 보고서를 알렸다고 **먼저** 적는다. 처음 적으면 True — 호출부는 True일 때만 토스트를 띄운다(실패해도 그날은 다시 알리지 않는다).
 
-        보고서가 없거나 이미 알렸으면 False.
+        settings는 호출부가 알릴지 판단한 설정이다. 보고서를 작성하는 사이에 사용자가 알림을 끄거나 시각을 바꿨으면 적지 않는다(옛 설정으로 띄우지 않게).
+        보고서가 없거나, 이미 알렸거나, 설정이 바뀌었으면 False.
         """
         with self._write():
+            if self.report_settings() != settings:
+                return False
             changed = self._conn.execute(
                 "UPDATE daily_reports SET notified_at = ? WHERE day = ? AND notified_at IS NULL", (self._timestamp(), day.isoformat())
             ).rowcount

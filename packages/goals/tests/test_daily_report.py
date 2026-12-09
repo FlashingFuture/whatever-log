@@ -185,16 +185,26 @@ def test_template_history_follows_the_goal_across_reports(store) -> None:
 
 
 def test_a_report_is_notified_once(store, clock) -> None:
-    assert store.mark_report_notified(DAY) is False  # 아직 작성하지 않았다
+    settings = store.report_settings()
+    assert store.mark_report_notified(DAY, settings) is False  # 아직 작성하지 않았다
     store.write_daily_report(DAY, [_card()])
-    assert store.mark_report_notified(DAY) is True
+    assert store.mark_report_notified(DAY, settings) is True
     assert store.daily_report(DAY).notified_at == clock.now.isoformat()
-    assert store.mark_report_notified(DAY) is False
+    assert store.mark_report_notified(DAY, settings) is False
+
+
+def test_a_report_is_not_marked_when_the_settings_changed_meanwhile(store) -> None:
+    judged = store.report_settings()  # 알릴지 판단한 설정
+    store.write_daily_report(DAY, [_card()])
+    store.set_report_settings(enabled=False, send_time="09:00")  # 작성하는 사이에 사용자가 껐다
+    assert store.mark_report_notified(DAY, judged) is False
+    assert store.daily_report(DAY).notified_at is None
+    assert store.mark_report_notified(DAY, store.report_settings()) is True
 
 
 def test_the_database_sets_notified_at_only_once(store) -> None:
     store.write_daily_report(DAY, [])
-    store.mark_report_notified(DAY)
+    store.mark_report_notified(DAY, store.report_settings())
     with pytest.raises(sqlite3.IntegrityError):
         _raw(store).execute("UPDATE daily_reports SET notified_at = 'x'")
 

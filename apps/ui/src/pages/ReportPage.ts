@@ -158,13 +158,22 @@ export function mountReportPage(
       note.textContent = lines.note;
       parts.push(note);
     }
-    // 회고 칸은 처음 그릴 때 한 번만 만든다 — 참고 줄이 늦게 와서 다시 그려도 쓰던 글이 지워지지 않게.
+    // 회고 칸은 처음 그릴 때 한 번만 만들고, 다시 그릴 때(참고 줄이 늦게 왔을 때)는 그 앞의 카드·참고 줄만 바꾼다 —
+    // 회고 칸을 떼었다 붙이면 쓰던 글은 남아도 입력 칸의 포커스가 사라져 입력이 끊긴다.
+    if (editor !== null && editor.element.parentNode === body) {
+      for (const child of Array.from(body.children)) {
+        if (child !== editor.element) {
+          child.remove();
+        }
+      }
+      editor.element.before(...parts);
+      return;
+    }
     editor ??= createReflectionEditor({
       day: result.day,
       initial: report.reflection,
     });
-    parts.push(editor.element);
-    body.replaceChildren(...parts);
+    body.replaceChildren(...parts, editor.element);
   }
 
   void load();

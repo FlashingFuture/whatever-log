@@ -58,50 +58,74 @@ export function createReflectionEditor(
 
   root.append(label, hint, input, footer);
 
-  // 마지막으로 저장된 글(서버에 있는 것). 같은 글이면 다시 보내지 않는다.
+  // 저장은 한 번에 하나씩 보낸다 — hub는 요청을 나란히 처리하고 회고는 조건 없이 덮어쓰므로, 겹쳐 보내면 먼저 보낸 글이 나중에 저장될 수 있다.
+  // 마지막으로 저장된 글(hub에 있는 것).
   let saved = props.initial ?? "";
   // 보내는 중인 글. "회고 저장"을 누르면 입력 칸이 먼저 포커스를 잃어(blur) 저장이 나간다 — 그 응답 전에 오는 클릭이 같은 글을 또 보내지 않게.
   let sending: string | null = null;
-  // 가장 최근에 보낸 저장의 번호 — 늦게 온 예전 저장의 결과가 최근 결과를 덮지 않게.
-  let latest = 0;
+  // 보내는 중에 새로 들어온 마지막 글. 지금 요청이 끝나면 이어서 보낸다(중간 글은 건너뛴다).
+  let pending: string | null = null;
+
+  // 지금 요청과 대기 중인 글까지 끝나면 저장돼 있을 글 — 입력이 이것과 같으면 보낼 것이 없다.
+  function expected(): string {
+    return pending ?? sending ?? saved;
+  }
 
   function updateCount(): void {
     count.textContent = `${input.value.length} / ${MAX_REFLECTION_LENGTH}`;
-    save.disabled = input.value === saved || input.value === sending;
+    save.disabled = input.value === expected();
   }
 
   function submit(): void {
     const text = input.value;
-    if (text === saved || text === sending) {
+    if (text === expected()) {
       return;
     }
+    if (sending !== null) {
+      // 보내는 중인 글과 같으면 대기를 비우고, 다르면(이전에 저장된 글로 되돌린 경우도) 끝난 뒤 보낸다.
+      pending = text === sending ? null : text;
+      updateCount();
+      return;
+    }
+    send(text);
+  }
+
+  function send(text: string): void {
     sending = text;
-    const id = ++latest;
     status.textContent = "저장 중…";
     status.classList.remove(styles.error);
     input.removeAttribute("aria-invalid");
+    updateCount();
     saveReflection(props.day, text.trim() === "" ? null : text)
       .then((result) => {
         saved = text;
-        if (sending === text) {
-          sending = null;
-        }
-        if (id === latest) {
+        sending = null;
+        if (!sendPending()) {
           status.textContent =
             result.reflection === null ? "회고를 지웠어요." : "저장했어요.";
           updateCount();
         }
       })
       .catch((error: unknown) => {
-        if (sending === text) {
-          sending = null; // 실패한 글은 다시 보낼 수 있게
-        }
-        if (id === latest) {
+        sending = null; // 실패한 글은 다시 보낼 수 있게
+        if (!sendPending()) {
           status.textContent = `저장하지 못했어요: ${errorText(error, HUB_UNREACHABLE_TEXT)}`;
           status.classList.add(styles.error);
           input.setAttribute("aria-invalid", "true");
+          updateCount();
         }
       });
+  }
+
+  // 대기 중인 글이 있으면 이어서 보낸다. 보냈으면 true(결과 문구는 그 요청이 정한다).
+  function sendPending(): boolean {
+    const next = pending;
+    pending = null;
+    if (next === null || next === saved) {
+      return false;
+    }
+    send(next);
+    return true;
   }
 
   input.addEventListener("input", () => {
