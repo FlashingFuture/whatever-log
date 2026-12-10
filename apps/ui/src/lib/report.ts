@@ -1,5 +1,5 @@
-// 하루 보고서 화면의 규칙(DOM·hub를 모르는 순수 로직). 보고서의 숫자·문장은 hub가 작성해 준 그대로 보이고(바뀌지 않는다), 여기서는 날짜 이동,
-// 단계 표시, 보고서 밖의 참고 줄(모든 기기 합계)만 정한다(docs/goals.md "하루 보고서").
+// 하루 보고서 화면의 규칙(DOM·hub를 모르는 순수 로직). 보고서의 값은 hub가 작성해 준 그대로이고(바뀌지 않는다), 여기서는 날짜 이동,
+// 지표를 글자로 옮기기, 보고서 밖의 참고 값(모든 기기 합계)만 정한다(docs/goals.md "하루 보고서").
 
 import { formatDayText } from "./goalPeriod.ts";
 import { localDay } from "./goalSelection.ts";
@@ -41,30 +41,11 @@ export function dayNavigation(
   };
 }
 
-export type ReportTier =
-  | "off_day"
-  | "none"
-  | "low"
-  | "partial"
-  | "close"
-  | "achieved"
-  | "exceeded";
-
-/** 단계의 짧은 이름 — 색과 함께 늘 글자로 보인다(색에만 기대지 않는다). */
-export const TIER_LABELS: Record<ReportTier, string> = {
-  off_day: "쉬는 날",
-  none: "기록 없음",
-  low: "조금",
-  partial: "절반쯤",
-  close: "거의",
-  achieved: "달성",
-  exceeded: "넘김",
-};
-
-/** 연속 달성 표시: 이틀 이상 이어졌을 때만(하루는 "연속"이라 부르지 않는다). 이 PC 기록으로 센 값이다. */
-export function streakText(streak: number): string | null {
-  return streak >= 2 ? `연속 달성 ${streak}일 (이 PC)` : null;
-}
+/** 참고 줄 아래 한 줄: 로그인·동기화를 하지 않아 이 PC의 값만 있을 때. */
+export const NOTE_LOCAL = "이 PC의 기록만 있어요.";
+/** 참고 줄 아래 한 줄: 이 PC가 그날이 끝난 뒤로 아직 동기화하지 않았을 때. */
+export const NOTE_INCOMPLETE =
+  "아직 다 모이지 않은 값이에요. 다른 기기의 기록은 그 기기가 동기화한 뒤에 더해져요.";
 
 /** 보고서 밖의 참고 줄에 쓰는 값들(hub의 all-devices·동기화 상태에서 필요한 것만). */
 export interface TotalsLike {
@@ -73,8 +54,8 @@ export interface TotalsLike {
 }
 
 export interface ReferenceLines {
-  /** 목표 id → "모든 기기 합계 2시간 10분". 합계를 모르면 비어 있다. */
-  totals: Map<number, string>;
+  /** 목표 id → 모든 기기 합계(분). 합계를 모르면 비어 있다. */
+  totals: Map<number, number>;
   /** 칸들 아래 한 줄(이 PC만 / 아직 다 모이지 않음). 없으면 null. */
   note: string | null;
 }
@@ -89,24 +70,21 @@ export function referenceLines(input: {
   goals: readonly { goal_id: number; minutes: number }[];
   totals: TotalsLike | null;
   lastSyncSuccess: string | null;
-  texts: { total: string; note_local: string; note_incomplete: string };
-  formatMinutes: (minutes: number) => string;
 }): ReferenceLines {
   const lines: ReferenceLines = { totals: new Map(), note: null };
-  const { totals, texts } = input;
+  const { totals } = input;
   if (totals === null || totals.state === "unavailable") {
     return lines;
   }
   if (totals.state === "local") {
-    lines.note = texts.note_local;
+    lines.note = NOTE_LOCAL;
     return lines;
   }
   const server = new Map(totals.goals.map((goal) => [goal.id, goal.minutes]));
   for (const goal of input.goals) {
-    const minutes = Math.max(server.get(goal.goal_id) ?? 0, goal.minutes);
     lines.totals.set(
       goal.goal_id,
-      texts.total.replace("{total}", input.formatMinutes(minutes)),
+      Math.max(server.get(goal.goal_id) ?? 0, goal.minutes),
     );
   }
   const [year, month, date] = input.day.split("-").map(Number);
@@ -115,9 +93,55 @@ export function referenceLines(input: {
     input.lastSyncSuccess !== null &&
     new Date(input.lastSyncSuccess).getTime() >= nextMidnight.getTime();
   if (!synced) {
-    lines.note = texts.note_incomplete;
+    lines.note = NOTE_INCOMPLETE;
   }
   return lines;
+}
+
+/** 보고서 칸의 지표 한 줄(이름 · 값). */
+export interface ReportRow {
+  label: string;
+  value: string;
+}
+
+/**
+ * 보고서 칸 하나의 지표 표: 이 PC 시간, 목표(목표량과 %, 목표 없는 요일이면 그렇다고), 연속 달성, 연결별 시간(시간이 있는 것만), 그리고 알면
+ * 모든 기기 합계(보고서 밖의 참고 값). 문장·단계 이름은 없다 — 값만 보인다.
+ */
+export function reportRows(
+  goal: {
+    minutes: number;
+    target_minutes: number;
+    rate: number | null;
+    streak: number;
+    links: readonly { name: string; minutes: number }[];
+  },
+  total?: number,
+): ReportRow[] {
+  const rows: ReportRow[] = [
+    { label: "이 PC", value: formatReportMinutes(goal.minutes) },
+    {
+      label: "목표",
+      value:
+        goal.target_minutes > 0
+          ? `${formatReportMinutes(goal.target_minutes)} (${goal.rate ?? 0}%)`
+          : "목표 없는 날",
+    },
+    { label: "연속 달성", value: `${goal.streak}일` },
+  ];
+  const used = goal.links.filter((link) => link.minutes > 0);
+  if (used.length > 0) {
+    rows.push({
+      label: "연결별",
+      value: used
+        .map((link) => `${link.name} ${formatReportMinutes(link.minutes)}`)
+        .join(" · "),
+    });
+  }
+  if (total !== undefined) {
+    rows.push({ label: "모든 기기 합계", value: formatReportMinutes(total) });
+  }
+  return rows;
 }
 
 /** 분을 서버 메일·보고서와 같은 글자로("45분", "2시간", "3시간 20분"). */

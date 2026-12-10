@@ -334,29 +334,20 @@ export interface DailyReportSettingsInput {
   send_time: string;
 }
 
-/** 보고서의 목표 한 칸(작성한 그대로 — 바뀌지 않는다). 시간은 모두 이 PC의 분이다. */
+/** 보고서의 목표 한 칸(작성한 그대로 — 바뀌지 않는다). 지표만 담고, 시간은 모두 이 PC의 분이다. */
 export interface DailyReportGoal {
   goal_id: number;
-  /** 작성 때의 목표 이름. */
+  /** 그날의 목표 이름. */
   goal_name: string;
   minutes: number;
+  /** 그날의 목표량. 목표 없는 요일은 0. */
   target_minutes: number;
-  tier:
-    | "off_day"
-    | "none"
-    | "low"
-    | "partial"
-    | "close"
-    | "achieved"
-    | "exceeded";
-  /** 목표 대비 %(내림). 목표 없는 날은 null. */
+  /** 목표 대비 %(내림). 목표 없는 요일은 null. */
   rate: number | null;
+  /** 그날까지 이어 달성한 날 수(이 PC 기록, 목표 없는 요일은 건너뛴다). */
   streak: number;
-  /** 숫자 줄("이 PC 1시간 42분 · 목표 2시간 (85%)"). */
-  numbers: string;
-  sentence: string;
   /** 연결(프로세스·사이트)별 시간, 긴 것부터. */
-  links: { name: string; minutes: number; text: string }[];
+  links: { name: string; minutes: number }[];
 }
 
 export interface DailyReport {
@@ -370,7 +361,7 @@ export interface DailyReport {
 
 /**
  * 그날의 보고서(`GET /api/daily-reports/<날짜>`). status: ready(있다) / none(그날 들어갈 목표가 없었다) / not_ready(어제지만 아직 00:05 전) /
- * out_of_range(오늘 이후이거나 60일보다 앞). first_day~last_day는 새로 볼 수 있는 날의 범위, texts는 참고 줄의 글(`{total}`을 화면이 채운다).
+ * out_of_range(오늘 이후이거나 60일보다 앞). first_day~last_day는 새로 볼 수 있는 날의 범위.
  */
 export interface DailyReportDay {
   day: string;
@@ -378,7 +369,6 @@ export interface DailyReportDay {
   first_day: string;
   last_day: string;
   report: DailyReport | null;
-  texts: { total: string; note_local: string; note_incomplete: string };
 }
 
 export interface GoalAlert {

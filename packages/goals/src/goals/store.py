@@ -29,7 +29,6 @@ from goals.alerts import (
 )
 from goals.daily_report import (
     DEFAULT_SETTINGS,
-    REPORT_TIERS,
     DailyReport,
     ReportGoal,
     ReportSettings,
@@ -56,7 +55,8 @@ from goals.validation import (
 # 4: 알림 규칙(goal_alerts)·알린 기록(goal_alert_log)·보고서 일정(goal_report_schedules)을 더했다. 새 테이블뿐이라 옛 파일은 열 때 테이블이 추가된다.
 # 6: 하루 보고서 — 알림 설정(daily_report_settings)·보고서(daily_reports)·목표 칸(daily_report_goals)을 더했다. 4와 같이 새 테이블뿐이다.
 #    보고서 두 테이블에는 고치기·지우기를 막는 트리거가 있다 — 나중에 이 테이블을 다시 만들 때(새 테이블로 복사한 뒤 DROP)는 트리거부터 지워야 한다.
-SCHEMA_VERSION = 6
+# 7: 보고서 칸을 지표만으로 — daily_report_goals에서 단계(tier)·문장(sentence)·문장 id(template_ids)를 지웠다(ALTER TABLE … DROP COLUMN, 남은 칸과 행은 그대로).
+SCHEMA_VERSION = 7
 
 # sync_meta의 키: 동기화를 켰는지, 연결한 계정의 이메일(계정이 바뀌면 연결을 끊는 데 쓴다).
 META_SYNC_ENABLED = "sync_enabled"
@@ -66,7 +66,6 @@ META_GENERATION = "sync_generation"
 # 이 PC의 기기 ID(에이전트가 적는다). 계정이 바뀌어도 같은 기기이므로 reset_sync가 지우지 않는다.
 META_DEVICE_ID = "device_id"
 
-_REPORT_TIERS_SQL = ", ".join(f"'{tier}'" for tier in REPORT_TIERS)
 _SYNC_STATES_SQL = ", ".join(f"'{state}'" for state in SYNC_STATES)
 
 # 연결 대상의 종류: 프로세스(`이름.exe`)와 사이트(`브라우저/도메인`). 종류 칸을 두되, CHECK로 허용 목록을 닫아
@@ -227,10 +226,7 @@ CREATE TABLE IF NOT EXISTS daily_report_goals (
     goal_name TEXT NOT NULL,
     minutes INTEGER NOT NULL CHECK (typeof(minutes) = 'integer' AND minutes >= 0),
     target_minutes INTEGER NOT NULL CHECK (typeof(target_minutes) = 'integer' AND target_minutes >= 0),
-    tier TEXT NOT NULL CHECK (tier IN ({_REPORT_TIERS_SQL})),
     streak INTEGER NOT NULL CHECK (typeof(streak) = 'integer' AND streak >= 0),
-    sentence TEXT NOT NULL,
-    template_ids TEXT NOT NULL CHECK (json_valid(template_ids) AND json_type(template_ids) = 'array'),
     links TEXT NOT NULL CHECK (json_valid(links) AND json_type(links) = 'array'),
     PRIMARY KEY (day, goal_id),
     UNIQUE (day, position)
@@ -379,6 +375,8 @@ class GoalStore:
             self._migrate_2_to_3()
         if 1 <= version <= 4:
             self._migrate_4_to_5()
+        if version == 6:
+            self._migrate_6_to_7()
         self._conn.executescript(_SCHEMA)
         self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -418,6 +416,14 @@ class GoalStore:
             for column, definition in columns.items():
                 if column not in existing:
                     self._conn.execute(f"ALTER TABLE goals ADD COLUMN {column} {definition}")
+
+    def _migrate_6_to_7(self) -> None:
+        """보고서 칸에서 단계·문장·문장 id 칸을 지운다(보고서는 지표만 담는다). 칸을 지우는 것은 행을 고치는 UPDATE가 아니라 트리거가 막지 않는다. 한 트랜잭션이다."""
+        with self._write():
+            existing = {row[1] for row in self._conn.execute("PRAGMA table_info(daily_report_goals)")}
+            for column in ("tier", "sentence", "template_ids"):
+                if column in existing:
+                    self._conn.execute(f"ALTER TABLE daily_report_goals DROP COLUMN {column}")
 
     @contextmanager
     def _write(self, expect_generation: int | None = None) -> Iterator[None]:
@@ -877,16 +883,12 @@ class GoalStore:
             return None
         written_at, notified_at, reflection, reflection_updated_at = row
         goal_rows = self._conn.execute(
-            "SELECT goal_id, goal_name, minutes, target_minutes, tier, streak, sentence, template_ids, links "
-            "FROM daily_report_goals WHERE day = ? ORDER BY position",
+            "SELECT goal_id, goal_name, minutes, target_minutes, streak, links FROM daily_report_goals WHERE day = ? ORDER BY position",
             (day.isoformat(),),
         ).fetchall()
         goals = tuple(
-            ReportGoal(
-                goal_id, name, minutes, target, tier, streak, sentence,
-                tuple(json.loads(ids)), tuple((link_name, link_minutes) for link_name, link_minutes in json.loads(links)),
-            )
-            for goal_id, name, minutes, target, tier, streak, sentence, ids, links in goal_rows
+            ReportGoal(goal_id, name, minutes, target, streak, tuple((link_name, link_minutes) for link_name, link_minutes in json.loads(links)))
+            for goal_id, name, minutes, target, streak, links in goal_rows
         )
         return DailyReport(day, written_at, notified_at, reflection, reflection_updated_at, goals)
 
@@ -904,12 +906,11 @@ class GoalStore:
             if exists is None:
                 self._conn.execute("INSERT INTO daily_reports (day, written_at) VALUES (?, ?)", (day.isoformat(), self._timestamp()))
                 self._conn.executemany(
-                    "INSERT INTO daily_report_goals (day, goal_id, position, goal_name, minutes, target_minutes, tier, streak, "
-                    "sentence, template_ids, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO daily_report_goals (day, goal_id, position, goal_name, minutes, target_minutes, streak, links) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         (
-                            day.isoformat(), goal.goal_id, position, goal.goal_name, goal.minutes, goal.target_minutes, goal.tier,
-                            goal.streak, goal.sentence, json.dumps(list(goal.template_ids)),
+                            day.isoformat(), goal.goal_id, position, goal.goal_name, goal.minutes, goal.target_minutes, goal.streak,
                             json.dumps([[name, minutes] for name, minutes in goal.links], ensure_ascii=False),
                         )
                         for position, goal in enumerate(goals)
@@ -946,13 +947,6 @@ class GoalStore:
         saved = self.daily_report(day)
         assert saved is not None
         return saved
-
-    def report_template_history(self, goal_id: int) -> list[tuple[date, tuple[str, ...]]]:
-        """이 목표의 보고서 칸에 쓴 템플릿들 (보고서 날짜, 템플릿 id들), 날짜 순 — 문장 돌리기(summary.compose)의 입력이다."""
-        rows = self._conn.execute(
-            "SELECT day, template_ids FROM daily_report_goals WHERE goal_id = ? ORDER BY day", (goal_id,)
-        ).fetchall()
-        return [(date.fromisoformat(day), tuple(json.loads(ids))) for day, ids in rows]
 
     # --- 서버와의 연결(docs/account-and-sync.md) ---
     # 아래 메서드는 동기화(goalsync)와 hub의 확인 창이 쓴다. 서버로 가는 칸(이름·목표 시간·요일)만 다루고,

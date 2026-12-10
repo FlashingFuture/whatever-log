@@ -67,7 +67,7 @@
 참고). recorder는 수집만, hub는 recorder.db를 읽기 전용으로 열어 집계 결과를 로컬 HTTP
 API로 서빙만 합니다 — `apps/desktop`이 창을 열 때 hub를 자식 프로세스로 함께 띄웁니다.
 집계 쿼리 자체는 `packages/aggregation`에 재사용 가능한 형태로 분리했습니다.
-`packages/summary`는 지금 하루 보고서의 문장 계층(문장 은행 `templates/ko.json`·단계·문장 고르기, 순수 함수)이고, AI 요약(Phase 3)은 나중에 이 뒤에 붙입니다. 보고서 작성(이 PC 기록으로 재고 `goals.db`에 한 번 남기기)은 `packages/reports`이고 notifier와 hub가 같은 함수를 씁니다(로컬 기능이라 격리 시험 대상).
+하루 보고서는 **지표만** 담습니다(이 PC 시간·목표량·%·연속 달성·연결별 시간 — 규칙으로 고른 문장·단계 이름은 두지 않습니다). 글로 풀어 주는 요약은 AI 요약(Phase 3)을 붙일 때 그때 패키지를 만듭니다. 보고서 작성(이 PC 기록으로 재고 `goals.db`에 한 번 남기기)은 `packages/reports`이고 notifier와 hub가 같은 함수를 씁니다(로컬 기능이라 격리 시험 대상).
 
 중복 실행을 막는 lock과 자식 프로세스 재시작(crash-loop 포기 포함) 로직은
 `packages/supervision`에 있습니다. 원래 `apps/recorder`에만 있던 걸 `apps/hub`도 똑같이

@@ -4,20 +4,17 @@ import { test } from "node:test";
 import {
   dayNavigation,
   formatReportMinutes,
+  NOTE_INCOMPLETE,
+  NOTE_LOCAL,
   referenceLines,
   reportDayTitle,
+  reportRows,
   reportSettingText,
   shiftDay,
-  streakText,
   yesterdayOf,
 } from "../../src/lib/report.ts";
 
 const NOW = new Date(2026, 11, 9, 10, 0); // 12월 9일(수) 이 PC 시각
-const TEXTS = {
-  total: "모든 기기 합계 {total}",
-  note_local: "이 PC의 기록만 있어요.",
-  note_incomplete: "아직 다 모이지 않은 값이에요.",
-};
 
 test("날짜 옮기기는 달·해를 넘는다", () => {
   assert.equal(shiftDay("2026-12-01", -1), "2026-11-30");
@@ -49,10 +46,38 @@ test("날짜 이동은 볼 수 있는 범위 안에서만", () => {
   });
 });
 
-test("연속 달성은 이틀부터 보인다", () => {
-  assert.equal(streakText(0), null);
-  assert.equal(streakText(1), null);
-  assert.equal(streakText(3), "연속 달성 3일 (이 PC)");
+const CARD = {
+  minutes: 102,
+  target_minutes: 120,
+  rate: 85,
+  streak: 3,
+  links: [
+    { name: "Code.exe", minutes: 70 },
+    { name: "github.com", minutes: 32 },
+    { name: "Slack.exe", minutes: 0 },
+  ],
+};
+
+test("보고서 칸은 지표만 보인다: 이 PC 시간, 목표와 %, 연속 달성, 시간이 있는 연결", () => {
+  assert.deepEqual(reportRows(CARD), [
+    { label: "이 PC", value: "1시간 42분" },
+    { label: "목표", value: "2시간 (85%)" },
+    { label: "연속 달성", value: "3일" },
+    { label: "연결별", value: "Code.exe 1시간 10분 · github.com 32분" },
+  ]);
+});
+
+test("목표 없는 요일은 목표 대신 그렇다고, 연결 시간이 없으면 그 줄은 없고, 합계를 알면 마지막 줄에", () => {
+  const rows = reportRows(
+    { ...CARD, target_minutes: 0, rate: null, streak: 0, links: [] },
+    130,
+  );
+  assert.deepEqual(rows, [
+    { label: "이 PC", value: "1시간 42분" },
+    { label: "목표", value: "목표 없는 날" },
+    { label: "연속 달성", value: "0일" },
+    { label: "모든 기기 합계", value: "2시간 10분" },
+  ]);
 });
 
 test("분 표기는 서버 메일과 같다", () => {
@@ -76,8 +101,6 @@ function lines(
     goals: GOALS,
     totals,
     lastSyncSuccess,
-    texts: TEXTS,
-    formatMinutes: formatReportMinutes,
   });
 }
 
@@ -92,8 +115,8 @@ test("동기화한 합계는 목표마다 서버 합계와 이 PC 값 중 큰 �
     },
     new Date(2026, 11, 9, 0, 3).toISOString(),
   );
-  assert.equal(result.totals.get(1), "모든 기기 합계 2시간 10분");
-  assert.equal(result.totals.get(2), "모든 기기 합계 30분"); // 서버가 아직 이 PC 몫을 덜 받았다
+  assert.equal(result.totals.get(1), 130);
+  assert.equal(result.totals.get(2), 30); // 서버가 아직 이 PC 몫을 덜 받았다
   assert.equal(result.note, null);
 });
 
@@ -101,15 +124,15 @@ test("그다음 날 0시 전의 동기화가 마지막이면 아직 다 모이�
   const synced = { state: "synced" as const, goals: [] };
   assert.equal(
     lines(synced, new Date(2026, 11, 8, 23, 59).toISOString()).note,
-    TEXTS.note_incomplete,
+    NOTE_INCOMPLETE,
   );
-  assert.equal(lines(synced, null).note, TEXTS.note_incomplete);
+  assert.equal(lines(synced, null).note, NOTE_INCOMPLETE);
 });
 
 test("이 PC만이면 한 줄로 알리고, 합계를 모르면 아무것도 보이지 않는다", () => {
   const local = lines({ state: "local", goals: [] });
   assert.equal(local.totals.size, 0);
-  assert.equal(local.note, TEXTS.note_local);
+  assert.equal(local.note, NOTE_LOCAL);
   for (const totals of [null, { state: "unavailable" as const, goals: [] }]) {
     const unknown = lines(totals);
     assert.equal(unknown.totals.size, 0);

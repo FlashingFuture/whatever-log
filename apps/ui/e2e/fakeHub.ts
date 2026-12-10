@@ -38,12 +38,9 @@ export interface ReportGoalRow {
   goal_name: string;
   minutes: number;
   target_minutes: number;
-  tier: string;
   rate: number | null;
   streak: number;
-  numbers: string;
-  sentence: string;
-  links: { name: string; minutes: number; text: string }[];
+  links: { name: string; minutes: number }[];
 }
 
 /** 날짜 → 그날의 보고서 칸들과 회고. 없는 날은 "none"(그날 들어갈 목표가 없었다)으로 답한다. */
@@ -94,12 +91,9 @@ export function defaultState(): HubState {
             goal_name: "공부",
             minutes: 102,
             target_minutes: 120,
-            tier: "close",
             rate: 85,
             streak: 0,
-            numbers: "이 PC 1시간 42분 · 목표 2시간 (85%)",
-            sentence: "어제는 목표까지 18분 모자랐어요.",
-            links: [{ name: "Code.exe", minutes: 102, text: "1시간 42분" }],
+            links: [{ name: "Code.exe", minutes: 102 }],
           },
         ],
         reflection: null,
@@ -131,11 +125,6 @@ function dailyReport(state: HubState, day: string) {
           goals: row.goals,
         }
       : null,
-    texts: {
-      total: "모든 기기 합계 {total}",
-      note_local: "이 PC의 기록만 있어요.",
-      note_incomplete: "아직 다 모이지 않은 값이에요.",
-    },
   };
 }
 

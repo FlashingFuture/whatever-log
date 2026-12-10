@@ -103,13 +103,17 @@ def test_opening_yesterday_writes_the_report(server) -> None:
     report = body["report"]
     assert report["reflection"] is None and report["notified_at"] is None
     (card,) = report["goals"]
-    assert card["goal_name"] == "공부" and card["minutes"] == 10 and card["target_minutes"] == 10
-    assert card["tier"] == "achieved" and card["rate"] == 100
-    assert card["numbers"] == "이 PC 10분 · 목표 10분 (100%)"
-    assert card["links"] == [{"name": "Code.exe", "minutes": 10, "text": "10분"}]
-    assert card["sentence"]
-    assert body["texts"]["total"] == "모든 기기 합계 {total}"
-    assert set(body["texts"]) == {"total", "note_local", "note_incomplete"}
+    # 지표만 준다 — 글로 옮기는 것은 화면이 한다
+    assert card == {
+        "goal_id": card["goal_id"],
+        "goal_name": "공부",
+        "minutes": 10,
+        "target_minutes": 10,
+        "rate": 100,
+        "streak": 1,
+        "links": [{"name": "Code.exe", "minutes": 10}],
+    }
+    assert set(body) == {"day", "status", "first_day", "last_day", "report"}
 
 
 def test_the_written_report_does_not_change(server) -> None:

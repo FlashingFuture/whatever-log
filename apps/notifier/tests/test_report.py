@@ -89,7 +89,7 @@ def test_at_nine_yesterdays_report_is_written_and_announced_once(env) -> None:
     assert notify.calls == [(TITLE, "목표 2개의 하루를 정리했어요. 눌러서 보고, 회고도 남겨 보세요.", "whatever-log://report/2026-11-05")]
     report = _report(env)
     assert report is not None and report.notified_at is not None
-    assert [(card.goal_name, card.minutes, card.tier) for card in report.goals] == [("출석", 10, "achieved"), ("공부", 0, "none")]
+    assert [(card.goal_name, card.minutes) for card in report.goals] == [("출석", 10), ("공부", 0)]
 
     assert _check(env, _at(9, 1), notify) is False
     assert len(notify.calls) == 1

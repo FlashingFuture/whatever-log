@@ -1,7 +1,7 @@
 """하루 보고서 API(/api/daily-reports, /api/daily-report/settings)의 HTTP와 무관한 부분 — 날짜 읽기, 열 수 있는 날의 범위, 본문 해석, 응답 만들기.
 
 보고서가 무엇이고 언제 쓰는지는 packages/goals(저장·회고 검증)와 packages/reports(작성)가 정한다. 여기는 그것을 화면이 그릴 모양으로 옮긴다
-(docs/goals.md "하루 보고서"). 숫자 줄·참고 줄의 글은 문장 은행(`summary`)의 틀에서 만들어, 화면이 글을 따로 갖지 않게 한다.
+(docs/goals.md "하루 보고서"). 응답은 지표(분·%·연속 달성)만이고 글로 옮기는 것은 화면이 한다.
 """
 
 import re
@@ -9,9 +9,6 @@ from datetime import date, timedelta
 from typing import Any
 
 from goals import REPORT_LOOKBACK_DAYS, DailyReport, ReportGoal, ReportSettings
-from summary.bank import Bank
-from summary.text import format_minutes
-from summary.tiers import OFF_DAY, floor_rate
 
 from common import api_error
 from hub.goals_service import BadRequest
@@ -66,53 +63,40 @@ def settings_json(settings: ReportSettings) -> dict[str, Any]:
     }
 
 
-def report_response(bank: Bank, day: date, status: str, report: DailyReport | None, *, today: date) -> dict[str, Any]:
-    """GET /api/daily-reports/<날짜>의 응답: 그날의 상태, 보고서(있으면), 날짜 이동의 범위, 화면이 채울 참고 줄의 글."""
+def report_response(day: date, status: str, report: DailyReport | None, *, today: date) -> dict[str, Any]:
+    """GET /api/daily-reports/<날짜>의 응답: 그날의 상태, 보고서(있으면), 날짜 이동의 범위. 값은 지표(분·%)만이고, 글로 옮기는 것은 화면이 한다."""
     first, last = writable_window(today)
-    layout = bank.layouts["app"]
     return {
         "day": day.isoformat(),
         "status": status,
         "first_day": first.isoformat(),
         "last_day": last.isoformat(),
-        "report": None if report is None else _report_json(bank, report),
-        # 모든 기기 합계는 보고서 밖의 참고 줄이다 — 화면이 열 때 기존 all-devices API로 읽어 {total}을 채운다.
-        "texts": {
-            "total": layout["total"],
-            "note_local": layout["note_local"],
-            "note_incomplete": layout["note_incomplete"],
-        },
+        "report": None if report is None else _report_json(report),
     }
 
 
-def _report_json(bank: Bank, report: DailyReport) -> dict[str, Any]:
+def floor_rate(minutes: int, target_minutes: int) -> int | None:
+    """목표 대비 %(내림 — "100%인데 달성 아님"이 생기지 않게). 목표량이 0(목표 없는 요일)이면 None."""
+    return None if target_minutes <= 0 else minutes * 100 // target_minutes
+
+
+def _report_json(report: DailyReport) -> dict[str, Any]:
     return {
         "written_at": report.written_at,
         "notified_at": report.notified_at,
         "reflection": report.reflection,
         "reflection_updated_at": report.reflection_updated_at,
-        "goals": [_goal_json(bank, goal) for goal in report.goals],
+        "goals": [_goal_json(goal) for goal in report.goals],
     }
 
 
-def _goal_json(bank: Bank, goal: ReportGoal) -> dict[str, Any]:
-    rate = floor_rate(goal.minutes, goal.target_minutes)
-    layout = bank.layouts["app"]
-    values = {
-        "minutes": format_minutes(goal.minutes),
-        "target": format_minutes(goal.target_minutes),
-        "rate": "" if rate is None else str(rate),
-    }
-    numbers = layout["numbers_off_day" if goal.tier == OFF_DAY else "numbers"].format_map(values)
+def _goal_json(goal: ReportGoal) -> dict[str, Any]:
     return {
         "goal_id": goal.goal_id,
         "goal_name": goal.goal_name,
         "minutes": goal.minutes,
         "target_minutes": goal.target_minutes,
-        "tier": goal.tier,
-        "rate": rate,
+        "rate": floor_rate(goal.minutes, goal.target_minutes),
         "streak": goal.streak,
-        "numbers": numbers,
-        "sentence": goal.sentence,
-        "links": [{"name": name, "minutes": minutes, "text": format_minutes(minutes)} for name, minutes in goal.links],
+        "links": [{"name": name, "minutes": minutes} for name, minutes in goal.links],
     }

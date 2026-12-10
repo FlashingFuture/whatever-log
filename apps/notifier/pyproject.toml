@@ -9,7 +9,6 @@ dependencies = [
     "goals",
     "recorder",
     "reports",
-    "summary",
     "supervision",
 ]
 
@@ -19,7 +18,6 @@ common = { workspace = true }
 goals = { workspace = true }
 recorder = { workspace = true }
 reports = { workspace = true }
-summary = { workspace = true }
 supervision = { workspace = true }
 
 [build-system]
