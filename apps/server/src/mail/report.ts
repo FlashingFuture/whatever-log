@@ -106,6 +106,12 @@ export function describePeriod(frequency: Frequency, period: Period): string {
   return `${period.start.slice(0, 4)}년 ${Number(period.start.slice(5, 7))}월`;
 }
 
+/**
+ * 메일 아래의 고정 안내. 서버는 목표별 합계만 알고(프로세스·사이트는 서버에 없다), 기기별로 무엇을 했는지와 하루 보고서는 각 PC의 앱에 있다.
+ */
+export const DEVICE_DETAIL_NOTE =
+  "기기별로 무엇을 했는지는 각 PC의 whatever.log 앱에서 볼 수 있어요.";
+
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -164,6 +170,8 @@ export function renderReport(options: {
     summary,
     ...(rows.length > 0 ? ["", ...rows] : []),
     "",
+    DEVICE_DETAIL_NOTE,
+    "",
     sync,
     ...final,
     "",
@@ -175,6 +183,7 @@ export function renderReport(options: {
     (rows.length > 0
       ? `<ul>${rows.map((row) => `<li>${escapeHtml(row)}</li>`).join("")}</ul>`
       : "") +
+    `<p>${escapeHtml(DEVICE_DETAIL_NOTE)}</p>` +
     `<p>${escapeHtml(sync)}</p>` +
     final.map((line) => `<p>${escapeHtml(line)}</p>`).join("") +
     `<p><a href="${escapeHtml(options.unsubscribeUrl)}">더 받지 않기</a></p>`;
