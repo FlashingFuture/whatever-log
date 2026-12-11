@@ -14,7 +14,6 @@ import { createReportCard } from "../components/report/ReportCard";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../lib/errorText";
 import {
   dayNavigation,
-  formatReportMinutes,
   referenceLines,
   reportDayTitle,
   yesterdayOf,
@@ -145,8 +144,6 @@ export function mountReportPage(
       goals: report.goals,
       totals,
       lastSyncSuccess,
-      texts: result.texts,
-      formatMinutes: formatReportMinutes,
     });
     const cards = document.createElement("div");
     cards.className = styles.cards;

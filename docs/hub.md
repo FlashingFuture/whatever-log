@@ -11,7 +11,7 @@
 | `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
 | `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
 | `mail_service.py` | 보고서 메일 요청 검사 |
-| `report_service.py` | 하루 보고서: 날짜 읽기, 새로 쓸 수 있는 날의 범위, 알림 설정·회고 본문, 응답 모양(숫자 줄·참고 줄의 글은 문장 은행의 틀) |
+| `report_service.py` | 하루 보고서: 날짜 읽기, 새로 쓸 수 있는 날의 범위, 알림 설정·회고 본문, 응답 모양(지표만 — 분·%·연속 달성·연결별 분, 글로 옮기는 것은 화면) |
 | `icons.py` / `site_icons.py` / `memory_cache.py` | exe 아이콘 추출(ctypes)·사이트 아이콘(브라우저 `Favicons`)과 캐시 |
 | `process_launch.py` | 화면에서 바로 실행하기의 규칙과 실행 |
 | `external_links.py` | 시스템 브라우저로 열 수 있는 바깥 주소의 고정 목록 |

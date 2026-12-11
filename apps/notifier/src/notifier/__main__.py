@@ -33,8 +33,6 @@ from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
 from goals import DueAlert, GoalStore, ReportSettings, SchemaVersionError, compute_progress, due_alerts, local_midnight, local_time
 from reports import earliest_write_at, write_report
-from summary.bank import load_bank
-from summary.compose import compose_notice
 from supervision.heartbeat import beat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -138,6 +136,11 @@ def check_once(
         return sent
 
 
+def report_notice(goal_count: int) -> tuple[str, str]:
+    """"준비됐다" 알림의 제목과 본문. 목표 수만 싣는다 — 목표 이름·시간은 잠금 화면에 보이지 않게 알림에 싣지 않는다."""
+    return "어제 보고서가 준비됐어요", f"목표 {goal_count}개의 하루를 정리했어요. 눌러서 보고, 회고도 남겨 보세요."
+
+
 def report_send_at(settings: ReportSettings, today: date, tz: tzinfo | None = None) -> datetime:
     """오늘 어제 보고서를 알릴 시각: 받을 시각과 작성할 수 있는 가장 이른 시각(오늘 00:05) 중 늦은 쪽."""
     chosen = local_time(today, clock_time.fromisoformat(settings.send_time), tz)
@@ -175,7 +178,7 @@ def check_report_once(
             return False
         if not store.mark_report_notified(yesterday, settings):
             return False  # 다른 곳에서 먼저 알렸거나, 작성하는 사이에 설정이 바뀌었다(다음 확인에서 바뀐 설정으로 다시 본다)
-        title, body = compose_notice(load_bank("ko"), goal_count=len(report.goals))
+        title, body = report_notice(len(report.goals))
         if notify(title, body, report_url(yesterday)):
             logger.info("어제(%s) 보고서 알림을 띄웠습니다.", yesterday.isoformat())
             return True
@@ -214,7 +217,7 @@ def main(
         ok = notify("whatever.log", "알림이 잘 보이나요? 이 알림은 시험용이에요. 누르면 앱이 열려요.", HOME_URL)
         return 0 if ok else 1
     if args.test_report:
-        title, body = compose_notice(load_bank("ko"), goal_count=1)
+        title, body = report_notice(1)
         ok = notify(title, body, report_url(clock().date() - timedelta(days=1)))
         return 0 if ok else 1
 

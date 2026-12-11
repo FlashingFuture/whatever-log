@@ -16,7 +16,6 @@ members = [
     "notifier",
     "recorder",
     "reports",
-    "summary",
     "supervision",
     "sync",
 ]
@@ -318,7 +317,6 @@ dependencies = [
     { name = "goalsync" },
     { name = "recorder" },
     { name = "reports" },
-    { name = "summary" },
     { name = "supervision" },
 ]
 
@@ -337,7 +335,6 @@ requires-dist = [
     { name = "goalsync", editable = "packages/goalsync" },
     { name = "recorder", editable = "apps/recorder" },
     { name = "reports", editable = "packages/reports" },
-    { name = "summary", editable = "packages/summary" },
     { name = "supervision", editable = "packages/supervision" },
 ]
 
@@ -464,7 +461,6 @@ dependencies = [
     { name = "goals" },
     { name = "recorder" },
     { name = "reports" },
-    { name = "summary" },
     { name = "supervision" },
 ]
 
@@ -480,7 +476,6 @@ requires-dist = [
     { name = "goals", editable = "packages/goals" },
     { name = "recorder", editable = "apps/recorder" },
     { name = "reports", editable = "packages/reports" },
-    { name = "summary", editable = "packages/summary" },
     { name = "supervision", editable = "packages/supervision" },
 ]
 
@@ -744,7 +739,6 @@ source = { editable = "packages/reports" }
 dependencies = [
     { name = "aggregation" },
     { name = "goals" },
-    { name = "summary" },
 ]
 
 [package.dev-dependencies]
@@ -756,7 +750,6 @@ dev = [
 requires-dist = [
     { name = "aggregation", editable = "packages/aggregation" },
     { name = "goals", editable = "packages/goals" },
-    { name = "summary", editable = "packages/summary" },
 ]
 
 [package.metadata.requires-dev]
@@ -774,21 +767,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/46/f5af3402b579fd5e11573ce652019a67074317e18c1935cc0b4ba9b35552/secretstorage-3.5.0-py3-none-any.whl", hash = "sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137", size = 15554, upload-time = "2025-11-23T19:02:51.545Z" },
 ]
-
-[[package]]
-name = "summary"
-version = "0.1.0"
-source = { editable = "packages/summary" }
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "supervision"

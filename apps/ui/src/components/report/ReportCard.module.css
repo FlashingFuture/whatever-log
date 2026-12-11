@@ -6,52 +6,25 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
 }
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
 .name {
   margin: 0;
   font-size: 1.05rem;
   overflow-wrap: anywhere;
 }
-/* 단계 표시: 색과 함께 늘 글자로(색에만 기대지 않는다). */
-.tier {
-  flex: none;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  white-space: nowrap;
+/* 지표 표: 왼쪽은 이름, 오른쪽은 값. */
+.rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+.rows dt {
   color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
-.achieved,
-.exceeded {
-  border-color: transparent;
-  color: var(--color-ok);
-}
-.close {
-  color: var(--color-text);
-}
-.numbers {
+.rows dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-.sentence {
-  margin: 0;
-  word-break: keep-all;
-}
-.links,
-.streak,
-.total {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
-}
-.total {
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--color-border);
 }

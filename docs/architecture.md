@@ -22,8 +22,7 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
 | `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
 | `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, `whatever-log://` 주소(`app_links`), 메모리, 업데이트 확인 | 이 문서 |
-| `packages/summary` | 하루 보고서의 문장 계층: 문장 은행(`templates/ko.json`, 패키지 소스 안이라 번들에 들어간다)·단계 나누기·문장 고르기·채우기(순수 함수). AI 요약은 나중에 이 뒤에 붙인다 | [goals.md](goals.md) |
-| `packages/reports` | 하루 보고서 작성: 들어갈 목표 → 이 PC의 시간·연속 달성 → 문장(`summary`) → `goals.db`에 한 번. notifier와 hub가 같은 함수를 쓴다 | [goals.md](goals.md) |
+| `packages/reports` | 하루 보고서 작성: 들어갈 목표 → 이 PC의 시간·연속 달성 → `goals.db`에 한 번(지표만, 문장 없음). notifier와 hub가 같은 함수를 쓴다 | [goals.md](goals.md) |
 
 ## 프로세스
 
@@ -52,7 +51,7 @@ flowchart TD
 
 ## 의존 규칙
 
-- **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier·summary·reports는 `cloud`·`goalsync`를 import·의존하지 않는다
+- **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier·reports는 `cloud`·`goalsync`를 import·의존하지 않는다
   (`packages/cloud/tests/test_isolation.py`). hub만 예외이고 `apps/hub/src/hub/cloud_adapter.py` 한 파일(import는 함수 안)에서만 쓴다.
 - 앱끼리 엔트리포인트를 import하지 않는다. 함께 쓰는 값은 `common`(경로 `paths`, 포트 `ports`)에 둔다 — 가벼운 값 하나 때문에 무거운 앱이 딸려 오지 않게.
 - 범용 계약만 `common`에 두고, 한 앱에서만 쓰는 것은 그 앱에 둔다.

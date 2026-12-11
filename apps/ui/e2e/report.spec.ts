@@ -56,10 +56,19 @@ test.describe("보고서 화면", () => {
       page.getByRole("heading", { name: "어제 · 12월 7일" }),
     ).toBeVisible();
     const card = page.getByRole("article", { name: "공부 보고서" });
-    await expect(card).toContainText("거의");
-    await expect(card).toContainText("이 PC 1시간 42분 · 목표 2시간 (85%)");
-    await expect(card).toContainText("어제는 목표까지 18분 모자랐어요.");
-    await expect(card).toContainText("Code.exe 1시간 42분");
+    // 지표만 보인다(문장·단계 이름 없음)
+    await expect(card.locator("dt")).toHaveText([
+      "이 PC",
+      "목표",
+      "연속 달성",
+      "연결별",
+    ]);
+    await expect(card.locator("dd")).toHaveText([
+      "1시간 42분",
+      "2시간 (85%)",
+      "0일",
+      "Code.exe 1시간 42분",
+    ]);
     // 로그인하지 않았으면 모든 기기 합계 대신 "이 PC만" 한 줄
     await expect(page.getByText("이 PC의 기록만 있어요.")).toBeVisible();
     await page.screenshot({

@@ -11,7 +11,6 @@ from goals import (
     DAY_TARGET,
     DEFAULT_SETTINGS,
     MAX_REFLECTION_LENGTH,
-    STREAK_COUNT_LIMIT,
     STREAK_MET,
     STREAK_MISSED,
     STREAK_SKIP,
@@ -68,10 +67,7 @@ def _card(goal_id=1, name="공부", minutes=45, **kw):
         "goal_name": name,
         "minutes": minutes,
         "target_minutes": 60,
-        "tier": "close",
         "streak": 0,
-        "sentence": "조금만 더 했으면 채웠어요.",
-        "template_ids": ("close.03",),
         "links": (("Code.exe", 40), ("Notion.exe", 5)),
     }
     values.update(kw)
@@ -124,7 +120,7 @@ def test_bad_settings_are_refused_all_at_once(store, enabled, send_time, expecte
 
 
 def test_a_report_is_written_with_its_cards_in_order(store, clock) -> None:
-    cards = [_card(2, "운동", tier="off_day", target_minutes=0, links=()), _card(1, "공부")]
+    cards = [_card(2, "운동", target_minutes=0, links=()), _card(1, "공부")]
     report = store.write_daily_report(DAY, cards)
     assert report.day == DAY and report.written_at == clock.now.isoformat()
     assert report.notified_at is None and report.reflection is None
@@ -171,19 +167,6 @@ def test_the_database_refuses_to_change_a_written_report(store) -> None:
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(statement)
     assert store.daily_report(DAY).goals[0].minutes == 45
-
-
-def test_template_history_follows_the_goal_across_reports(store) -> None:
-    store.write_daily_report(date(2026, 11, 3), [_card(1, template_ids=("close.01", "streak.02")), _card(2)])
-    store.write_daily_report(DAY, [_card(1, template_ids=("achieved.05",))])
-    assert store.report_template_history(1) == [
-        (date(2026, 11, 3), ("close.01", "streak.02")),
-        (DAY, ("achieved.05",)),
-    ]
-    assert store.report_template_history(3) == []
-
-
-# --- 알림 ---
 
 
 def test_a_report_is_notified_once(store, clock) -> None:
@@ -272,7 +255,40 @@ def test_a_version_5_database_gets_the_new_tables(tmp_path, clock) -> None:
         reopened.write_daily_report(DAY, [_card()])
         with pytest.raises(sqlite3.IntegrityError):
             _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (6,)
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (7,)
+
+
+def test_a_schema_6_file_loses_the_sentence_columns_and_keeps_its_reports(tmp_path, clock) -> None:
+    path = tmp_path / "goals.db"
+    GoalStore(path, now=clock).close()
+    raw = sqlite3.connect(path)
+    # 스키마 6의 보고서 칸(단계·문장·문장 id가 있던 모양)을 되살린다
+    raw.executescript(
+        """
+        DROP TABLE daily_report_goals;
+        CREATE TABLE daily_report_goals (
+            day TEXT NOT NULL REFERENCES daily_reports(day), goal_id INTEGER NOT NULL, position INTEGER NOT NULL,
+            goal_name TEXT NOT NULL, minutes INTEGER NOT NULL, target_minutes INTEGER NOT NULL,
+            tier TEXT NOT NULL CHECK (tier IN ('off_day', 'none', 'low', 'partial', 'close', 'achieved', 'exceeded')),
+            streak INTEGER NOT NULL, sentence TEXT NOT NULL,
+            template_ids TEXT NOT NULL CHECK (json_valid(template_ids) AND json_type(template_ids) = 'array'),
+            links TEXT NOT NULL, PRIMARY KEY (day, goal_id), UNIQUE (day, position)
+        );
+        INSERT INTO daily_reports (day, written_at) VALUES ('2026-11-04', '2026-11-05T09:00:00+09:00');
+        INSERT INTO daily_report_goals VALUES ('2026-11-04', 1, 0, '공부', 45, 60, 'close', 2, '문장', '["main.close.01"]', '[["Code.exe", 45]]');
+        PRAGMA user_version = 6;
+        """
+    )
+    raw.close()
+
+    with GoalStore(path, now=clock) as reopened:
+        (card,) = reopened.daily_report(DAY).goals
+        assert card == ReportGoal(1, "공부", 45, 60, 2, (("Code.exe", 45),))
+        with pytest.raises(sqlite3.IntegrityError):  # 바꾸지 않기 트리거는 그대로다
+            _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
+    columns = {row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(daily_report_goals)")}
+    assert not columns & {"tier", "sentence", "template_ids"}
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (7,)
 
 
 # --- 그날이 어떤 날인가 ---
@@ -363,12 +379,8 @@ def test_a_weekday_only_goal_reaches_a_hundred_days() -> None:
     assert count_streak((week * 30)[:140]) == 100
 
 
-def test_counting_stops_at_the_limit_without_reading_further() -> None:
-    def endless():
-        while True:
-            yield STREAK_MET
-
-    assert count_streak(endless()) == STREAK_COUNT_LIMIT == 101
+def test_a_long_streak_is_counted_in_full() -> None:
+    assert count_streak([STREAK_MET] * 400 + [STREAK_MISSED]) == 400  # 상한 없이 그대로 센다(지표)
 
 
 def test_an_unknown_result_is_refused() -> None:

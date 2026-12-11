@@ -114,7 +114,6 @@ from hub.process_launch import (
 )
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
 from reports import ReportNotReadyError, write_report
-from summary.bank import load_bank
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -1321,7 +1320,7 @@ class _Handler(BaseHTTPRequestHandler):
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB·집계 DB", error)
             return
-        self._send_json(200, report_response(load_bank("ko"), day, status, report, today=today))
+        self._send_json(200, report_response(day, status, report, today=today))
 
     def _write_reflection(self, raw_day: str) -> None:
         """PUT /api/daily-reports/<날짜>/reflection — 그날 보고서의 회고를 쓰거나 고치거나 지운다(`{"reflection": 글 또는 null}`).

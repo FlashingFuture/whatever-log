@@ -1,18 +1,16 @@
 [project]
 name = "reports"
 version = "0.1.0"
-description = "하루 보고서 작성: 그날 들어갈 목표를 정하고, 이 PC의 기록으로 시간·연속 달성을 재고, 문장을 골라 goals.db에 한 번 남긴다. 로컬 기능이라 서버를 부르지 않는다"
+description = "하루 보고서 작성: 그날 들어갈 목표를 정하고, 이 PC의 기록으로 시간·연속 달성을 재서 goals.db에 한 번 남긴다. 로컬 기능이라 서버를 부르지 않는다"
 requires-python = ">=3.14"
 dependencies = [
     "aggregation",
     "goals",
-    "summary",
 ]
 
 [tool.uv.sources]
 aggregation = { workspace = true }
 goals = { workspace = true }
-summary = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

@@ -8,6 +8,7 @@ from goals import GoalStore
 from recorder.sampling import TickSample
 from recorder.storage import open_db, save_tick
 from reports import ReportNotReadyError, can_write, earliest_write_at, write_report
+from reports.writer import is_met, to_minutes
 
 KST = timezone(timedelta(hours=9))
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
@@ -96,10 +97,23 @@ def test_writing_too_early_is_refused_and_writes_nothing(store, recorder_db) -> 
     assert store.daily_report(DAY) is None
 
 
+# --- 분과 달성 ---
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(0, 0), (30, 0), (31, 1), (90, 2), (150, 2), (-5, 0)])
+def test_seconds_become_minutes_like_the_sync(seconds, minutes) -> None:
+    assert to_minutes(seconds) == minutes  # 파이썬 round — 동기화가 올리는 달성 분과 같다(30초 0분, 31초 1분)
+
+
+@pytest.mark.parametrize(("minutes", "target", "met"), [(10, 10, True), (11, 10, True), (9, 10, False), (0, 0, False), (5, 0, False)])
+def test_a_day_is_met_when_the_minutes_reach_the_target(minutes, target, met) -> None:
+    assert is_met(minutes, target) is met  # 목표량 0(목표 없는 요일)은 달성이 아니다 — 연속 달성은 건너뛴다
+
+
 # --- 칸 ---
 
 
-def test_a_card_holds_this_pcs_minutes_links_tier_and_sentence(store, recorder_db) -> None:
+def test_a_card_holds_this_pcs_minutes_target_streak_and_links(store, recorder_db) -> None:
     goal = _goal(store, target=30)
     _record(recorder_db, [(DAY, "Code.exe", 20, 9), (DAY, "Notion.exe", 5, 10), (DAY, "game.exe", 40, 11)])
 
@@ -108,10 +122,8 @@ def test_a_card_holds_this_pcs_minutes_links_tier_and_sentence(store, recorder_d
     assert report is not None and report.day == DAY
     (card,) = report.goals
     assert (card.goal_id, card.goal_name, card.minutes, card.target_minutes) == (goal.id, "공부", 25, 30)
-    assert card.tier == "close" and card.streak == 0
+    assert card.streak == 0
     assert card.links == (("Code.exe", 20), ("Notion.exe", 5))  # 긴 것부터, 연결 안 한 game.exe는 없다
-    assert card.template_ids[0].startswith("main.close.") and card.sentence
-    assert card.template_ids[1].startswith("sub.top_target.") and "Code.exe" in card.sentence
 
 
 def test_only_goals_inside_their_period_are_included(store, recorder_db, clock) -> None:
@@ -125,8 +137,7 @@ def test_only_goals_inside_their_period_are_included(store, recorder_db, clock) 
 
     assert [card.goal_name for card in report.goals] == ["주말"]
     (card,) = report.goals
-    assert (card.goal_id, card.tier, card.minutes, card.target_minutes) == (weekend.id, "off_day", 15, 0)
-    assert len(card.template_ids) == 1
+    assert (card.goal_id, card.minutes, card.target_minutes) == (weekend.id, 15, 0)  # 목표 없는 요일은 목표량 0
 
 
 def test_a_day_without_any_goal_is_not_written(store, recorder_db) -> None:
@@ -152,8 +163,7 @@ def test_the_streak_counts_back_through_met_days_and_skips_off_days(store, recor
 
     (card,) = _write(store, recorder_db).goals
 
-    assert card.tier == "achieved" and card.streak == 3
-    assert card.template_ids[1].startswith("sub.streak.") and "3일" in card.sentence
+    assert card.streak == 3
 
 
 def test_the_streak_stops_at_the_day_the_goal_was_created(store, recorder_db) -> None:
@@ -221,18 +231,6 @@ def test_an_unreadable_recorder_db_writes_nothing(store, tmp_path) -> None:
     assert store.daily_report(DAY) is None
 
 
-def test_sentences_rotate_with_the_goals_earlier_reports(store, recorder_db) -> None:
-    _goal(store, processes=("Code.exe",))
-    days = [date(2026, 11, d) for d in range(1, 6)]
-    _record(recorder_db, [(day, "Code.exe", 5, 20) for day in days])  # 매일 50% (partial)
-    used = []
-    for day in days:
-        report = write_report(store, recorder_db, day, now=NEXT_MORNING, tz=KST)
-        used.append(report.goals[0].template_ids[0])
-    assert all(item.startswith("main.partial.") for item in used)
-    assert len(set(used)) == len(used)
-
-
 def test_site_time_is_measured_with_the_days_links_even_after_the_browser_is_unlinked(store, recorder_db, clock) -> None:
     goal = store.create(
         name="공부",
@@ -266,5 +264,5 @@ def test_site_time_is_measured_with_the_days_links_even_after_the_browser_is_unl
 
     (card,) = _write(store, recorder_db).goals
 
-    assert card.minutes == 12 and card.tier == "exceeded"  # 12/10 = 120%
+    assert card.minutes == 12
     assert card.links == (("github.com", 8), ("Code.exe", 4))
