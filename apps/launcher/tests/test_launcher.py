@@ -327,8 +327,8 @@ def _own_registration(component):
     return component.autostart_command()
 
 
-def _uninstall(*, stop_result=None, registered=_own_registration, remove=lambda directory: True):
-    """uninstall을 가짜 의존성으로 돌리고 (성공 여부, 출력 줄, run_key mock)을 돌려준다."""
+def _uninstall(*, stop_result=None, registered=_own_registration, remove=lambda directory: True, remove_data=False):
+    """uninstall을 가짜 의존성으로 돌리고 (성공 여부, 출력 줄, run_key mock)을 돌려준다(창·알림 이름은 conftest의 가짜)."""
     lines: list[str] = []
     result = stop_result or components.StopResult(2, ())
     by_name = {RECORDER.run_key_value: RECORDER, SYNC.run_key_value: SYNC, NOTIFIER.run_key_value: NOTIFIER}
@@ -340,7 +340,7 @@ def _uninstall(*, stop_result=None, registered=_own_registration, remove=lambda 
         patch("launcher.commands.shortcuts.desktop_dir", return_value=Path("desk")),
     ):
         run_key.registered_command.side_effect = lambda name: registered(by_name[name])
-        ok = commands.uninstall(lines.append)
+        ok = commands.uninstall(lines.append, remove_data=remove_data)
     return ok, lines, run_key
 
 
@@ -412,6 +412,107 @@ def test_a_dry_uninstall_changes_nothing() -> None:
     run_key.disable.assert_not_called()
     stop.assert_not_called()
     remove.assert_not_called()
+
+
+
+def test_uninstall_closes_the_window_and_removes_the_notification_name(window_processes, notification_name) -> None:
+    ok, lines, _ = _uninstall()
+
+    assert ok is True
+    window_processes.assert_called_once()
+    notification_name.unregister_app_id.assert_called_once()
+    assert any(line == "알림 앱 이름: 등록을 지웠어요." for line in lines)
+
+
+def test_uninstall_fails_when_the_window_could_not_be_closed(window_processes) -> None:
+    window_processes.return_value = components.StopResult(0, (77,))
+
+    ok, lines, _ = _uninstall()
+
+    assert ok is False and any("창: pid 77" in line for line in lines)
+
+
+def test_a_dry_uninstall_with_data_removal_changes_nothing(tmp_path, monkeypatch, window_processes) -> None:
+    folder = tmp_path / "whatever.log"
+    folder.mkdir()
+    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
+    lines: list[str] = []
+    with patch("launcher.commands.subprocess.run") as run:
+        assert commands.uninstall(lines.append, dry_run=True, remove_data=True) is True
+
+    run.assert_not_called()
+    window_processes.assert_not_called()
+    assert folder.exists()
+    assert any("데이터 폴더" in line and "지웁니다" in line for line in lines)
+
+
+# --- 제거: 데이터까지 ---
+
+
+def _signed_out(returncode=0, stdout="로그아웃했습니다. (이 PC의 로그인 정보를 지우고 서버의 토큰도 폐기했습니다.)"):
+    return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
+
+
+def _uninstall_with_data(monkeypatch, folder, *, sign_out=None, **kwargs):
+    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
+    with patch("launcher.commands.subprocess.run", return_value=sign_out or _signed_out()) as run:
+        ok, lines, _ = _uninstall(remove_data=True, **kwargs)
+    return ok, lines, run
+
+
+def test_uninstall_with_data_signs_out_and_removes_the_data_folder(tmp_path, monkeypatch) -> None:
+    folder = tmp_path / "whatever.log"
+    (folder / "logs").mkdir(parents=True)
+    (folder / "goals.db").write_bytes(b"x")
+
+    ok, lines, run = _uninstall_with_data(monkeypatch, folder)
+
+    assert ok is True
+    assert not folder.exists()
+    command = run.call_args.args[0]
+    assert command[1:] == ["-m", "cloud", "logout"]  # launcher는 cloud를 import하지 않고 이 설치본의 파이썬으로 실행한다
+    assert any("서버의 토큰도 폐기했습니다" in line for line in lines)
+    assert any("서버의 계정" in line and "지우지 않았어요" in line for line in lines)
+
+
+def test_uninstall_with_data_keeps_the_folder_while_a_process_survives(tmp_path, monkeypatch) -> None:
+    folder = tmp_path / "whatever.log"
+    folder.mkdir()
+
+    ok, lines, _ = _uninstall_with_data(monkeypatch, folder, stop_result=components.StopResult(0, (42,)))
+
+    assert ok is False and folder.exists()
+    assert any("끝내지 못한 프로세스가 있어 지우지 않았어요" in line for line in lines)
+
+
+def test_uninstall_with_data_does_not_remove_a_non_standard_folder(tmp_path, monkeypatch) -> None:
+    """환경 변수로 다른 폴더를 가리켰으면 다른 파일이 섞여 있을 수 있다 — 통째로 지우지 않는다."""
+    folder = tmp_path / "my-documents"
+    folder.mkdir()
+
+    ok, lines, _ = _uninstall_with_data(monkeypatch, folder)
+
+    assert ok is False and folder.exists()
+    assert any("표준 위치가 아니라" in line for line in lines)
+
+
+def test_uninstall_with_data_in_the_development_shape_removes_nothing(monkeypatch) -> None:
+    ok, lines, _ = _uninstall_with_data(monkeypatch, None)
+
+    assert ok is False
+    assert any("개발 모양" in line for line in lines)
+
+
+def test_uninstall_with_data_reports_a_failed_sign_out_and_still_removes_the_folder(tmp_path, monkeypatch) -> None:
+    folder = tmp_path / "whatever.log"
+    folder.mkdir()
+
+    ok, lines, _ = _uninstall_with_data(
+        monkeypatch, folder, sign_out=_signed_out(returncode=1, stdout="로그인 정보를 지우지 못했습니다: 잠김")
+    )
+
+    assert ok is False and not folder.exists()
+    assert any(line.startswith("문제: 로그인 정보 삭제") and "잠김" in line for line in lines)
 
 
 # --- 시작·종료 ---

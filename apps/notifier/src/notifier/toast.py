@@ -58,6 +58,18 @@ def register_app_id() -> None:
             winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_ID)
 
 
+def unregister_app_id() -> bool:
+    """알림 앱 이름 등록을 지운다(앱을 지울 때 launcher의 `uninstall`이 부른다). 지웠으면 True, 원래 없었으면 False.
+
+    설치본마다 다른 값이 아니라 다른 설치본이 남아 있어도 지워도 된다 — 그쪽 알림 에이전트가 다음 알림을 띄울 때 다시 등록한다.
+    """
+    try:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _APP_ID_KEY)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def show_toast(title: str, body: str, launch: str | None = None) -> bool:
     """알림을 띄운다. 띄웠으면 True, 못 띄웠으면(Windows가 아님, PowerShell 오류, 시간 초과) 이유를 로그에 남기고 False.
 

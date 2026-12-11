@@ -211,6 +211,21 @@ class StopResult:
         return not self.survivors
 
 
+#: 창(desktop)과 창이 감독하는 hub의 모듈. 백그라운드 구성 요소가 아니라 `stop`은 끄지 않지만, 앱을 지울 때는 꺼야 한다(hub가 DB를 열고 있다).
+WINDOW_MODULES = ("desktop", "hub")
+
+
+def stop_window() -> StopResult:
+    """이 설치본의 창과 hub를 끈다. 창을 먼저 끈다 — hub만 끄면 창이 감독하다 다시 띄운다."""
+    left: list[psutil.Process] = []
+    total = 0
+    for module in WINDOW_MODULES:
+        processes = find_processes(module)
+        total += len(processes)
+        left += _terminate(processes)
+    return StopResult(total - len(left), tuple(sorted({process.pid for process in left})))
+
+
 def stop(component: Component, *, scripts_dir: Path | None = None) -> StopResult:
     """supervisor를 먼저, 그다음 프로그램을 끈다. 못 끈 프로세스가 있으면 결과에 담아 알린다(끈 척하지 않는다).
 
