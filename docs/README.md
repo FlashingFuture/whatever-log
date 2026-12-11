@@ -17,8 +17,8 @@ docs/
 ├─ development.md             개발 환경, 검사·CI, 버전 고정
 ├─ data-handling.md           (사용자용) 내 데이터는 어떻게 다뤄지나 — 경로를 바꾸지 않는다
 └─ versions/
-   ├─ 1.0.0-beta.4.md         지금 개발 중인 버전의 목표와 개발 목록
-   ├─ 1.0.0.md                다음 버전
+   ├─ 1.0.0.md                지금 개발 중인 버전의 목표와 개발 목록
+   ├─ 1.0.0-beta.4.md         마지막으로 출시한 버전(고정 — 기록)
    ├─ later/                  아직 버전을 정하지 않은 구상(mobile-extension.md, local-sharing.md)
    └─ 1.0.0-beta/             베타(1.0.0-beta.1 ~ beta.4) 기간의 설계 문서 원본 — 기록
 ```

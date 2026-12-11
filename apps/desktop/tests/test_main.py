@@ -17,6 +17,15 @@ from desktop.__main__ import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _isolated_window_lock(tmp_path, monkeypatch) -> None:
+    """창 lock·통로 파일을 임시 폴더로 돌린다 — 이 PC에 앱 창이 떠 있으면 main()이 실제 창에 화면을 넘기고 끝나 버린다."""
+    import desktop.__main__ as main_module
+
+    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
+    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
+
+
 def test_dev_flag_returns_dev_server_url() -> None:
     """--dev를 주면 빌드 결과 존재 여부와 무관하게 Vite dev server를 가리켜야 한다."""
     assert _resolve_url(use_dev_server=True) == DEV_SERVER_URL
