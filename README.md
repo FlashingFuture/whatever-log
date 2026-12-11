@@ -15,9 +15,23 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 3. 시작 메뉴의 **whatever.log**를 엽니다. 기록기는 로그인할 때 자동으로 시작됩니다.
 
 - **업데이트**: 새 zip을 새 폴더에 풀고 `install.cmd`를 실행합니다. 기록과 목표는 `%LOCALAPPDATA%\whatever.log`에 있어서 그대로 이어집니다.
-- **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 지우지 않습니다(지우려면 위 폴더를 직접 지웁니다).
+- **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 남깁니다(다시 설치하면 이어집니다). 데이터와 로그인 정보까지 지우려면 `whatever-log.cmd uninstall --remove-data`.
 
 자세한 동작과 릴리스 절차는 [docs/install-and-run.md](docs/install-and-run.md)에 있습니다.
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+> **Status:** applied for, not yet in effect. Releases up to now are **not signed** — Windows may show a SmartScreen warning.
+> 현재 SignPath Foundation에 서명을 신청하는 단계이며, 지금까지의 릴리스는 서명되지 않았습니다.
+
+- **What is signed:** only the Windows installer and uninstaller built from this repository by the [release workflow](.github/workflows/release.yml)
+  (GitHub Actions). Bundled third-party binaries (the Python runtime and libraries) keep their own signatures or stay unsigned; we never sign them under our name.
+- **Team roles:** committers, reviewers and approvers — [FlashingFuture](https://github.com/FlashingFuture) (sole maintainer). Contributions from others are reviewed
+  before merging, and every signed release is approved manually.
+- **Privacy:** records stay on your PC. What leaves the PC (only when you sign in, and the daily update check you can turn off) is described in
+  [docs/data-handling.md](docs/data-handling.md).
 
 ---
 
