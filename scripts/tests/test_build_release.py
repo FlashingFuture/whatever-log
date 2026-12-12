@@ -413,3 +413,71 @@ def test_every_python_app_in_the_workspace_is_bundled() -> None:
     members = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["uv"]["workspace"]["members"]
     apps = {member.removeprefix("apps/") for member in members if member.startswith("apps/")}
     assert apps == set(build_release.PYTHON_APPS)
+
+
+# --- 설치 프로그램 ---
+
+
+@pytest.mark.parametrize(
+    ("version", "numeric"),
+    [("1.0.0", "1.0.0.0"), ("1.0.0-beta.5", "1.0.0.0"), ("2.13.4-rc.1", "2.13.4.0")],
+)
+def test_the_file_version_is_the_numeric_part_with_a_fourth_zero(version, numeric) -> None:
+    """Windows 파일 정보는 숫자 네 자리만 받는다 — 시험 표시(-beta.5)는 글자 버전 칸에 따로 넣는다."""
+    assert build_release.numeric_version(version) == numeric
+
+
+def test_iscc_is_found_from_the_environment_first(tmp_path) -> None:
+    iscc = tmp_path / "ISCC.exe"
+    iscc.write_bytes(b"")
+
+    assert build_release.find_iscc({"ISCC": str(iscc)}) == iscc
+
+
+def test_a_missing_iscc_stops_with_how_to_install_it(monkeypatch) -> None:
+    monkeypatch.setattr(build_release, "_ISCC_DEFAULTS", ())
+    monkeypatch.setattr(build_release.shutil, "which", lambda name: None)
+
+    with pytest.raises(SystemExit, match="winget install JRSoftware.InnoSetup"):
+        build_release.find_iscc({})
+
+
+def test_the_setup_is_compiled_from_the_bundle_folder_with_the_version(tmp_path, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(build_release, "find_iscc", lambda: Path("ISCC.exe"))
+    monkeypatch.setattr(build_release.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)))
+
+    setup = build_release.build_setup("1.0.0-beta.5", tmp_path / "bundle", tmp_path / "out")
+
+    command, kwargs = calls[0]
+    assert "/DAppVersion=1.0.0-beta.5" in command and "/DNumericVersion=1.0.0.0" in command
+    assert f"/DBundleDir={tmp_path / 'bundle'}" in command and command[-1] == str(build_release.SETUP_SCRIPT)
+    assert kwargs["stdout"] is build_release.sys.stderr  # 표준 출력은 결과 줄만(워크플로가 읽는다)
+    assert setup == tmp_path / "out" / "whatever-log-1.0.0-beta.5-setup.exe"
+
+
+def test_the_setup_script_installs_per_user_in_a_fixed_folder_and_delegates_to_the_launcher() -> None:
+    """관리자 권한 없이, 옮길 수 없는 고정 폴더에 — 그리고 등록·정리는 launcher 한 곳에서(규칙을 설치 스크립트에 다시 쓰지 않는다)."""
+    script = build_release.SETUP_SCRIPT.read_text(encoding="utf-8")
+
+    assert "PrivilegesRequired=lowest" in script and "DisableDirPage=yes" in script
+    for command in ("'install'", "'stop --with-window'", "'uninstall'", "' --remove-data'"):
+        assert command in script
+    assert 'Excludes: "install.cmd"' in script
+
+
+def test_the_installer_notice_is_utf8_with_a_bom() -> None:
+    """Inno Setup은 BOM이 있어야 안내문을 UTF-8로 읽는다(없으면 한글이 깨진다)."""
+    notice = (build_release.RELEASE_DIR / "installer-notice.txt").read_bytes()
+
+    assert notice.startswith(b"\xef\xbb\xbf")
+    assert "data-handling.md" in notice.decode("utf-8-sig")  # 서명 요건: 밖으로 나가는 것을 설치 중에 알린다
+
+
+def test_the_workflow_tests_the_setup_before_publishing_it_and_ships_both_files() -> None:
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+
+    assert "build_release.py --setup" in workflow
+    assert workflow.index("설치 프로그램 시험") < workflow.index("gh release create")
+    assert "/REMOVEDATA" in workflow and "Get-Leftovers" in workflow
+    assert "sed -n 's/^setup: //p'" in workflow and '"$setup" "$archive"' in workflow

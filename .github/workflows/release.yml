@@ -41,6 +41,16 @@ jobs:
           uv python install 3.14
           uv run python scripts/check_server_api.py
 
+      # 설치 프로그램 컴파일러. 러너 이미지에 없으면 설치한다(이미지마다 다르다).
+      - name: Inno Setup 준비
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
       - name: 번들 만들기(태그가 VERSION과 같을 때만)
         id: build
         shell: bash
@@ -49,11 +59,13 @@ jobs:
           uv python install 3.14
           tag_check=()
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then tag_check=(--expect-tag "${GITHUB_REF_NAME}"); fi
-          out="$(uv run python scripts/build_release.py "${tag_check[@]}")"
+          out="$(uv run python scripts/build_release.py --setup "${tag_check[@]}")"
           echo "$out"
           echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
           echo "archive=$(echo "$out" | grep '\.zip$' | tail -n1)" >> "$GITHUB_OUTPUT"
           echo "sha256=$(echo "$out" | sed -n 's/^sha256: //p')" >> "$GITHUB_OUTPUT"
+          echo "setup=$(echo "$out" | sed -n 's/^setup: //p')" >> "$GITHUB_OUTPUT"
+          echo "setup_sha256=$(echo "$out" | sed -n 's/^setup-sha256: //p')" >> "$GITHUB_OUTPUT"
 
       - name: 설치 시험 — 번들 풀기
         id: unpack
@@ -115,18 +127,96 @@ jobs:
           if grep -q '자동 시작 등록됨' <<<"$after"; then echo "$after"; echo "uninstall 뒤에도 자동 시작이 남아 있어요"; exit 1; fi
           grep -q '알림에서 열기(whatever-log://): 등록 안 됨' <<<"$after" || { echo "$after"; echo "uninstall 뒤에도 whatever-log:// 등록이 남아 있어요"; exit 1; }
 
-      # 설치 시험을 통과한 zip만 다음 job(Release 올리기)에 넘긴다.
+      # 설치 프로그램을 사용자처럼(조용한 모드로) 설치하고 제거해, 설치 폴더 밖에 아무것도 남지 않는지 본다(docs/install-and-run.md의 "설치 폴더 밖에 남기는 것").
+      # 두 번 돈다: 보통 제거(데이터는 남는다) → 다시 설치 → /REMOVEDATA 제거(데이터까지 지운다). PATH는 시스템 폴더만 — uv·파이썬이 없는 PC와 같은 조건이다.
+      - name: 설치 프로그램 시험 — 설치·제거·흔적 확인
+        shell: pwsh
+        env:
+          SETUP: ${{ steps.build.outputs.setup }}
+          VERSION: ${{ steps.build.outputs.version }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $env:PATH = "$env:SystemRoot\System32"
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\whatever.log'
+          $data = Join-Path $env:LOCALAPPDATA 'whatever.log'
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{DB2FA643-8F50-44D2-A27F-54BDDE3898D2}_is1'
+
+          function Install-App {
+            $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+            $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log; throw "설치 프로그램이 실패했어요(종료 코드 $($p.ExitCode))" }
+          }
+
+          function Uninstall-App([string[]] $extra) {
+            $log = Join-Path $env:RUNNER_TEMP 'uninstall.log'
+            Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") + $extra) -Wait
+            # 제거 프로그램은 임시 폴더의 복사본으로 다시 떠서 끝난다 — 설치 폴더와 "설정 → 앱" 항목이 사라질 때까지 기다린다.
+            for ($i = 0; $i -lt 120 -and ((Test-Path $app) -or (Test-Path $uninstallKey)); $i++) { Start-Sleep -Seconds 1 }
+            if (Test-Path $log) { Get-Content $log | Select-String 'launcher' -Context 0, 20 }
+          }
+
+          function Get-Leftovers {
+            $found = @()
+            $run = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+            if ($run) { $found += @($run.PSObject.Properties.Name | Where-Object { $_ -like 'WhateverLog*' } | ForEach-Object { "자동 시작 $_" }) }
+            foreach ($key in 'HKCU:\Software\Classes\whatever-log', 'HKCU:\Software\Classes\AppUserModelId\whatever.log', $uninstallKey) {
+              if (Test-Path $key) { $found += $key }
+            }
+            $links = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\whatever.log.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) 'whatever.log.lnk'))
+            foreach ($path in $links + $app) { if (Test-Path $path) { $found += $path } }
+            return $found
+          }
+
+          function Assert-Installed {
+            $cli = Join-Path $app 'runtime\whatever-log-cli.exe'
+            $version = & $cli -m launcher --version
+            if ($version -ne "whatever.log $env:VERSION") { throw "버전이 달라요: '$version'" }
+            $status = (& $cli -m launcher status) -join "`n"
+            Write-Output $status
+            if ($status -match '자동 시작 등록 안 됨' -or $status -notmatch '자동 시작 등록됨') { throw '자동 시작이 등록되지 않았어요' }
+            if ($status -notmatch '알림에서 열기\(whatever-log://\): 등록됨') { throw 'whatever-log://가 등록되지 않았어요' }
+            if ($status -notmatch [regex]::Escape("Programs\whatever.log\runtime")) { throw '설치 폴더의 파이썬으로 실행되지 않았어요' }
+            if ((Get-ItemProperty $uninstallKey).DisplayVersion -ne $env:VERSION) { throw '"설정 → 앱"의 버전이 달라요' }
+            if (Test-Path (Join-Path $app 'install.cmd')) { throw '설치 프로그램으로 설치했는데 install.cmd가 들어갔어요' }
+          }
+
+          Write-Output '--- 설치'
+          Install-App
+          Assert-Installed
+          New-Item -ItemType File -Force (Join-Path $data 'marker.txt') | Out-Null
+
+          Write-Output '--- 보통 제거: 흔적은 없고 데이터는 남는다'
+          Uninstall-App @()
+          $left = Get-Leftovers
+          if ($left) { $left; throw '제거 뒤에 흔적이 남았어요' }
+          if (-not (Test-Path (Join-Path $data 'marker.txt'))) { throw '보통 제거인데 데이터를 지웠어요' }
+
+          Write-Output '--- 다시 설치(데이터가 이어진다) → 데이터까지 제거'
+          Install-App
+          Assert-Installed
+          if (-not (Test-Path (Join-Path $data 'marker.txt'))) { throw '다시 설치했는데 데이터가 이어지지 않았어요' }
+          Uninstall-App @('/REMOVEDATA')
+          $left = Get-Leftovers
+          if ($left) { $left; throw '제거 뒤에 흔적이 남았어요' }
+          if (Test-Path $data) { Get-ChildItem -Recurse $data | Select-Object -First 20; throw '/REMOVEDATA인데 데이터 폴더가 남았어요' }
+
+      # 설치 시험을 통과한 zip과 설치 프로그램만 다음 job(Release 올리기)에 넘긴다.
       - name: 번들 넘기기
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle
-          path: ${{ steps.build.outputs.archive }}
+          path: |
+            ${{ steps.build.outputs.archive }}
+            ${{ steps.build.outputs.setup }}
           if-no-files-found: error
           retention-days: 1
 
     outputs:
       sha256: ${{ steps.build.outputs.sha256 }}
+      setup_sha256: ${{ steps.build.outputs.setup_sha256 }}
 
   # 저장소 쓰기 권한은 이 job에만 있다. 체크아웃·프로젝트 코드·서드파티 액션 없이 공식 아티팩트 내려받기와 gh만 쓴다 —
   # 번들 job의 코드나 액션이 쓰기 토큰을 쥐지 않게.
@@ -148,12 +238,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA256: ${{ needs.bundle.outputs.sha256 }}
+          SETUP_SHA256: ${{ needs.bundle.outputs.setup_sha256 }}
         run: |
           archive="$(ls dist/*.zip)"
+          setup="$(ls dist/*-setup.exe)"
           flags=""
           if [[ "${GITHUB_REF_NAME}" == *-* ]]; then flags="--prerelease"; fi
-          gh release create "${GITHUB_REF_NAME}" "$archive" $flags \
+          gh release create "${GITHUB_REF_NAME}" "$setup" "$archive" $flags \
             --repo "${GITHUB_REPOSITORY}" \
             --title "whatever.log ${GITHUB_REF_NAME}" \
             --generate-notes \
-            --notes "설치: zip을 풀고 install.cmd를 실행하세요(uv·파이썬은 따로 필요 없어요). SHA-256: ${SHA256} — Code signing policy: https://github.com/${GITHUB_REPOSITORY}#code-signing-policy"
+            --notes "설치: $(basename "$setup")를 실행하세요(관리자 권한 필요 없음, 제거는 \"설정 → 앱\"). 폴더째 쓰려면 zip을 풀고 install.cmd. SHA-256 — setup: ${SETUP_SHA256}, zip: ${SHA256}. Code signing policy: https://github.com/${GITHUB_REPOSITORY}#code-signing-policy"
