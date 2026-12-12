@@ -256,10 +256,11 @@ def _describe_uninstall(say: Say, *, remove_data: bool) -> None:
     if remove_data:
         say(f"{prefix}로그인 정보: 서버 토큰 폐기를 시도하고 이 PC에서 지웁니다.")
         folder = paths.data_dir()
-        if folder is None:
-            say(f"{prefix}데이터 폴더: 개발 모양이라 데이터가 각 앱 폴더에 있어 지우지 않습니다.")
+        refusal = _data_folder_refusal(folder)
+        if refusal is not None:
+            say(f"{prefix}{refusal}")
         else:
-            say(f"{prefix}데이터 폴더({folder}): 지웁니다.")
+            say(f"{prefix}데이터 폴더({folder}): 지웁니다(그때 이 폴더를 쓰는 프로세스가 남아 있으면 지우지 않습니다).")
 
 
 def _unregister_notification_name(say: Say, problems: list[str]) -> None:
@@ -295,25 +296,42 @@ def _sign_out(say: Say, problems: list[str]) -> None:
         say(f"로그인 정보: {output}")
 
 
-def _remove_data_folder(say: Say, problems: list[str], *, everything_stopped: bool) -> None:
-    """데이터 폴더(기록·목표·로그·설정)를 지운다. 지울 수 있는 경우를 좁힌다 — 잘못 지우면 되돌릴 수 없다.
+def _data_folder_refusal(folder: Path | None) -> str | None:
+    """데이터 폴더를 통째로 지우면 안 되는 이유(지워도 되면 None). 미리보기와 실제 삭제가 같은 규칙을 쓴다.
 
     - 개발 모양(데이터가 각 앱 폴더에 있다)에서는 지우지 않는다.
     - 폴더 이름이 표준(`whatever.log`)이 아니면(환경 변수로 다른 폴더를 가리킨 경우) 다른 파일이 섞여 있을 수 있어 지우지 않는다.
-    - 끝내지 못한 프로세스가 있으면 DB를 열고 있을 수 있어 지우지 않는다.
+    """
+    if folder is None:
+        return "데이터 폴더: 개발 모양이라 데이터가 각 앱 폴더에 있어 지우지 않아요. 직접 지워 주세요."
+    if folder.name != paths.APP_FOLDER_NAME:
+        return f"데이터 폴더: 표준 위치가 아니라({folder}) 다른 파일이 섞여 있을 수 있어 지우지 않아요. 직접 지워 주세요."
+    return None
+
+
+def _remove_data_folder(say: Say, problems: list[str], *, everything_stopped: bool) -> None:
+    """데이터 폴더(기록·목표·로그·설정)를 지운다. 잘못 지우면 되돌릴 수 없어서 지울 수 있는 경우를 좁힌다(`_data_folder_refusal`).
+
+    이 설치본의 프로세스를 다 껐더라도, 다른 폴더의 설치본이 같은 데이터 폴더를 쓰고 있을 수 있다 — 그 폴더의 lock이 하나라도 잡혀 있으면
+    지우지 않는다(다른 설치본을 대신 끄지는 않는다).
     """
     folder = paths.data_dir()
-    if folder is None:
-        problems.append("데이터 폴더: 개발 모양이라 데이터가 각 앱 폴더에 있어요. 직접 지워 주세요.")
-        return
-    if folder.name != paths.APP_FOLDER_NAME:
-        problems.append(f"데이터 폴더: 표준 위치가 아니라({folder}) 다른 파일이 섞여 있을 수 있어 지우지 않았어요. 직접 지워 주세요.")
+    refusal = _data_folder_refusal(folder)
+    if refusal is not None:
+        problems.append(refusal)
         return
     if not everything_stopped:
         problems.append(f"데이터 폴더: 끝내지 못한 프로세스가 있어 지우지 않았어요({folder}).")
         return
     if not folder.exists():
         say("데이터 폴더: 없어요.")
+        return
+    in_use = components.held_locks(folder)
+    if in_use:
+        names = ", ".join(path.name for path in in_use)
+        problems.append(
+            f"데이터 폴더: 다른 설치본이 아직 쓰고 있어 지우지 않았어요({names}). 그 설치본을 끄거나 지운 뒤 다시 실행해 주세요."
+        )
         return
     try:
         shutil.rmtree(folder)

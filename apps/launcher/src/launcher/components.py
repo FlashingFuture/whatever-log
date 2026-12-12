@@ -142,6 +142,15 @@ def _lock_is_free(path: Path) -> bool:
     return True
 
 
+def held_locks(folder: Path) -> list[Path]:
+    """folder 안에서 지금 누가 잡고 있는 lock 파일들. 설치본과 상관없이 "이 데이터 폴더를 쓰는 프로세스가 있는가"를 본다.
+
+    프로세스 찾기(`find_processes`)는 이 설치본의 것만 보지만, 다른 폴더의 설치본도 같은 데이터 폴더를 쓴다. 모든 구성 요소(기록기·동기화·알림·창)는
+    데이터 폴더에 중복 실행 lock을 잡으므로 lock이 그 폴더의 사용자를 가장 정확히 알려 준다.
+    """
+    return sorted(path for path in folder.rglob("*.lock") if not _lock_is_free(path))
+
+
 def state(component: Component) -> str:
     """구성 요소의 지금 상태(STOPPED / SUPERVISED / UNSUPERVISED)."""
     if find_processes(component.supervisor_module):

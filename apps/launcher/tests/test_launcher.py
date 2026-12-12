@@ -515,6 +515,46 @@ def test_uninstall_with_data_reports_a_failed_sign_out_and_still_removes_the_fol
     assert any(line.startswith("문제: 로그인 정보 삭제") and "잠김" in line for line in lines)
 
 
+
+def test_a_dry_uninstall_shows_that_a_non_standard_data_folder_is_kept(tmp_path, monkeypatch) -> None:
+    """미리보기는 실제 삭제와 같은 규칙을 쓴다 — 실제로 지우지 않을 폴더를 지운다고 말하지 않는다."""
+    folder = tmp_path / "my-documents"
+    folder.mkdir()
+    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
+    lines: list[str] = []
+
+    assert commands.uninstall(lines.append, dry_run=True, remove_data=True) is True
+
+    assert any("표준 위치가 아니라" in line for line in lines)
+    assert not any("데이터 폴더" in line and "지웁니다" in line for line in lines)
+
+
+def test_uninstall_with_data_keeps_the_folder_while_another_install_uses_it(tmp_path, monkeypatch) -> None:
+    """이 설치본의 프로세스는 다 껐어도, 다른 폴더의 설치본이 같은 데이터 폴더의 lock을 쥐고 있으면 지우지 않는다(대신 끄지도 않는다)."""
+    folder = tmp_path / "whatever.log"
+    folder.mkdir()
+    (folder / "goals.db").write_bytes(b"x")
+    held = components.acquire_lock(folder / "notifier.lock")
+    try:
+        ok, lines, _ = _uninstall_with_data(monkeypatch, folder)
+    finally:
+        held.release()
+
+    assert ok is False and (folder / "goals.db").exists()
+    assert any("다른 설치본이 아직 쓰고 있어" in line and "notifier.lock" in line for line in lines)
+
+
+def test_uninstall_with_data_ignores_lock_files_nobody_holds(tmp_path, monkeypatch) -> None:
+    """예전에 잡혔다가 풀린 lock 파일이 남아 있어도 막지 않는다."""
+    folder = tmp_path / "whatever.log"
+    folder.mkdir()
+    components.acquire_lock(folder / "recorder.db.lock").release()
+
+    ok, _, _ = _uninstall_with_data(monkeypatch, folder)
+
+    assert ok is True and not folder.exists()
+
+
 # --- 시작·종료 ---
 
 

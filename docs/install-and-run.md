@@ -27,7 +27,7 @@
 | `whatever-log://` 주소(`HKCU\Software\Classes\whatever-log`) | `install` | 지움(이 설치본의 것만) | 지움 |
 | 알림 앱 이름(`HKCU\Software\Classes\AppUserModelId\whatever.log`) | 알림을 처음 띄울 때(notifier) | 지움(다른 설치본은 다음 알림 때 다시 등록) | 지움 |
 | 시작 메뉴·바탕화면 바로가기 | `install` | 지움(이 설치본의 것만) | 지움 |
-| 데이터 폴더(`%LOCALAPPDATA%\whatever.log` — DB·로그·lock·설정) | 각 구성 요소 | 남김 | 지움(표준 이름의 폴더이고 모든 프로세스를 껐을 때만. 개발 모양은 지우지 않는다) |
+| 데이터 폴더(`%LOCALAPPDATA%\whatever.log` — DB·로그·lock·설정) | 각 구성 요소 | 남김 | 지움(표준 이름의 폴더이고, 이 설치본의 프로세스를 다 껐고, 폴더 안의 lock을 아무도 잡고 있지 않을 때만 — 같은 폴더를 쓰는 다른 설치본이 떠 있으면 지우지 않고 그 설치본을 끄지도 않는다. 개발 모양은 지우지 않는다) |
 | 로그인 토큰(Windows 자격 증명 관리자, 서비스 `whatever.log`) | 로그인 | 남김 | 지움(서버 토큰 폐기 시도) |
 | 서버의 계정·목표·메일 구독 | 동기화 | 남김 | 남김 — 앱의 계정 메뉴에서 계정 삭제 |
 
