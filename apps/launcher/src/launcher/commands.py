@@ -398,8 +398,12 @@ def open_address(say: Say, address: str) -> bool:
     return start(say, route=route_from_url(address), background=False)
 
 
-def stop(say: Say) -> bool:
-    """백그라운드 구성 요소(기록기, 동기화 에이전트)를 끈다. 열려 있는 창은 그대로다(창을 닫으면 hub도 함께 끝난다). 다 껐으면 True."""
+def stop(say: Say, *, with_window: bool = False) -> bool:
+    """백그라운드 구성 요소(기록기, 동기화·알림 에이전트)를 끈다. 다 껐으면 True.
+
+    열려 있는 창은 보통 그대로 둔다(창을 닫으면 hub도 함께 끝난다). with_window면 창과 hub도 끈다 — 설치 프로그램이 업데이트로 파일을
+    덮어쓰기 전에 부른다(떠 있는 프로세스가 설치 폴더의 파일을 잡고 있으면 덮어쓰지 못한다).
+    """
     ok = True
     for component in COMPONENTS:
         result = components.stop(component)
@@ -408,6 +412,13 @@ def stop(say: Say) -> bool:
             say(f"문제: {_stop_failure(component, result)}")
         else:
             say(f"{component.label}: {'껐어요.' if result.stopped else '실행 중이 아니었어요.'}")
+    if with_window:
+        window = components.stop_window()
+        if not window.ok:
+            ok = False
+            say(f"문제: 창: pid {', '.join(map(str, window.survivors))}를 끝내지 못했어요. 창을 닫거나 작업 관리자에서 끝내 주세요.")
+        else:
+            say(f"창: {'껐어요.' if window.stopped else '열려 있지 않았어요.'}")
     return ok
 
 

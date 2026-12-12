@@ -617,6 +617,28 @@ def test_stop_reports_failure_and_still_tries_every_component() -> None:
     assert any("pid 7" in line for line in lines) and any("껐어요" in line for line in lines)
 
 
+
+def test_stop_leaves_the_window_open_unless_asked(window_processes) -> None:
+    with patch("launcher.commands.components.stop", return_value=components.StopResult(0, ())):
+        assert commands.stop(lambda line: None) is True
+        window_processes.assert_not_called()
+
+        lines: list[str] = []
+        assert commands.stop(lines.append, with_window=True) is True
+
+    window_processes.assert_called_once()
+    assert "창: 열려 있지 않았어요." in lines
+
+
+def test_stop_with_window_fails_when_the_window_survives(window_processes) -> None:
+    window_processes.return_value = components.StopResult(0, (88,))
+    lines: list[str] = []
+    with patch("launcher.commands.components.stop", return_value=components.StopResult(0, ())):
+        assert commands.stop(lines.append, with_window=True) is False
+
+    assert any("창: pid 88" in line for line in lines)
+
+
 # --- 화면 빌드 ---
 
 
@@ -706,6 +728,8 @@ def test_every_documented_command_parses() -> None:
     assert parser.parse_args(["start", "--no-window"]).no_window
     for name in ("stop", "status", "uninstall"):
         assert parser.parse_args([name]).command == name
+    assert parser.parse_args(["stop", "--with-window"]).with_window
+    assert parser.parse_args(["uninstall", "--remove-data"]).remove_data
     with pytest.raises(SystemExit):
         parser.parse_args([])
 

@@ -65,16 +65,27 @@
 - `scripts/build_release.py` → `whatever-log-<버전>-win64.zip`. 파이썬 임베더블 배포판(버전은 `.mise.toml`, SHA-256은 스크립트에 박아 확인) + `uv.lock` 그대로의
   의존성 + 앱·패키지 소스 + 빌드한 화면. 사용자 PC에 uv·파이썬·Node가 필요 없다.
 - 창·백그라운드는 `whatever-log.exe`(이름만 바꾼 `pythonw.exe` — 서명 유지), 관리 명령은 `whatever-log-cli.exe`로 뜬다. 원래 이름은 번들에 남기지 않는다.
+
+## 설치 프로그램 (`scripts/release/whatever-log.iss`, Inno Setup 6)
+
+- `build_release.py --setup`이 같은 번들 폴더로 `whatever-log-<버전>-setup.exe`를 만든다(ISCC 필요 — `winget install JRSoftware.InnoSetup`).
+- **사용자 단위**(관리자 권한 없음), **고정 폴더** `%LOCALAPPDATA%\Programs\whatever.log`(폴더를 고를 수 없다 — 옮기면 자동 시작 등록이 깨진다). "설정 → 앱"의 항목은 `AppId`(GUID)로 잇는다 — 배포한 뒤에는 바꾸지 않는다.
+- 실제 일은 launcher가 한다:
+  - 설치·업데이트: 덮어쓰기 전에 `stop --with-window` → 이전 버전의 `apps`·`packages`·`runtime`을 지우고 새 파일 → `install`. zip 설치본의 자동 시작은 `install`이 넘겨받는다.
+  - 제거: 데이터를 지울지 묻고(기본 아니요, 취소 가능) `uninstall [--remove-data]` → 설치 폴더를 통째로 지운다. 조용한 제거는 데이터를 남기고, `/REMOVEDATA`를 주면 지운다.
+- 이미 설치된 것보다 낮은 버전은 설치하지 않는다(SemVer 비교 — 새 버전이 만든 DB를 옛 버전이 열지 않게).
+- 설치 안내문(`installer-notice.txt`, UTF-8 BOM)은 바꾸는 것(자동 시작·주소 등록)과 밖으로 나가는 것([data-handling.md](data-handling.md))을 알린다. 파일 정보의 제품 이름은 `whatever.log`, 버전은 `VERSION`.
 ### 릴리스 만들기
 
 - **버전**은 루트 `VERSION` 한 곳(SemVer). `VERSION`을 올려 main에 병합한 뒤 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해
   본 뒤** GitHub Release로 올린다(하이픈이 든 태그는 pre-release). 한 번 공개한 버전 번호는 다시 쓰지 않는다.
+- 설치 시험은 둘이다: zip을 `install.cmd`로, setup을 조용한 모드로 설치 → 상태 확인 → 보통 제거(흔적 없음·데이터 남음) → 다시 설치 → `/REMOVEDATA` 제거(데이터까지 없음). Release에는 setup과 zip을 함께 올린다.
 - 태그 전에 같은 과정을 예행연습하려면 Actions에서 `release` 워크플로를 직접 실행한다(번들과 설치 시험까지, Release는 올리지 않는다).
   로컬에서는 `uv run python scripts/build_release.py`(결과는 `release-out/`).
 
 ### 사용자 업데이트
 
-- 사용자 업데이트: 새 zip을 새 폴더에 풀고 `install.cmd`. 데이터는 데이터 폴더에 있어 이어진다.
+- 설치 프로그램으로 설치했으면 새 setup을 실행한다(같은 폴더에 덮어쓴다). zip이면 새 zip을 새 폴더에 풀고 `install.cmd`. 데이터는 데이터 폴더에 있어 어느 쪽이든 이어진다.
 
 ## 업데이트
 
@@ -94,4 +105,5 @@
 - 코드 서명이 없어 SmartScreen 경고가 뜰 수 있다.
 - Windows 10에서는 WebView2 런타임을 따로 설치해야 할 수 있다.
 - 작업 관리자·시작 프로그램 탭에 개발 모양은 `pythonw`로 보인다(번들은 `whatever-log`).
-- 업데이트는 수동(새 폴더에 풀고 설치)이다.
+- 업데이트는 수동이다(새 setup을 받아 실행 — 알림의 "받기"는 아직 Release 페이지를 연다).
+- 설치 프로그램의 대화 상자(데이터 지우기 질문 등)는 자동 시험이 조용한 모드로만 돌아서 직접 확인해야 한다.
