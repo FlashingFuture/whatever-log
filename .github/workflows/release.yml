@@ -131,6 +131,7 @@ jobs:
       # 두 번 돈다: 보통 제거(데이터는 남는다) → 다시 설치 → /REMOVEDATA 제거(데이터까지 지운다). PATH는 시스템 폴더만 — uv·파이썬이 없는 PC와 같은 조건이다.
       - name: 설치 프로그램 시험 — 설치·제거·흔적 확인
         shell: pwsh
+        timeout-minutes: 15
         env:
           SETUP: ${{ steps.build.outputs.setup }}
           VERSION: ${{ steps.build.outputs.version }}
@@ -145,13 +146,15 @@ jobs:
 
           function Install-App {
             $log = Join-Path $env:RUNNER_TEMP 'setup.log'
-            $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -Wait -PassThru
+            # -Wait는 쓰지 않는다 — 자식까지 기다려서, 설치가 띄운 기록기·에이전트(계속 떠 있다) 때문에 끝나지 않는다. setup 프로세스만 기다린다.
+            $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru
+            $p.WaitForExit()
             if ($p.ExitCode -ne 0) { Get-Content $log; throw "설치 프로그램이 실패했어요(종료 코드 $($p.ExitCode))" }
           }
 
           function Uninstall-App([string[]] $extra) {
             $log = Join-Path $env:RUNNER_TEMP 'uninstall.log'
-            Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") + $extra) -Wait
+            Start-Process -FilePath (Join-Path $app 'unins000.exe') -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") + $extra) -PassThru | ForEach-Object { $_.WaitForExit() }
             # 제거 프로그램은 임시 폴더의 복사본으로 다시 떠서 끝난다 — 설치 폴더와 "설정 → 앱" 항목이 사라질 때까지 기다린다.
             for ($i = 0; $i -lt 120 -and ((Test-Path $app) -or (Test-Path $uninstallKey)); $i++) { Start-Sleep -Seconds 1 }
             if (Test-Path $log) { Get-Content $log | Select-String 'launcher' -Context 0, 20 }
