@@ -156,4 +156,4 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --title "whatever.log ${GITHUB_REF_NAME}" \
             --generate-notes \
-            --notes "설치: zip을 풀고 install.cmd를 실행하세요(uv·파이썬은 따로 필요 없어요). SHA-256: ${SHA256}"
+            --notes "설치: zip을 풀고 install.cmd를 실행하세요(uv·파이썬은 따로 필요 없어요). SHA-256: ${SHA256} — Code signing policy: https://github.com/${GITHUB_REPOSITORY}#code-signing-policy"

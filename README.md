@@ -15,9 +15,23 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 3. 시작 메뉴의 **whatever.log**를 엽니다. 기록기는 로그인할 때 자동으로 시작됩니다.
 
 - **업데이트**: 새 zip을 새 폴더에 풀고 `install.cmd`를 실행합니다. 기록과 목표는 `%LOCALAPPDATA%\whatever.log`에 있어서 그대로 이어집니다.
-- **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 지우지 않습니다(지우려면 위 폴더를 직접 지웁니다).
+- **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 남깁니다(다시 설치하면 이어집니다). 데이터와 로그인 정보까지 지우려면 `whatever-log.cmd uninstall --remove-data`.
 
 자세한 동작과 릴리스 절차는 [docs/install-and-run.md](docs/install-and-run.md)에 있습니다.
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+> **Status:** applied for, not yet in effect. Releases up to now are **not signed** — Windows may show a SmartScreen warning.
+> 현재 SignPath Foundation에 서명을 신청하는 단계이며, 지금까지의 릴리스는 서명되지 않았습니다.
+
+- **What is signed:** only the Windows installer and uninstaller built from this repository by the [release workflow](.github/workflows/release.yml)
+  (GitHub Actions). Bundled third-party binaries (the Python runtime and libraries) keep their own signatures or stay unsigned; we never sign them under our name.
+- **Team roles:** committers, reviewers and approvers — [FlashingFuture](https://github.com/FlashingFuture) (sole maintainer). Contributions from others are reviewed
+  before merging, and every signed release is approved manually.
+- **Privacy:** records stay on your PC. What leaves the PC (only when you sign in, and the daily update check you can turn off) is described in
+  [docs/data-handling.md](docs/data-handling.md).
 
 ---
 
@@ -99,7 +113,7 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 
 - [docs/README.md](docs/README.md)에 문서 지도와 규칙이 있습니다.
 - **최상위 문서**(`docs/*.md`)는 영역별(전체 구조, 기록, hub, 화면, 목표·알림, 로그인·동기화, 서버, 설치·실행, 개발 환경)로 **지금의 구조와 주요 이슈**만 담고, 코드를 바꿀 때 같은 PR에서 함께 고칩니다.
-- **버전 문서**(`docs/versions/<버전>.md`)는 그 버전의 목표와 개발 목록입니다. 지금 개발 중인 버전은 [1.0.0](docs/versions/1.0.0.md)이고, 마지막으로 출시한 버전은 [1.0.0-beta.4](docs/versions/1.0.0-beta.4.md)입니다.
+- **버전 문서**(`docs/versions/<버전>.md`)는 그 버전의 목표와 개발 목록입니다. 지금 개발 중인 버전은 [1.0.0-beta.5](docs/versions/1.0.0-beta.5.md)(설치형 배포), 그다음은 [1.0.0](docs/versions/1.0.0.md)(화면 개편)이고, 마지막으로 출시한 버전은 [1.0.0-beta.4](docs/versions/1.0.0-beta.4.md)입니다.
 - 베타 기간의 설계 문서 원본은 [docs/versions/1.0.0-beta/](docs/versions/1.0.0-beta/README.md)에 기록으로 남아 있습니다(지금 상태의 기준은 아닙니다).
 
 ## 라이선스

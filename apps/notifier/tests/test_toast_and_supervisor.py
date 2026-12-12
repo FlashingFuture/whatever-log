@@ -150,3 +150,16 @@ def test_a_launch_address_makes_the_toast_open_it_and_no_address_leaves_it_empty
         assert toast.show_toast("a", "b") is True
         assert run.call_args.kwargs["env"][toast._LAUNCH_VARIABLE] == ""
     assert "activationType', 'protocol'" in toast._SCRIPT
+
+
+def test_unregister_app_id_reports_whether_there_was_a_registration(monkeypatch) -> None:
+    deleted: list[str] = []
+    monkeypatch.setattr(toast.winreg, "DeleteKey", lambda root, path: deleted.append(path))
+    assert toast.unregister_app_id() is True
+    assert deleted == [r"Software\Classes\AppUserModelId\whatever.log"]
+
+    def missing(root, path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(toast.winreg, "DeleteKey", missing)
+    assert toast.unregister_app_id() is False

@@ -31,13 +31,32 @@ def test_status_shows_the_email_and_expiry_but_never_the_token(capsys) -> None:
     assert "secret-token-value" not in out
 
 
-def test_logout_clears_the_session(capsys) -> None:
+def test_logout_clears_the_session_and_revokes_the_server_token(capsys) -> None:
     account = _account(Session("tok"))
+    revoked: list[tuple[str, str]] = []
 
-    assert cli.main(["logout"], account=account) == 0
+    assert cli.main(["logout"], account=account, revoke=lambda url, token: revoked.append((url, token)) or True) == 0
 
     assert not account.is_signed_in()
-    assert "로그아웃했습니다" in capsys.readouterr().out
+    assert [token for _, token in revoked] == ["tok"]
+    assert "서버의 토큰도 폐기했습니다" in capsys.readouterr().out
+
+
+def test_logout_still_finishes_on_this_pc_when_the_server_is_unreachable(capsys) -> None:
+    account = _account(Session("tok"))
+
+    assert cli.main(["logout"], account=account, revoke=lambda url, token: False) == 0
+
+    assert not account.is_signed_in()
+    assert "만료 때까지 남습니다" in capsys.readouterr().out
+
+
+def test_logout_when_signed_out_does_not_call_the_server(capsys) -> None:
+    def must_not_call(url, token):
+        raise AssertionError("로그인되어 있지 않으면 서버를 부르지 않는다")
+
+    assert cli.main(["logout"], account=_account(), revoke=must_not_call) == 0
+    assert "로그인되어 있지 않습니다" in capsys.readouterr().out
 
 
 def test_login_stores_the_session_on_success(monkeypatch, capsys) -> None:
@@ -93,7 +112,10 @@ def test_a_failure_to_store_the_session_is_reported_not_a_traceback(monkeypatch,
 
 
 def test_a_failure_to_clear_the_session_is_not_reported_as_logged_out(capsys) -> None:
-    assert cli.main(["logout"], account=Account(_BrokenStore(), now=lambda: NOW)) == 1
+    def must_not_call(url, token):
+        raise AssertionError("이 PC에서 지우지 못했으면 서버 토큰은 폐기하지 않는다")
+
+    assert cli.main(["logout"], account=Account(_BrokenStore(), now=lambda: NOW), revoke=must_not_call) == 1
 
     out = capsys.readouterr().out
     assert "지우지 못했습니다" in out and "로그아웃했습니다" not in out

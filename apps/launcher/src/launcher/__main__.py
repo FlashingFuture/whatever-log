@@ -5,6 +5,7 @@
     whatever-log stop         기록기·동기화 에이전트를 끈다
     whatever-log status       지금 무엇이 떠 있고 무엇이 등록됐는지 본다
     whatever-log uninstall    끄고 자동 시작·바로가기를 지운다(데이터는 그대로)
+    whatever-log uninstall --remove-data   데이터 폴더와 로그인 정보까지 지운다
     whatever-log import-data --from <개발 폴더>   개발 폴더의 기록·목표를 이 설치본으로 복사한다(원본은 그대로)
     whatever-log update --check   새 버전이 있는지 GitHub에 묻는다(받기·설치는 하지 않는다 — docs/install-and-run.md)
 
@@ -38,8 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("--skip-ui-build", action="store_true", help="화면 빌드를 건너뛴다")
     install.add_argument("--no-start", action="store_true", help="등록만 하고 지금 시작하지는 않는다")
 
-    uninstall = sub.add_parser("uninstall", help="끄고 자동 시작·바로가기를 지운다(데이터는 그대로)")
+    uninstall = sub.add_parser("uninstall", help="끄고 자동 시작·바로가기 등 설치 폴더 밖의 등록을 지운다(데이터는 그대로)")
     uninstall.add_argument("--dry-run", action="store_true", help="아무것도 바꾸지 않고 할 일만 보여 준다")
+    uninstall.add_argument("--remove-data", action="store_true", help="기록·목표 데이터 폴더와 로그인 정보까지 지운다(되돌릴 수 없다)")
 
     start = sub.add_parser("start", help="꺼져 있는 구성 요소를 띄우고 창을 연다")
     start.add_argument("--no-window", action="store_true", help="백그라운드 구성 요소만 띄우고 창은 열지 않는다")
@@ -100,7 +102,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         sys.exit(0 if ok else 1)
     elif args.command == "uninstall":
-        sys.exit(0 if commands.uninstall(_say, dry_run=args.dry_run) else 1)
+        sys.exit(0 if commands.uninstall(_say, dry_run=args.dry_run, remove_data=args.remove_data) else 1)
     elif args.command == "start":
         sys.exit(0 if commands.start(_say, open_window=not args.no_window) else 1)
     elif args.command == "open":

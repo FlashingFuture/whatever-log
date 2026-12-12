@@ -14,3 +14,22 @@ def protocol_registry(monkeypatch):
     fake.protocol_command.side_effect = lambda base: f'{base} "%1"'
     monkeypatch.setattr("launcher.commands.url_protocol", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def notification_name(monkeypatch):
+    """알림 앱 이름 등록(notifier.toast)을 가짜로 바꾼다 — uninstall 시험이 이 PC의 실제 레지스트리(HKCU)를 건드리지 않게. 처음에는 등록이 있는 상태다."""
+    fake = MagicMock()
+    fake.unregister_app_id.return_value = True
+    monkeypatch.setattr("launcher.commands.toast", fake)
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def window_processes(monkeypatch):
+    """창·hub 끄기를 가짜로 바꾼다 — 시험이 이 가상환경으로 떠 있는 실제 창(개발 중인 앱)을 끄지 않게. 처음에는 끌 것이 없는 상태다."""
+    from launcher import components
+
+    fake = MagicMock(return_value=components.StopResult(0, ()))
+    monkeypatch.setattr("launcher.components.stop_window", fake)
+    return fake
