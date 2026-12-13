@@ -10,12 +10,12 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 
 ## 설치 (Windows)
 
-1. [Releases](https://github.com/FlashingFuture/whatever-log/releases)에서 `whatever-log-<버전>-win64.zip`을 받습니다.
-2. **옮기지 않을 곳**에 압축을 풀고 `install.cmd`를 실행합니다. 파이썬이 폴더에 들어 있어서 따로 설치할 것이 없습니다.
-3. 시작 메뉴의 **whatever.log**를 엽니다. 기록기는 로그인할 때 자동으로 시작됩니다.
+1. [Releases](https://github.com/FlashingFuture/whatever-log/releases)에서 `whatever-log-<버전>-setup.exe`를 받아 실행합니다. 관리자 권한은 필요 없고, 파이썬도 함께 설치되어 따로 설치할 것이 없습니다.
+2. 시작 메뉴의 **whatever.log**를 엽니다. 기록기는 로그인할 때 자동으로 시작됩니다.
 
-- **업데이트**: 새 zip을 새 폴더에 풀고 `install.cmd`를 실행합니다. 기록과 목표는 `%LOCALAPPDATA%\whatever.log`에 있어서 그대로 이어집니다.
-- **제거**: 설치 폴더에서 `whatever-log.cmd uninstall`. 데이터는 남깁니다(다시 설치하면 이어집니다). 데이터와 로그인 정보까지 지우려면 `whatever-log.cmd uninstall --remove-data`.
+- **업데이트**: 새 버전의 setup을 실행합니다. 기록과 목표는 `%LOCALAPPDATA%\whatever.log`에 있어서 그대로 이어집니다.
+- **제거**: Windows "설정 → 앱"에서 whatever.log를 제거합니다. 기록 데이터는 그때 지울지 고를 수 있습니다(기본은 남김 — 다시 설치하면 이어집니다).
+- **zip으로 쓰려면**: `whatever-log-<버전>-win64.zip`을 **옮기지 않을 곳**에 풀고 `install.cmd`를 실행합니다. 제거는 그 폴더에서 `whatever-log.cmd uninstall`(데이터까지 지우려면 `--remove-data`). 이전에 zip으로 설치했다면 setup을 실행해도 됩니다 — 자동 시작을 넘겨받고 데이터도 이어집니다(옛 폴더는 그 뒤에 지워도 됩니다).
 
 자세한 동작과 릴리스 절차는 [docs/install-and-run.md](docs/install-and-run.md)에 있습니다.
 

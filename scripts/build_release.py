@@ -25,7 +25,8 @@
 파이썬 버전은 `.mise.toml`의 `python` 한 곳에서 온다. 그 버전의 임베더블 zip은 python.org에서 받고, **SHA-256을 이 파일에 박아 두고** 확인한다
 (버전을 올릴 때는 `EMBEDDED_PYTHON_SHA256`도 같이 바꾼다).
 
-결과는 `release-out/whatever-log-<버전>-win64.zip`이다(저장소의 .gitignore에 들어 있다).
+결과는 `release-out/whatever-log-<버전>-win64.zip`이다(저장소의 .gitignore에 들어 있다). `--setup`을 주면 같은 번들 폴더로 설치 프로그램
+`release-out/whatever-log-<버전>-setup.exe`도 만든다(Inno Setup 6의 ISCC가 필요하다 — 스크립트는 `scripts/release/whatever-log.iss`).
 
 버전은 루트의 `VERSION` 파일 한 곳에서 온다. SemVer 형식이다: `1.0.0`(정식), `1.0.0-beta.1`(베타). 하이픈 뒤에 붙은 것이 있으면 시험 버전이다.
 """
@@ -33,6 +34,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -201,6 +203,54 @@ def stage(version: str, target: Path, root: Path = ROOT, cache_dir: Path | None 
     )
 
 
+SETUP_SCRIPT = RELEASE_DIR / "whatever-log.iss"
+# ISCC를 찾는 곳: 환경 변수 ISCC, PATH, 그리고 Inno Setup 6의 기본 설치 위치(사용자 단위·모든 사용자)
+_ISCC_DEFAULTS = (
+    Path.home() / "AppData" / "Local" / "Programs" / "Inno Setup 6" / "ISCC.exe",
+    Path("C:/Program Files (x86)/Inno Setup 6/ISCC.exe"),
+    Path("C:/Program Files/Inno Setup 6/ISCC.exe"),
+)
+
+
+def numeric_version(version: str) -> str:
+    """Windows 파일 정보용 네 자리 숫자 버전(`1.0.0-beta.5` → `1.0.0.0`). 파일 정보는 숫자만 받으므로 시험 표시는 글자 버전에 둔다."""
+    match = SEMVER.match(version)
+    if match is None:
+        raise ValueError(f"SemVer 형식이 아니에요: {version!r}")
+    return ".".join([*match.group(1, 2, 3), "0"])
+
+
+def find_iscc(environ: dict[str, str] | None = None) -> Path:
+    """Inno Setup 컴파일러(ISCC.exe)의 경로. 없으면 SystemExit(설치 방법을 알린다)."""
+    env = os.environ if environ is None else environ
+    candidates = [Path(env["ISCC"])] if env.get("ISCC") else []
+    on_path = shutil.which("iscc")
+    if on_path:
+        candidates.append(Path(on_path))
+    candidates.extend(_ISCC_DEFAULTS)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SystemExit("Inno Setup 6(ISCC.exe)을 찾지 못했어요. `winget install JRSoftware.InnoSetup`으로 설치하거나 환경 변수 ISCC로 경로를 알려 주세요.")
+
+
+def build_setup(version: str, bundle: Path, out_dir: Path) -> Path:
+    """번들 폴더로 설치 프로그램을 컴파일하고 경로를 돌려준다. ISCC의 출력은 표준 오류로 보낸다(표준 출력은 결과 줄만)."""
+    subprocess.run(
+        [
+            str(find_iscc()),
+            f"/DAppVersion={version}",
+            f"/DNumericVersion={numeric_version(version)}",
+            f"/DBundleDir={bundle}",
+            f"/DOutputDir={out_dir}",
+            str(SETUP_SCRIPT),
+        ],
+        check=True,
+        stdout=sys.stderr,
+    )
+    return out_dir / f"whatever-log-{version}-setup.exe"
+
+
 def make_zip(source: Path, archive: Path) -> None:
     """source 폴더를 `<폴더 이름>/…` 구조의 zip으로 묶는다(항상 같은 순서·시각이라 같은 내용이면 같은 파일이 나온다)."""
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -218,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="whatever.log 릴리스 번들을 만든다")
     parser.add_argument("--skip-ui-build", action="store_true", help="화면을 빌드하지 않고 apps/ui/dist를 그대로 쓴다")
     parser.add_argument("--expect-tag", help="이 태그(예: v1.0.0-beta.1)가 VERSION과 다르면 실패한다")
+    parser.add_argument("--setup", action="store_true", help="설치 프로그램(setup.exe)도 만든다(Inno Setup 6 필요)")
     args = parser.parse_args(argv)
 
     version = read_version()
@@ -234,8 +285,12 @@ def main(argv: list[str] | None = None) -> int:
     stage(version, folder)
     archive = OUT_DIR / f"{name}-win64.zip"
     make_zip(folder, archive)
+    setup = build_setup(version, folder, OUT_DIR) if args.setup else None
     shutil.rmtree(folder)
     print(f"{archive}\nsha256: {sha256(archive)}")
+    if setup is not None:
+        # zip 줄과 다른 머리말을 쓴다 — 워크플로가 `.zip`으로 끝나는 줄과 `sha256: `로 시작하는 줄을 읽는다.
+        print(f"setup: {setup}\nsetup-sha256: {sha256(setup)}")
     return 0
 
 
