@@ -71,15 +71,16 @@
 - `build_release.py --setup`이 같은 번들 폴더로 `whatever-log-<버전>-setup.exe`를 만든다(ISCC 필요 — `winget install JRSoftware.InnoSetup`).
 - **사용자 단위**(관리자 권한 없음), **고정 폴더** `%LOCALAPPDATA%\Programs\whatever.log`(폴더를 고를 수 없다 — 옮기면 자동 시작 등록이 깨진다). "설정 → 앱"의 항목은 `AppId`(GUID)로 잇는다 — 배포한 뒤에는 바꾸지 않는다.
 - 실제 일은 launcher가 한다:
-  - 설치·업데이트: 덮어쓰기 전에 `stop --with-window` → 이전 버전의 `apps`·`packages`·`runtime`을 지우고 새 파일 → `install`. zip 설치본의 자동 시작은 `install`이 넘겨받는다.
+  - 설치·업데이트: 덮어쓰기 전에 `stop --with-window`(끄지 못하면 파일을 지우기 전에 멈춘다) → 이전 버전의 `apps`·`packages`·`runtime`을 지우고 새 파일 → `install`. 이 폴더에는 setup으로 설치한 것만 있다 — zip 설치본은 다른 폴더라 끄지 않고, 그 자동 시작은 `install`이 넘겨받는다.
   - 제거: 데이터를 지울지 묻고(기본 아니요, 취소 가능) `uninstall [--remove-data]` → 설치 폴더를 통째로 지운다. 조용한 제거는 데이터를 남기고, `/REMOVEDATA`를 주면 지운다.
-- 이미 설치된 것보다 낮은 버전은 설치하지 않는다(SemVer 비교 — 새 버전이 만든 DB를 옛 버전이 열지 않게).
+- 데이터 폴더(`WHATEVER_LOG_DATA_DIR`, 상대 경로는 설치 폴더 기준)가 설치 폴더 안이면 설치·업데이트를 하지 않고, 제거할 때는 설치 폴더를 남긴다(설치 파일과 함께 지워지지 않게).
+- setup으로 설치된 것("설정 → 앱"에 등록된 버전)보다 낮은 버전은 설치하지 않는다(SemVer 비교 — 새 버전이 만든 DB를 옛 버전이 열지 않게). zip 설치본은 등록이 없어 이 검사에 들어가지 않는다.
 - 설치 안내문(`installer-notice.txt`, UTF-8 BOM)은 바꾸는 것(자동 시작·주소 등록)과 밖으로 나가는 것([data-handling.md](data-handling.md))을 알린다. 파일 정보의 제품 이름은 `whatever.log`, 버전은 `VERSION`.
 ### 릴리스 만들기
 
 - **버전**은 루트 `VERSION` 한 곳(SemVer). `VERSION`을 올려 main에 병합한 뒤 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해
   본 뒤** GitHub Release로 올린다(하이픈이 든 태그는 pre-release). 한 번 공개한 버전 번호는 다시 쓰지 않는다.
-- 설치 시험은 둘이다: zip을 `install.cmd`로, setup을 조용한 모드로 설치 → 상태 확인 → 보통 제거(흔적 없음·데이터 남음) → 다시 설치 → `/REMOVEDATA` 제거(데이터까지 없음). Release에는 setup과 zip을 함께 올린다.
+- 설치 시험은 둘이다. zip: `install.cmd`로 설치 → 모듈·상태 확인 → `uninstall`(등록이 지워지는지). setup: 조용한 모드로 설치 → 상태 확인 → 보통 제거(흔적 없음·데이터 남음) → 다시 설치(데이터 이어짐) → `/REMOVEDATA` 제거(데이터까지 없음) → 데이터 폴더가 설치 폴더 안이면 설치를 거절하는지. Release에는 setup과 zip을 함께 올린다.
 - 태그 전에 같은 과정을 예행연습하려면 Actions에서 `release` 워크플로를 직접 실행한다(번들과 설치 시험까지, Release는 올리지 않는다).
   로컬에서는 `uv run python scripts/build_release.py`(결과는 `release-out/`).
 

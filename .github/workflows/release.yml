@@ -205,6 +205,16 @@ jobs:
           if ($left) { $left; throw '제거 뒤에 흔적이 남았어요' }
           if (Test-Path $data) { Get-ChildItem -Recurse $data | Select-Object -First 20; throw '/REMOVEDATA인데 데이터 폴더가 남았어요' }
 
+          Write-Output '--- 데이터 폴더가 설치 폴더 안이면 설치하지 않는다(업데이트·제거 때 함께 지워지지 않게)'
+          $env:WHATEVER_LOG_DATA_DIR = 'data'
+          $log = Join-Path $env:RUNNER_TEMP 'setup-refused.log'
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -PassThru
+          $p.WaitForExit()
+          Remove-Item Env:WHATEVER_LOG_DATA_DIR
+          # 7: "설치 준비 단계에서 계속할 수 없다고 판단"(PrepareToInstall이 멈춤)
+          if ($p.ExitCode -ne 7) { Get-Content $log; throw "설치를 거절하지 않았어요(종료 코드 $($p.ExitCode))" }
+          if (Test-Path (Join-Path $app 'runtime')) { throw '거절했는데 파일이 설치됐어요' }
+
       # 설치 시험을 통과한 zip과 설치 프로그램만 다음 job(Release 올리기)에 넘긴다.
       - name: 번들 넘기기
         if: github.ref_type == 'tag'

@@ -466,6 +466,19 @@ def test_the_setup_script_installs_per_user_in_a_fixed_folder_and_delegates_to_t
     assert 'Excludes: "install.cmd"' in script
 
 
+def test_the_setup_script_never_deletes_a_data_folder_inside_the_install_folder() -> None:
+    """WHATEVER_LOG_DATA_DIR(상대 경로는 설치 폴더 기준)가 설치 폴더 안이면, 업데이트의 [InstallDelete]나 제거의 폴더 삭제가 데이터를 지울 수 있다.
+    설치는 거절하고, 제거는 설치 폴더를 남긴다 — 그래서 설치 폴더 삭제는 조건 없는 [UninstallDelete]가 아니라 코드에서 한다."""
+    script = build_release.SETUP_SCRIPT.read_text(encoding="utf-8")
+
+    assert "[UninstallDelete]" not in script
+    assert "GetEnv('WHATEVER_LOG_DATA_DIR')" in script
+    assert build_release.ROOT.joinpath("packages/common/src/common/paths.py").read_text(encoding="utf-8").count('"WHATEVER_LOG_DATA_DIR"') == 1
+    prepare = script[script.index("function PrepareToInstall") :]
+    assert prepare.index("DataDirInsideApp") < prepare.index("stop --with-window")
+    assert "RunLauncher('stop --with-window', Output) <> 0" in prepare  # 끄지 못하면 파일을 지우기 전에 멈춘다
+
+
 def test_the_installer_notice_is_utf8_with_a_bom() -> None:
     """Inno Setup은 BOM이 있어야 안내문을 UTF-8로 읽는다(없으면 한글이 깨진다)."""
     notice = (build_release.RELEASE_DIR / "installer-notice.txt").read_bytes()

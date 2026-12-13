@@ -76,10 +76,6 @@ Source: "{#BundleDir}\*"; DestDir: "{app}"; Excludes: "install.cmd"; Flags: recu
 [Run]
 Filename: "{app}\runtime\whatever-log.exe"; Parameters: "-m launcher start"; WorkingDir: "{app}"; Description: "whatever.log 열기"; Flags: postinstall nowait skipifsilent
 
-[UninstallDelete]
-; 실행 중에 생긴 파일(__pycache__ 등)까지 설치 폴더를 통째로 지운다. 데이터는 설치 폴더 밖(%LOCALAPPDATA%\whatever.log)에 있다.
-Type: filesandordirs; Name: "{app}"
-
 [Code]
 var
   RemoveData: Boolean;
@@ -205,14 +201,38 @@ begin
   end;
 end;
 
-{ 업데이트: 덮어쓰기 전에 떠 있는 것(기록기·에이전트·창)을 끈다. 처음 설치면 아무것도 하지 않는다. }
+{ 앱이 쓰는 데이터 폴더가 설치 폴더 안에 있는지. common.paths.data_dir과 같은 규칙이다: 환경 변수 WHATEVER_LOG_DATA_DIR이 있으면 그 폴더
+  (상대 경로는 설치 폴더 기준), 없으면 설치 폴더 밖의 %LOCALAPPDATA%\whatever.log. 설치 폴더 안이면 업데이트·제거가 설치 파일과 함께 지울 수 있다. }
+function DataDirInsideApp(var DataDir: String): Boolean;
+var
+  App: String;
+begin
+  DataDir := GetEnv('WHATEVER_LOG_DATA_DIR');
+  Result := False;
+  if DataDir = '' then
+    exit;
+  App := AddBackslash(ExpandConstant('{app}'));
+  if (Length(DataDir) < 2) or ((DataDir[2] <> ':') and (Copy(DataDir, 1, 2) <> '\')) then
+    DataDir := App + DataDir;
+  DataDir := ExpandFileName(DataDir);
+  Result := Pos(Lowercase(App), Lowercase(AddBackslash(DataDir))) = 1;
+end;
+
+{ 업데이트: 덮어쓰기 전에 떠 있는 것(기록기·에이전트·창)을 끈다. 끄지 못하면 파일을 지우기 전에 멈춘다 — 잡힌 파일은 지워지지 않아
+  이전 모듈이 섞인 채로 끝날 수 있다. 처음 설치면 끌 것이 없다(zip 설치본은 다른 폴더이고, 그 자동 시작은 설치 뒤 `install`이 넘겨받는다). }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Output: String;
+  DataDir, Output: String;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\{#CliExe}')) then
-    RunLauncher('stop --with-window', Output);
+  if DataDirInsideApp(DataDir) then
+  begin
+    Result := '데이터 폴더(WHATEVER_LOG_DATA_DIR: ' + DataDir + ')가 설치 폴더 안에 있어요. 업데이트·제거 때 함께 지워질 수 있어서 설치하지 않을게요. ' +
+              '데이터를 설치 폴더 밖으로 옮기고 환경 변수를 고친 뒤 다시 실행해 주세요.';
+    exit;
+  end;
+  if FileExists(ExpandConstant('{app}\{#CliExe}')) and (RunLauncher('stop --with-window', Output) <> 0) then
+    Result := '실행 중인 whatever.log를 끄지 못해 업데이트하지 않았어요. 창을 닫거나 작업 관리자에서 끝낸 뒤 다시 실행해 주세요.' + #13#10#13#10 + Output;
 end;
 
 { 파일을 다 놓은 뒤: 자동 시작·주소·바로가기를 등록하고 기록기·에이전트를 띄운다. zip으로 설치한 이전 설치본이 있으면 launcher가 넘겨받는다. }
@@ -262,12 +282,10 @@ begin
 end;
 
 { 파일을 지우기 전에: launcher가 끄고 설치 폴더 밖의 등록(과 고르면 데이터)을 지운다(docs/install-and-run.md의 "설치 폴더 밖에 남기는 것"). }
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+procedure UnregisterWithLauncher();
 var
   Args, Output: String;
 begin
-  if CurUninstallStep <> usUninstall then
-    exit;
   if not FileExists(ExpandConstant('{app}\{#CliExe}')) then
     exit;
   Args := 'uninstall';
@@ -275,4 +293,27 @@ begin
     Args := Args + ' --remove-data';
   if RunLauncher(Args, Output) <> 0 then
     SuppressibleMsgBox('제거 중 일부를 정리하지 못했어요. 아래 내용을 확인해 주세요.' + #13#10#13#10 + Output, mbError, MB_OK, IDOK);
+end;
+
+{ 설치한 파일을 지운 뒤: 실행 중에 생긴 파일(__pycache__ 등)까지 설치 폴더를 통째로 지운다. 단, 데이터 폴더가 설치 폴더 안에 있으면(환경 변수로
+  옮긴 경우) 어느 쪽을 골랐든 설치 폴더를 남긴다 — launcher도 표준 위치가 아닌 데이터 폴더는 지우지 않는다(지울지는 사용자가 정한다). }
+procedure RemoveAppFolder();
+var
+  DataDir: String;
+begin
+  if DataDirInsideApp(DataDir) then
+  begin
+    SuppressibleMsgBox('데이터 폴더(' + DataDir + ')가 설치 폴더 안에 있어서 설치 폴더(' + ExpandConstant('{app}') + ')를 남겼어요. ' +
+                       '필요 없으면 직접 지워 주세요.', mbInformation, MB_OK, IDOK);
+    exit;
+  end;
+  DelTree(ExpandConstant('{app}'), True, True, True);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    UnregisterWithLauncher()
+  else if CurUninstallStep = usPostUninstall then
+    RemoveAppFolder();
 end;
