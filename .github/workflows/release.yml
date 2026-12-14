@@ -261,4 +261,4 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --title "whatever.log ${GITHUB_REF_NAME}" \
             --generate-notes \
-            --notes "설치: $(basename "$setup")를 실행하세요(관리자 권한 필요 없음, 제거는 \"설정 → 앱\"). 폴더째 쓰려면 zip을 풀고 install.cmd. SHA-256 — setup: ${SETUP_SHA256}, zip: ${SHA256}. Code signing policy: https://github.com/${GITHUB_REPOSITORY}#code-signing-policy"
+            --notes "설치: $(basename "$setup")를 실행하세요(관리자 권한 필요 없음, 제거는 \"설정 → 앱\"). 폴더째 쓰려면 zip을 풀고 install.cmd. SHA-256 — setup: ${SETUP_SHA256}, zip: ${SHA256}"

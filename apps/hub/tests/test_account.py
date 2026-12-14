@@ -287,7 +287,9 @@ def account_server():
     opened: list[str] = []
     previous = (_Handler.account, _Handler.link_opener, _Handler.allowed_origins)
     _Handler.account = AccountService(lambda: port)
-    _Handler.link_opener = staticmethod(lambda name: (opened.append(name), LINK_OPENED if name == "privacy" else LINK_UNKNOWN)[1])
+    _Handler.link_opener = staticmethod(
+        lambda name, **_: (opened.append(name), LINK_OPENED if name == "privacy" else LINK_UNKNOWN)[1]
+    )
     _Handler.allowed_origins = frozenset({UI_ORIGIN})
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
@@ -501,11 +503,36 @@ def test_the_real_link_table_has_only_this_repositorys_pages() -> None:
     assert opened == [LINKS["privacy"]]
 
 
+def test_the_update_link_opens_what_the_update_check_knows() -> None:
+    """"받기"(update)는 hub의 새 버전 확인이 아는 주소를 연다 — 설치 프로그램이 있으면 그 파일. 상태를 읽지 못하면 릴리스 목록으로 대신한다."""
+    from hub.external_links import LINKS, open_link
+
+    opened: list[str] = []
+    setup = "https://github.com/FlashingFuture/whatever-log/releases/download/v1.0.0-beta.5/whatever-log-1.0.0-beta.5-setup.exe"
+
+    assert open_link("update", lambda url: opened.append(url) or True, update_url=lambda: setup) == "opened"
+
+    def broken():
+        raise OSError("update-check.json")
+
+    assert open_link("update", lambda url: opened.append(url) or True, update_url=broken) == "opened"
+    assert opened == [setup, LINKS["releases"]]
+
+
+def test_the_hub_passes_its_update_state_to_the_update_link() -> None:
+    from types import SimpleNamespace
+
+    handler = SimpleNamespace(update_checker=SimpleNamespace(state=lambda: {"latest": {"download_url": "https://x/setup.exe"}}))
+    assert _Handler._update_download_url(handler) == "https://x/setup.exe"
+    handler.update_checker = SimpleNamespace(state=lambda: {"latest": None})
+    assert _Handler._update_download_url(handler).endswith("/releases")
+
+
 def test_a_browser_that_cannot_open_is_reported_so_the_ui_can_fall_back(account_server) -> None:
     from hub.external_links import LINK_FAILED
 
     port, _, _ = account_server
-    _Handler.link_opener = staticmethod(lambda name: LINK_FAILED)
+    _Handler.link_opener = staticmethod(lambda name, **_: LINK_FAILED)
 
     status, body, _ = call(port, "POST", "/api/links/open", {"link": "privacy"})
 

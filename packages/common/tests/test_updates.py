@@ -6,18 +6,20 @@ from common.updates import (
     RELEASES_PAGE,
     UpdateChecker,
     UpdateCheckFailed,
+    download_url,
     newest_release,
     parse_version,
 )
 
 
-def release(tag, *, prerelease=False, draft=False, url=None):
+def release(tag, *, prerelease=False, draft=False, url=None, assets=()):
     return {
         "tag_name": tag,
         "prerelease": prerelease,
         "draft": draft,
         "html_url": url or f"{RELEASES_PAGE}/tag/{tag}",
         "published_at": "2026-11-25T00:00:00Z",
+        "assets": [{"name": name, "browser_download_url": f"https://elsewhere.example/{name}"} for name in assets],
     }
 
 
@@ -60,7 +62,37 @@ def test_nothing_newer_drafts_and_bad_tags_are_ignored() -> None:
 def test_only_this_repositorys_release_pages_are_offered() -> None:
     current = parse_version("1.0.0")
     found = newest_release([release("v1.0.1", url="https://evil.example/download")], current)
-    assert found["url"] == RELEASES_PAGE
+    assert found["url"] == f"{RELEASES_PAGE}/tag/v1.0.1"
+    # 접두사는 맞지만 경로가 다른 저장소로 빠지는 주소도 쓰지 않는다
+    found = newest_release([release("v1.0.1", url=f"{RELEASES_PAGE}/../../../attacker/repo/releases/download/v1/x.exe")], current)
+    assert found["url"] == f"{RELEASES_PAGE}/tag/v1.0.1"
+
+
+def test_get_opens_the_setup_file_when_the_release_has_one() -> None:
+    """"받기"는 설치 프로그램이 있으면 그 파일을 바로 받는다. 주소는 응답(다른 곳을 가리켜도)이 아니라 버전으로 만든다."""
+    current = parse_version("1.0.0-beta.4")
+    found = newest_release([release("v1.0.0-beta.5", assets=["whatever-log-1.0.0-beta.5-setup.exe", "whatever-log-1.0.0-beta.5-win64.zip"])], current)
+
+    assert found["setup"] is True
+    assert download_url(found) == f"{RELEASES_PAGE}/download/v1.0.0-beta.5/whatever-log-1.0.0-beta.5-setup.exe"
+
+
+def test_get_opens_the_release_page_when_there_is_no_setup_file() -> None:
+    current = parse_version("1.0.0-beta.3")
+    found = newest_release([release("v1.0.0-beta.4", assets=["whatever-log-1.0.0-beta.4-win64.zip"])], current)
+
+    assert found["setup"] is False
+    assert download_url(found) == f"{RELEASES_PAGE}/tag/v1.0.0-beta.4"
+
+
+def test_a_remembered_answer_cannot_point_get_outside_this_repository() -> None:
+    """기억해 둔 파일(update-check.json)이 바뀌어 있어도 받기 주소는 이 저장소의 것뿐이다."""
+    escape = f"{RELEASES_PAGE}/../../../attacker/repo/releases/download/v1/payload.exe"
+    assert download_url({"version": "1.0.1", "url": escape, "setup": False}) == f"{RELEASES_PAGE}/tag/v1.0.1"
+    assert download_url({"version": "1.0.1", "url": "https://evil.example/x", "setup": False}) == f"{RELEASES_PAGE}/tag/v1.0.1"
+    assert download_url({"version": "../../evil", "url": escape, "setup": True}) == RELEASES_PAGE
+    assert download_url({"version": "../../evil", "url": escape, "setup": False}) == RELEASES_PAGE
+    assert download_url({"version": "1.0.1"}) == f"{RELEASES_PAGE}/tag/v1.0.1"  # 이전 버전이 기억한 값(setup 칸이 없다)
 
 
 class Clock:
@@ -167,3 +199,11 @@ def test_a_prerelease_remembered_on_the_beta_channel_is_not_shown_after_installi
     state = stable.state()
     assert calls == [1]
     assert state["latest"]["version"] == "1.0.1"
+
+
+def test_the_state_tells_the_screen_where_get_goes(tmp_path) -> None:
+    made, _, _ = checker(tmp_path, [release("v1.0.0-beta.5", prerelease=True, assets=["whatever-log-1.0.0-beta.5-setup.exe"])], current="1.0.0-beta.4")
+
+    latest = made.state()["latest"]
+
+    assert latest["download_url"].endswith("/download/v1.0.0-beta.5/whatever-log-1.0.0-beta.5-setup.exe")
