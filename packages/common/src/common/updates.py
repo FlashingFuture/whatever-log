@@ -79,6 +79,11 @@ def setup_file_name(version: str) -> str:
     return f"whatever-log-{version}-setup.exe"
 
 
+def release_page_url(version: str) -> str:
+    """그 버전의 릴리스 페이지 주소. 응답·기억한 값의 주소를 그대로 쓰지 않고 버전으로 만든다(`/../` 같은 경로로 다른 저장소를 가리키지 못하게)."""
+    return f"{RELEASES_PAGE}/tag/v{version}"
+
+
 def setup_download_url(version: str) -> str:
     """그 버전의 설치 프로그램을 바로 받는 주소. 이 저장소의 릴리스 주소 규칙으로 만든다(응답의 주소를 그대로 열지 않는다)."""
     return f"{RELEASES_PAGE}/download/v{version}/{setup_file_name(version)}"
@@ -98,7 +103,7 @@ def newest_release(releases: Any, current: Version) -> dict[str, Any] | None:
     `setup`은 그 릴리스에 설치 프로그램이 있는지다(있으면 "받기"가 그 파일을 연다 — `download_url`).
 
     초안(draft)과 태그 모양이 틀린 것은 건너뛴다. 지금 버전이 정식이면 시험 버전(pre-release 표시 또는 `-` 식별자)은 알리지 않는다.
-    주소는 이 저장소의 릴리스 페이지일 때만 쓴다(응답이 다른 주소를 담아도 그대로 열지 않게).
+    주소는 응답의 것을 쓰지 않고 버전으로 이 저장소의 릴리스 페이지 주소를 만든다(`release_page_url`).
     """
     if not isinstance(releases, list):
         raise ValueError("릴리스 목록이 아닙니다.")
@@ -114,9 +119,7 @@ def newest_release(releases: Any, current: Version) -> dict[str, Any] | None:
             continue
         if not current < version:
             continue
-        url = item.get("html_url")
-        if not isinstance(url, str) or not url.startswith(f"{RELEASES_PAGE}/"):
-            url = RELEASES_PAGE
+        url = release_page_url(str(version))
         published = item.get("published_at") if isinstance(item.get("published_at"), str) else ""
         if best is None or best[0] < version:
             best = (
@@ -127,15 +130,17 @@ def newest_release(releases: Any, current: Version) -> dict[str, Any] | None:
 
 
 def download_url(latest: dict[str, Any]) -> str:
-    """새 버전을 받는 주소: 설치 프로그램이 있으면 그 파일, 없으면 그 버전의 릴리스 페이지(이 저장소의 것만 — 아니면 목록).
+    """새 버전을 받는 주소: 설치 프로그램이 있으면 그 파일, 없으면 그 버전의 릴리스 페이지(버전을 읽지 못하면 목록).
 
-    기억해 둔 값(`update-check.json`)에서 읽어도 주소는 버전으로 다시 만든다 — 파일이 바뀌어 있어도 이 저장소 밖을 열지 않는다.
+    기억해 둔 값(`update-check.json`)에서 읽어도 주소는 검증한 버전으로 다시 만든다 — 저장된 `url`은 쓰지 않으므로 파일이 바뀌어 있어도
+    이 저장소 밖을 열지 않는다.
     """
     version = parse_version(str(latest.get("version", "")))
-    if version is not None and latest.get("setup") is True:
+    if version is None:
+        return RELEASES_PAGE
+    if latest.get("setup") is True:
         return setup_download_url(str(version))
-    url = latest.get("url")
-    return url if isinstance(url, str) and url.startswith(f"{RELEASES_PAGE}/") else RELEASES_PAGE
+    return release_page_url(str(version))
 
 
 class UpdateCheckFailed(Exception):

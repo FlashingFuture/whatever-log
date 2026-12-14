@@ -62,7 +62,10 @@ def test_nothing_newer_drafts_and_bad_tags_are_ignored() -> None:
 def test_only_this_repositorys_release_pages_are_offered() -> None:
     current = parse_version("1.0.0")
     found = newest_release([release("v1.0.1", url="https://evil.example/download")], current)
-    assert found["url"] == RELEASES_PAGE
+    assert found["url"] == f"{RELEASES_PAGE}/tag/v1.0.1"
+    # 접두사는 맞지만 경로가 다른 저장소로 빠지는 주소도 쓰지 않는다
+    found = newest_release([release("v1.0.1", url=f"{RELEASES_PAGE}/../../../attacker/repo/releases/download/v1/x.exe")], current)
+    assert found["url"] == f"{RELEASES_PAGE}/tag/v1.0.1"
 
 
 def test_get_opens_the_setup_file_when_the_release_has_one() -> None:
@@ -84,9 +87,12 @@ def test_get_opens_the_release_page_when_there_is_no_setup_file() -> None:
 
 def test_a_remembered_answer_cannot_point_get_outside_this_repository() -> None:
     """기억해 둔 파일(update-check.json)이 바뀌어 있어도 받기 주소는 이 저장소의 것뿐이다."""
-    assert download_url({"version": "1.0.1", "url": "https://evil.example/x", "setup": False}) == RELEASES_PAGE
-    assert download_url({"version": "../../evil", "url": "https://evil.example/x", "setup": True}) == RELEASES_PAGE
-    assert download_url({"version": "1.0.1"}) == RELEASES_PAGE  # 이전 버전이 기억한 값(setup 칸이 없다)
+    escape = f"{RELEASES_PAGE}/../../../attacker/repo/releases/download/v1/payload.exe"
+    assert download_url({"version": "1.0.1", "url": escape, "setup": False}) == f"{RELEASES_PAGE}/tag/v1.0.1"
+    assert download_url({"version": "1.0.1", "url": "https://evil.example/x", "setup": False}) == f"{RELEASES_PAGE}/tag/v1.0.1"
+    assert download_url({"version": "../../evil", "url": escape, "setup": True}) == RELEASES_PAGE
+    assert download_url({"version": "../../evil", "url": escape, "setup": False}) == RELEASES_PAGE
+    assert download_url({"version": "1.0.1"}) == f"{RELEASES_PAGE}/tag/v1.0.1"  # 이전 버전이 기억한 값(setup 칸이 없다)
 
 
 class Clock:
