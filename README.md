@@ -19,20 +19,6 @@ PC에서 실행 중인 프로세스와 활성 창을 주기적으로 기록하�
 
 자세한 동작과 릴리스 절차는 [docs/install-and-run.md](docs/install-and-run.md)에 있습니다.
 
-### Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-> **Status:** applied for, not yet in effect. Releases up to now are **not signed** — Windows may show a SmartScreen warning.
-> 현재 SignPath Foundation에 서명을 신청하는 단계이며, 지금까지의 릴리스는 서명되지 않았습니다.
-
-- **What is signed:** only the Windows installer and uninstaller built from this repository by the [release workflow](.github/workflows/release.yml)
-  (GitHub Actions). Bundled third-party binaries (the Python runtime and libraries) keep their own signatures or stay unsigned; we never sign them under our name.
-- **Team roles:** committers, reviewers and approvers — [FlashingFuture](https://github.com/FlashingFuture) (sole maintainer). Contributions from others are reviewed
-  before merging, and every signed release is approved manually.
-- **Privacy:** records stay on your PC. What leaves the PC (only when you sign in, and the daily update check you can turn off) is described in
-  [docs/data-handling.md](docs/data-handling.md).
-
 ---
 
 ## 기능

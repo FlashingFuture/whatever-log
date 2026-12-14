@@ -72,7 +72,7 @@ from hub.account_service import (
 )
 from hub.mail_service import status_request, subscription_request
 from hub.cloud_adapter import create_cloud_port
-from hub.external_links import LINK_FAILED, LINK_OPENED, open_link
+from hub.external_links import LINK_FAILED, LINK_OPENED, LINKS, open_link
 from hub.goals_service import (
     BadRequest,
     alert_fields,
@@ -1019,6 +1019,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send_json(200, state)
 
+    def _update_download_url(self) -> str:
+        """"받기"가 열 주소: 알고 있는 새 버전의 설치 프로그램(없으면 그 릴리스 페이지, 새 버전이 없으면 목록)."""
+        latest = self.update_checker.state()["latest"]
+        return latest["download_url"] if latest else LINKS["releases"]
+
     def _open_link(self) -> None:
         """POST /api/links/open {"link"} — 고정된 목록의 바깥 링크를 시스템 브라우저로 연다."""
         body = self._check_account_write(json_body=True)
@@ -1028,7 +1033,7 @@ class _Handler(BaseHTTPRequestHandler):
         if set(body) != {"link"} or not isinstance(link, str):
             self._send_error(400, api_error.INVALID_REQUEST, "link 칸 하나만 보내야 합니다.")
             return
-        outcome = self.link_opener(link)
+        outcome = self.link_opener(link, update_url=self._update_download_url)
         if outcome == LINK_OPENED:
             self._send_empty(204)
         elif outcome == LINK_FAILED:

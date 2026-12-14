@@ -30,10 +30,14 @@ function linkButton(label: string, onClick: () => void): HTMLButtonElement {
   return button;
 }
 
-/** 릴리스 목록을 시스템 브라우저로 연다(네이티브 창에서는 hub가 연다. hub에 닿지 못하면 브라우저의 새 탭). */
-function openReleases(): void {
-  openExternalLink("releases").catch(() => {
-    window.open(RELEASES_URL, "_blank", "noopener,noreferrer");
+/**
+ * 새 버전의 설치 파일을 시스템 브라우저로 받는다(설치 파일이 없는 릴리스면 그 릴리스 페이지). 네이티브 창에서는 hub가 연다 —
+ * 주소는 hub가 확인한 값으로 정한다. hub에 닿지 못하면 마지막으로 받은 상태의 주소를 브라우저의 새 탭으로 연다.
+ */
+function openDownload(state: UpdateState | null): void {
+  openExternalLink("update").catch(() => {
+    const url = state?.latest?.download_url ?? RELEASES_URL;
+    window.open(url, "_blank", "noopener,noreferrer");
   });
 }
 
@@ -45,7 +49,7 @@ export interface UpdateNotice {
 }
 
 /**
- * 새 버전 알림(docs/install-and-run.md 1단계). 시작할 때와 창으로 돌아왔을 때(성공 뒤 6시간에 한 번) hub에 묻는다. 새 버전이 있으면 "받기"(릴리스 페이지)·
+ * 새 버전 알림(docs/install-and-run.md 1단계). 시작할 때와 창으로 돌아왔을 때(성공 뒤 6시간에 한 번) hub에 묻는다. 새 버전이 있으면 "받기"(그 버전의 설치 파일)·
  * "나중에"(그 버전은 다시 알리지 않음 — hub가 기억한다)·"알림 끄기"를 보인다. 받기·설치는 사용자가 한다 — 앱은 알리기만 한다.
  */
 export function createUpdateNotice(): UpdateNotice {
@@ -78,7 +82,7 @@ export function createUpdateNotice(): UpdateNotice {
       text.textContent = bannerText(state);
       banner.replaceChildren(
         text,
-        createButton({ label: "받기", onClick: openReleases }),
+        createButton({ label: "받기", onClick: () => openDownload(state) }),
         createButton({
           label: "나중에",
           onClick: () => {

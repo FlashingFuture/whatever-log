@@ -1,5 +1,8 @@
 """새 버전 확인(docs/install-and-run.md 1단계). GitHub Releases에서 지금보다 높은 가장 새 버전을 찾아 알리기만 한다 — 받기·설치는 사용자가 한다.
 
+- "받기"는 그 버전에 설치 프로그램(`whatever-log-<버전>-setup.exe`)이 올라가 있으면 그 파일을, 없으면(설치 프로그램 전의 릴리스) 릴리스 페이지를 연다.
+  파일 주소는 응답에서 가져오지 않고 버전으로 만든다(`setup_download_url`) — 응답에서는 그 이름의 파일이 있는지만 본다.
+
 - 버전 순서는 SemVer다(`1.0.0-beta.2` < `1.0.0-beta.10` < `1.0.0`). 지금 버전이 시험 버전(`-beta` 등)이면 시험 버전까지, 정식이면 정식만 알린다.
 - GitHub에 묻는 것은 마지막 확인이 24시간 지났을 때뿐이다(결과는 데이터 폴더의 `update-check.json`). 화면의 "지금 확인"·CLI는 바로 묻는다.
 - 요청에는 고정된 User-Agent만 담는다. GitHub가 이 PC의 IP를 본다는 것은 docs/data-handling.md에 적었고, 사용자가 끌 수 있다.
@@ -71,15 +74,35 @@ def parse_version(text: str) -> Version | None:
     return Version(int(major), int(minor), int(patch), tuple(pre.split(".")) if pre else ())
 
 
-def newest_release(releases: Any, current: Version) -> dict[str, str] | None:
-    """GitHub Releases 목록에서 지금보다 높은 가장 새 버전(`{"version", "url", "published_at"}`). 없으면 None.
+def setup_file_name(version: str) -> str:
+    """릴리스에 올리는 설치 프로그램의 파일 이름(scripts/build_release.py가 만드는 이름과 같다)."""
+    return f"whatever-log-{version}-setup.exe"
+
+
+def setup_download_url(version: str) -> str:
+    """그 버전의 설치 프로그램을 바로 받는 주소. 이 저장소의 릴리스 주소 규칙으로 만든다(응답의 주소를 그대로 열지 않는다)."""
+    return f"{RELEASES_PAGE}/download/v{version}/{setup_file_name(version)}"
+
+
+def _has_setup(item: dict[str, Any], version: str) -> bool:
+    """릴리스에 그 버전의 설치 프로그램이 올라가 있는가(설치 프로그램은 1.0.0-beta.5부터 올린다)."""
+    assets = item.get("assets")
+    if not isinstance(assets, list):
+        return False
+    return any(isinstance(asset, dict) and asset.get("name") == setup_file_name(version) for asset in assets)
+
+
+def newest_release(releases: Any, current: Version) -> dict[str, Any] | None:
+    """GitHub Releases 목록에서 지금보다 높은 가장 새 버전(`{"version", "url", "published_at", "setup"}`). 없으면 None.
+
+    `setup`은 그 릴리스에 설치 프로그램이 있는지다(있으면 "받기"가 그 파일을 연다 — `download_url`).
 
     초안(draft)과 태그 모양이 틀린 것은 건너뛴다. 지금 버전이 정식이면 시험 버전(pre-release 표시 또는 `-` 식별자)은 알리지 않는다.
     주소는 이 저장소의 릴리스 페이지일 때만 쓴다(응답이 다른 주소를 담아도 그대로 열지 않게).
     """
     if not isinstance(releases, list):
         raise ValueError("릴리스 목록이 아닙니다.")
-    best: tuple[Version, dict[str, str]] | None = None
+    best: tuple[Version, dict[str, Any]] | None = None
     for item in releases:
         if not isinstance(item, dict) or item.get("draft") is True:
             continue
@@ -96,8 +119,23 @@ def newest_release(releases: Any, current: Version) -> dict[str, str] | None:
             url = RELEASES_PAGE
         published = item.get("published_at") if isinstance(item.get("published_at"), str) else ""
         if best is None or best[0] < version:
-            best = (version, {"version": str(version), "url": url, "published_at": published})
+            best = (
+                version,
+                {"version": str(version), "url": url, "published_at": published, "setup": _has_setup(item, str(version))},
+            )
     return None if best is None else best[1]
+
+
+def download_url(latest: dict[str, Any]) -> str:
+    """새 버전을 받는 주소: 설치 프로그램이 있으면 그 파일, 없으면 그 버전의 릴리스 페이지(이 저장소의 것만 — 아니면 목록).
+
+    기억해 둔 값(`update-check.json`)에서 읽어도 주소는 버전으로 다시 만든다 — 파일이 바뀌어 있어도 이 저장소 밖을 열지 않는다.
+    """
+    version = parse_version(str(latest.get("version", "")))
+    if version is not None and latest.get("setup") is True:
+        return setup_download_url(str(version))
+    url = latest.get("url")
+    return url if isinstance(url, str) and url.startswith(f"{RELEASES_PAGE}/") else RELEASES_PAGE
 
 
 class UpdateCheckFailed(Exception):
@@ -180,6 +218,8 @@ class UpdateChecker:
             # 그사이 정식 버전을 설치했다면 시험 채널에서 기억해 둔 시험 버전은 알리지 않는다(정식 사용자에게는 정식만).
             if seen is None or not self._current < seen or (seen.is_prerelease and not self._current.is_prerelease):
                 latest = None
+        if latest is not None:
+            latest = {**latest, "download_url": download_url(latest)}
         dismissed = data.get("dismissed") if isinstance(data.get("dismissed"), str) else None
         return {
             "supported": self._supported,
