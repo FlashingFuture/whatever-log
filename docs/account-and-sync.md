@@ -53,7 +53,7 @@ apps/hub(확인 창) ───┴─▶ packages/goalsync ─▶ packages/cloud 
 
 ## 주요 이슈
 
-- **기기 관리 화면은 만들어져 있지만 메뉴에서 숨겼다**(서버의 `GET /devices` 배포 전). 다시 여는 것은 모바일 확장과 함께 본다
+- **기기 관리 화면은 만들어져 있지만 메뉴에서 숨겼다**(서버의 `GET /devices`는 있지만 기기를 무작위 번호로만 구분해 고르기 어렵다). 다시 여는 것은 모바일 확장과 함께 본다
   ([versions/later/mobile-extension.md](versions/later/mobile-extension.md)).
 - 요청 속도 제한이 없다(사용자가 늘면 Cloudflare 규칙으로).
 - 목표 이름은 사용자가 쓴 글이라 내용이 서버에 간다 — 이름 입력 화면에서 알린다.
