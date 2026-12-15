@@ -76,6 +76,7 @@
 - 데이터 폴더(`WHATEVER_LOG_DATA_DIR`, 상대 경로는 설치 폴더 기준)가 설치 폴더 안이면 설치·업데이트를 하지 않고, 제거할 때는 설치 폴더를 남긴다(설치 파일과 함께 지워지지 않게).
 - setup으로 설치된 것("설정 → 앱"에 등록된 버전)보다 낮은 버전은 설치하지 않는다(SemVer 비교 — 새 버전이 만든 DB를 옛 버전이 열지 않게). zip 설치본은 등록이 없어 이 검사에 들어가지 않는다.
 - 설치 안내문(`installer-notice.txt`, UTF-8 BOM)은 바꾸는 것(자동 시작·주소 등록)과 밖으로 나가는 것([data-handling.md](data-handling.md))을 알린다. 파일 정보의 제품 이름은 `whatever.log`, 버전은 `VERSION`.
+
 ### 릴리스 만들기
 
 - **버전**은 루트 `VERSION` 한 곳(SemVer). `VERSION`을 올려 main에 병합한 뒤 태그 `v<VERSION>`을 푸시하면 `release` 워크플로가 운영 서버 API 번호를 확인하고, 번들을 만들어 **사용자처럼 설치해

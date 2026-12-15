@@ -19,12 +19,14 @@ Let a user see one goal's progress across their PC **and** phone: "studied 2h to
   so adding a phone needs no new sync model.
 - **Device ids** are random UUIDs created by the device (no hardware ids). The server keeps no device names.
 - **Device API.** `GET /devices` (devices that sent progress, last sent time, row count) and `DELETE /devices/{id}`. Up to 10 devices per user.
-- **Device management screen** exists in the PC app but is hidden from the menu until `GET /devices` is deployed.
+- **Device management screen** exists in the PC app but is hidden from the menu: `GET /devices` is deployed, but devices are only random ids, so a list is hard to use.
 - Known limitation: using two devices at the same time double-counts (the definition is "sum of per-device active time").
 
 ## Step 0 — Device management (do this first)
 
-- Deploy `GET /devices`, then show the menu entry again.
+Planned for 1.0.0 (#7 in [1.0.0.md](../1.0.0.md)): device kinds and a display table that new kinds extend without changes. The notes below are the original idea.
+
+- Show the menu entry again (`GET /devices` is already deployed) once devices are recognizable (below).
 - Make devices recognizable without sending names: keep a user-chosen label **on each device**, and add a coarse `kind` (`windows` / `android` / `ios`) that the
   server may store (not identifying). Show "this device" and "last synced".
 - Removing a device deletes its rows (already supported). Decide what happens when a removed device syncs again (today it re-creates its rows).
