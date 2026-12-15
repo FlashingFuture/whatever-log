@@ -102,13 +102,13 @@ export function chipFor(status: StatusLike, now: Date): Chip | null {
       return {
         label: "동기화 대기 중",
         detail:
-          "동기화를 켰지만 동기화 에이전트가 아직 한 번도 실행되지 않았어요. 터미널에서 uv run python -m sync_agent 를 실행해 주세요.",
+          "동기화를 켰지만 동기화 에이전트가 아직 한 번도 실행되지 않았어요. 시작 메뉴의 whatever.log를 열면 다시 시작돼요.",
         tone: "warn",
       };
     case "stale":
       return {
         label: lastSuccess ? `에이전트 멈춤 · ${lastSuccess}` : "에이전트 멈춤",
-        detail: `동기화 에이전트가 한동안 실행되지 않았어요. 이 PC의 목표 변경과 달성 시간이 서버에 반영되지 않고 있어요.${since} 터미널에서 uv run python -m sync_agent 를 실행해 주세요.`,
+        detail: `동기화 에이전트가 한동안 실행되지 않았어요. 이 PC의 목표 변경과 달성 시간이 서버에 반영되지 않고 있어요.${since} 시작 메뉴의 whatever.log를 열면 다시 시작돼요.`,
         tone: "warn",
       };
     case "error":
