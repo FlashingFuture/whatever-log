@@ -24,6 +24,8 @@ Let a user see one goal's progress across their PC **and** phone: "studied 2h to
 
 ## Step 0 — Device management (do this first)
 
+Planned for 1.0.0 (#7 in [1.0.0.md](../1.0.0.md)): device kinds and a display table that new kinds extend without changes. The notes below are the original idea.
+
 - Show the menu entry again (`GET /devices` is already deployed) once devices are recognizable (below).
 - Make devices recognizable without sending names: keep a user-chosen label **on each device**, and add a coarse `kind` (`windows` / `android` / `ios`) that the
   server may store (not identifying). Show "this device" and "last synced".

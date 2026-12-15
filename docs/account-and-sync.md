@@ -53,8 +53,8 @@ apps/hub(확인 창) ───┴─▶ packages/goalsync ─▶ packages/cloud 
 
 ## 주요 이슈
 
-- **기기 관리 화면은 만들어져 있지만 메뉴에서 숨겼다**(서버의 `GET /devices`는 있지만 기기를 무작위 번호로만 구분해 고르기 어렵다). 다시 여는 것은 모바일 확장과 함께 본다
-  ([versions/later/mobile-extension.md](versions/later/mobile-extension.md)).
+- **기기 관리 화면은 만들어져 있지만 메뉴에서 숨겼다**(서버의 `GET /devices`는 있지만 기기를 무작위 번호로만 구분해 고르기 어렵다). 1.0.0에서 알아볼 수 있게 만들어 다시 연다
+  ([versions/1.0.0.md](versions/1.0.0.md) #7).
 - 요청 속도 제한이 없다(사용자가 늘면 Cloudflare 규칙으로).
 - 목표 이름은 사용자가 쓴 글이라 내용이 서버에 간다 — 이름 입력 화면에서 알린다.
 - Google 로그인 정책(루프백 리디렉션, 임베디드 웹뷰 차단)은 바뀔 수 있어 가끔 다시 확인한다.
