@@ -88,11 +88,12 @@ export function createLaunchSlot(process: string): HTMLElement {
     const problem = document.createElement("span");
     problem.className = styles.problem;
     problem.setAttribute("role", "status");
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = styles.toggle;
-    toggle.textContent =
-      state === "shown" ? "실행 목록에서 숨기기" : "실행 단추 다시 보이기";
+    const toggle = createButton({
+      label:
+        state === "shown" ? "실행 목록에서 숨기기" : "실행 단추 다시 보이기",
+      variant: "link",
+    });
+    toggle.classList.add(styles.toggle);
     toggle.addEventListener("click", async () => {
       toggle.disabled = true;
       problem.textContent = "";

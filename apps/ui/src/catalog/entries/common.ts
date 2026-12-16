@@ -36,6 +36,26 @@ export const COMMON: CatalogEntry[] = [
           ),
       },
       {
+        name: "모양(variant)",
+        render: () =>
+          row(
+            createButton({ label: "보조", onClick: noop }),
+            createButton({ label: "저장", onClick: noop, variant: "primary" }),
+            createButton({
+              label: "저장 중…",
+              onClick: noop,
+              variant: "primary",
+              disabled: true,
+            }),
+            createButton({ label: "삭제", onClick: noop, variant: "danger" }),
+            createButton({
+              label: "목표 프로세스 관리",
+              onClick: noop,
+              variant: "link",
+            }),
+          ),
+      },
+      {
         name: "묶음",
         render: () =>
           createButtonGroup(

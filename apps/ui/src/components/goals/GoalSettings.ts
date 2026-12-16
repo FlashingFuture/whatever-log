@@ -515,6 +515,7 @@ export function createGoalSettings(goalId: number): GoalSettings {
     error.hidden = true;
     error.setAttribute("role", "alert");
     const remove = createButton({
+      variant: options.danger === false ? "default" : "danger",
       label: options.confirmLabel ?? "삭제",
       onClick: (button) => {
         button.disabled = true;
@@ -528,9 +529,6 @@ export function createGoalSettings(goalId: number): GoalSettings {
           });
       },
     });
-    if (options.danger !== false) {
-      remove.classList.add(styles.danger);
-    }
     const actions = document.createElement("div");
     actions.className = styles.confirmActions;
     actions.append(

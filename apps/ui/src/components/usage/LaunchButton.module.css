@@ -38,24 +38,7 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
 }
+/* 숨기기·다시 보이기(모양은 Button의 link). 옆의 "실행"보다 작게. */
 .toggle {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-link);
-  font: inherit;
   font-size: var(--text-sm);
-  font-weight: normal;
-  cursor: pointer;
-}
-.toggle:hover {
-  text-decoration: underline;
-}
-.toggle:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-.toggle:disabled {
-  color: var(--color-text-muted);
-  cursor: default;
 }

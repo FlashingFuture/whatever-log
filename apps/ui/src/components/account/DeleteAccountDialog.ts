@@ -172,8 +172,8 @@ export function createDeleteAccountDialog(
       label: busy ? "지우는 중…" : "계정과 서버 데이터 삭제",
       disabled: busy || !canConfirmDelete(understood, typed, email),
       onClick: () => void submit(),
+      variant: "danger",
     });
-    remove.classList.add(styles.danger);
     actions.append(
       remove,
       createButton({

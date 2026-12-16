@@ -109,10 +109,11 @@ export function createFormKit(name: string): FormKit {
     },
     actions(label, onCancel) {
       submitLabel = label;
-      const submit = document.createElement("button");
-      submit.type = "submit";
-      submit.className = styles.submit;
-      submit.textContent = label;
+      const submit = createButton({
+        label,
+        type: "submit",
+        variant: "primary",
+      });
       submitButton = submit;
       const row = document.createElement("div");
       row.className = styles.actions;

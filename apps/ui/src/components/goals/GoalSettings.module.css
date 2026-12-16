@@ -77,7 +77,3 @@
   color: var(--color-danger);
   font-size: var(--text-sm);
 }
-.danger {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-}

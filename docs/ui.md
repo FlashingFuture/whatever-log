@@ -77,6 +77,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - 색·간격·글자 크기·굵기·자간·모서리·그림자·쌓임(z-index)·움직임 값은 `tokens.css` 한 곳에 있다. 디자인을 바꿀 때는 이 파일만 고친다.
 - 두 층이다: **바탕 색표**(`--palette-*`)는 `tokens.css` 안에서만 쓰고, CSS 모듈은 **뜻 이름**(`--color-*`, `--space-*`, `--text-*`, `--weight-*`, `--radius-*`,
   `--shadow-*`, `--z-*`, `--motion-*` 등)만 쓴다. 새 값이 필요하면 모듈에 숫자를 쓰지 말고 뜻 이름을 하나 더한다.
+- 단추 모양은 화면 CSS가 정하지 않고 `Button`의 `variant`로 고른다: `default`(테두리), `primary`(그 자리의 주 동작 하나), `danger`(되돌릴 수 없는 동작), `link`(글 사이의 가벼운 동작).
 - 숫자로 써도 되는 것: 그 컴포넌트의 모양에만 쓰는 크기(너비·높이·격자 칸)와 포커스 테두리 간격. 여러 컴포넌트가 맞춰야 하는 크기는 토큰(`--size-*`)으로 둔다.
 - `tests/styles/tokens.test.ts`(`pnpm check`의 화면 테스트)가 모든 `*.module.css`를 읽어 검사한다: 색 글자(#hex·rgb()·색 이름), 토큰 묶음 속성(margin·padding·gap·
   font-size·font-weight·letter-spacing·border-radius·box-shadow·z-index·transition·animation)의 맨 값, 정의되지 않은 토큰, 모듈의 색표 직접 사용. 규칙은 `tests/styles/tokenRules.ts`.
@@ -87,7 +88,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/catalog.html`로 연다. `vite build`는 `index.html`만 묶으므로 릴리스 빌드에는 들어가지 않는다.
 - 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 있다.
 - 새 컴포넌트는 모음에 모습을 더한다. hub에 묻거나 저장소를 써서 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
-- 화면 시험(`e2e/catalog.spec.ts`)이 항목마다 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다.
+- 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다.
 
 ## 화면 시험 (`apps/ui/e2e`)
 

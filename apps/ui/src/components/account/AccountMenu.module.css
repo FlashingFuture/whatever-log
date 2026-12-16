@@ -88,9 +88,3 @@
 .menuPanel > button {
   text-align: left;
 }
-.dangerItem {
-  color: var(--color-danger);
-}
-.dangerItem:hover:not(:disabled) {
-  background: var(--color-danger-bg);
-}

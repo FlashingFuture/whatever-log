@@ -12,6 +12,7 @@ import {
 } from "../../lib/goalSelection";
 import { chooseTopBlocks, type TopProcess } from "../../lib/goalSummary";
 import { createRouteLink } from "../../router/router";
+import { createButton } from "../common/Button";
 import { createProcessIcon, createSiteIcon } from "./ProcessIcon";
 import type { UsageNumbers } from "./UsageRow";
 import styles from "./UsageSummary.module.css";
@@ -126,11 +127,8 @@ export function createSummaryAction(
   label: string,
   onClick: () => void,
 ): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = styles.manage;
-  button.textContent = label;
-  button.addEventListener("click", onClick);
+  const button = createButton({ label, onClick, variant: "link" });
+  button.classList.add(styles.manage);
   return button;
 }
 
