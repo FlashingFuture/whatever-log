@@ -10,12 +10,12 @@
 .title {
   flex: 0 1 auto;
   min-width: 0;
-  min-height: var(--period-row-height);
+  min-height: var(--size-period-row);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.2;
 }
 .name {

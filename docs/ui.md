@@ -70,6 +70,16 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 11. **아이콘 실패를 기억한다**: 404는 5분, 일시적 실패는 30초 동안 다시 요청하지 않는다(15초 갱신마다 요청이 쌓이지 않게).
 12. **비어 있으면 다음 단계로** [e2e: 목표·알림·보고서]: 목표가 없으면 "목표 만들기", 연결이 없으면 "프로세스 추가", 알림이 없으면 "알림 추가"를 보인다.
 
+## 디자인 토큰 (`src/styles/tokens.css`)
+
+- 색·간격·글자 크기·굵기·자간·모서리·그림자·쌓임(z-index)·움직임 값은 `tokens.css` 한 곳에 있다. 디자인을 바꿀 때는 이 파일만 고친다.
+- 두 층이다: **바탕 색표**(`--palette-*`)는 `tokens.css` 안에서만 쓰고, CSS 모듈은 **뜻 이름**(`--color-*`, `--space-*`, `--text-*`, `--weight-*`, `--radius-*`,
+  `--shadow-*`, `--z-*`, `--motion-*` 등)만 쓴다. 새 값이 필요하면 모듈에 숫자를 쓰지 말고 뜻 이름을 하나 더한다.
+- 숫자로 써도 되는 것: 그 컴포넌트의 모양에만 쓰는 크기(너비·높이·격자 칸)와 포커스 테두리 간격. 여러 컴포넌트가 맞춰야 하는 크기는 토큰(`--size-*`)으로 둔다.
+- `tests/styles/tokens.test.ts`(`pnpm check`의 화면 테스트)가 모든 `*.module.css`를 읽어 검사한다: 색 글자(#hex·rgb()·색 이름), 토큰 묶음 속성(margin·padding·gap·
+  font-size·font-weight·letter-spacing·border-radius·box-shadow·z-index·transition·animation)의 맨 값, 정의되지 않은 토큰, 모듈의 색표 직접 사용. 규칙은 `tests/styles/tokenRules.ts`.
+  모듈 안에서 정한 지역 변수와 부모가 정해 주는 선택 변수(`var(--x, auto)`)는 통과한다.
+
 ## 화면 시험 (`apps/ui/e2e`)
 
 - Playwright + Chromium(앱 창의 WebView2와 같은 엔진)으로 **빌드한 화면**(`vite preview`)을 띄우고, hub는 **가짜**(`e2e/fakeHub.ts`)가 답한다 — 화면이

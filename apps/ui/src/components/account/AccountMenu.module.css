@@ -38,7 +38,7 @@
 
 .panelTitle {
   margin: 0 0 var(--space-2);
-  font-size: 1rem;
+  font-size: var(--text-base);
 }
 
 .panel p {

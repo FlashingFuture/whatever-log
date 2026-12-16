@@ -8,7 +8,7 @@
 }
 .name {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--text-lg);
   overflow-wrap: anywhere;
 }
 /* 지표 표: 왼쪽은 이름, 오른쪽은 값. */

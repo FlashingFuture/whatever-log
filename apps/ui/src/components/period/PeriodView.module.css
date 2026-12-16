@@ -1,6 +1,6 @@
 .header {
   /* 왼쪽 조각(홈의 목표 캐러셀)과 오른쪽 구간 이동이 이 높이를 같이 쓴다(높이가 서로 맞게). */
-  --period-row-height: 2.2rem;
+  --period-row-height: var(--size-period-row);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
