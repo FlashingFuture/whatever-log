@@ -6,79 +6,14 @@
  *
  * 앱 안에서 몇 번 이동했는지를 history.state.depth에 적어 둔다 — "돌아가기"가
  * 앱 밖(처음 열린 페이지 이전)으로 나가 버리지 않게, depth가 0이면 홈으로 보낸다.
- * 파싱·주소 만들기는 순수 함수라 DOM 없이 테스트한다.
+ * 화면마다의 주소 모양은 화면 표(routes.ts)가 정한다.
  */
 
+import { HOME, parseRoute, type Route, routeHref } from "./routes.ts";
 import { isRestoringScroll } from "./scroll.ts";
 
-export type Route =
-  | { name: "home" }
-  | { name: "process"; process: string }
-  | { name: "goal"; goalId: number }
-  // 하루 보고서. day가 null이면 가장 최근에 볼 수 있는 날(어제).
-  | { name: "report"; day: string | null };
-
-export const HOME: Route = { name: "home" };
-
-const PROCESS_PREFIX = "#/process/";
-const GOAL_PREFIX = "#/goal/";
-// 목표 id는 양의 정수(서버가 SQLite 정수로 준다). 문자열이 `12abc`나 `0012` 같은 모양이면 같은 목표의 다른 주소가 생기므로 정규형만 받는다.
-const GOAL_ID = /^[1-9]\d{0,8}$/;
-const REPORT_ROOT = "#/report";
-const REPORT_PREFIX = "#/report/";
-const REPORT_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** `YYYY-MM-DD`이고 달력에 있는 날인지(2월 30일 같은 날은 아니다). */
-function isCalendarDay(text: string): boolean {
-  const match = REPORT_DAY.exec(text);
-  if (match === null) {
-    return false;
-  }
-  const [year, month, day] = match.slice(1).map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
-
-export function parseRoute(hash: string): Route {
-  if (hash.startsWith(PROCESS_PREFIX)) {
-    const raw = hash.slice(PROCESS_PREFIX.length);
-    if (raw) {
-      try {
-        return { name: "process", process: decodeURIComponent(raw) };
-      } catch {
-        // 깨진 퍼센트 인코딩이면 홈으로 보낸다.
-      }
-    }
-  }
-  if (hash === REPORT_ROOT || hash === REPORT_PREFIX) {
-    return { name: "report", day: null };
-  }
-  if (hash.startsWith(REPORT_PREFIX)) {
-    const raw = hash.slice(REPORT_PREFIX.length);
-    // 날짜가 틀린 보고서 주소는 홈이 아니라 보고서(가장 최근 날)로 — 보고서를 보러 온 것은 분명하다.
-    return { name: "report", day: isCalendarDay(raw) ? raw : null };
-  }
-  if (hash.startsWith(GOAL_PREFIX)) {
-    const raw = hash.slice(GOAL_PREFIX.length);
-    if (GOAL_ID.test(raw)) {
-      return { name: "goal", goalId: Number(raw) };
-    }
-  }
-  return HOME;
-}
-
-export function routeHref(route: Route): string {
-  switch (route.name) {
-    case "process":
-      return `${PROCESS_PREFIX}${encodeURIComponent(route.process)}`;
-    case "goal":
-      return `${GOAL_PREFIX}${route.goalId}`;
-    case "report":
-      return route.day === null ? REPORT_ROOT : `${REPORT_PREFIX}${route.day}`;
-    default:
-      return "#/";
-  }
-}
+// 주소 해석·만들기는 화면 표(routes.ts)에 있다. 여기서는 이동·기록만 다룬다.
+export { HOME, parseRoute, type Route, routeHref };
 
 export function isSameRoute(a: Route, b: Route): boolean {
   return routeHref(a) === routeHref(b);

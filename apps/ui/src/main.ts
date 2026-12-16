@@ -9,50 +9,20 @@ import { createDeleteAccountDialog } from "./components/account/DeleteAccountDia
 import { createSyncDialog } from "./components/sync/SyncDialog";
 import { createUpdateNotice } from "./components/update/UpdateNotice";
 import { createNavBar } from "./layouts/NavBar";
-import { mountGoalPage } from "./pages/GoalPage";
-import { mountProcessPage } from "./pages/ProcessPage";
-import { mountReportPage } from "./pages/ReportPage";
-import { mountUsagePage } from "./pages/UsagePage";
+import { mountPage } from "./pages";
 import {
   currentRoute,
   goBack,
   type NavigationKind,
   onRouteChange,
-  type Route,
   savedScroll,
   saveScroll,
 } from "./router/router";
 import { hasBack, navSection } from "./router/routes";
 import { restoreScroll, trackScroll } from "./router/scroll";
-import {
-  type AccountStore,
-  createAccountStore,
-  createLoginWatcher,
-} from "./state/accountStore";
-import {
-  createReflectionSaves,
-  type ReflectionSaves,
-} from "./state/reflectionSaves";
+import { createAccountStore, createLoginWatcher } from "./state/accountStore";
+import { createReflectionSaves } from "./state/reflectionSaves";
 import "./styles/global.css";
-
-/** 라우트에 맞는 화면을 content에 그리고, 그 화면을 정리하는 함수를 돌려준다. */
-function mountPage(
-  content: HTMLElement,
-  route: Route,
-  account: AccountStore,
-  reflectionSaves: ReflectionSaves,
-): () => void {
-  switch (route.name) {
-    case "process":
-      return mountProcessPage(content, route.process);
-    case "goal":
-      return mountGoalPage(content, route.goalId, { account });
-    case "report":
-      return mountReportPage(content, route.day, { reflectionSaves });
-    default:
-      return mountUsagePage(content, { account });
-  }
-}
 
 const app = document.querySelector("#app");
 if (app) {
@@ -123,7 +93,7 @@ if (app) {
     const route = currentRoute();
     navBar.setBackVisible(hasBack(route));
     navBar.setSection(navSection(route));
-    destroyPage = mountPage(content, route, account, reflectionSaves);
+    destroyPage = mountPage(content, route, { account, reflectionSaves });
     // 뒤로 가기로 돌아온 화면은 떠날 때의 위치로, 새로 들어간 화면은 맨 위로.
     cancelScrollRestore = restoreScroll(kind === "pop" ? savedScroll() : 0);
   }

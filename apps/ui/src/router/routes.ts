@@ -1,28 +1,162 @@
 /**
- * 화면마다 상단 막대의 뒤로 가기 버튼을 보일지. 순수 데이터라 DOM 없이 테스트한다.
+ * 화면 표: 앱의 화면마다 주소 모양·상단 막대(뒤로 가기, 켜지는 탭)를 한 줄에 정한다(docs/ui.md "화면 표").
+ * 라우터(주소 해석·만들기)와 앱 틀(뒤로 가기·탭)이 모두 이 표를 읽는다 — 화면을 더할 때 `switch`를 고치지 않고 줄을 더한다.
+ * 그리는 함수는 화면 층(`pages/index.ts`의 표)에 있다. 순수 함수·데이터라 DOM 없이 시험한다.
  *
- * 홈·보고서(상단 막대의 탭)는 돌아갈 곳이 없어 감추고, 그 아래로 들어간 하위 화면은 보인다. 하위 화면을 바로 열었거나 새로 고침해서 앱 안의
- * 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
- *
- * 화면을 늘릴 때는 Route 종류를 더하고 여기에 정한다(빠뜨리면 타입 오류가 난다).
+ * 화면을 더하려면: 아래 Route에 종류를 더하고, ROUTES에 줄을 더하고(빠뜨리면 타입 오류), pages/index.ts의 PAGES에 그리는 함수를 더한다.
+ * 탭을 더하려면 NavSection에 이름을 더하고 TAB_OF에 줄을 더한다(빠뜨리면 타입 오류).
  */
-import type { Route } from "./router";
 
-const HAS_BACK: Record<Route["name"], boolean> = {
-  home: false,
-  process: true,
-  goal: true,
-  // 보고서는 상단 막대의 탭으로 오가는 최상위 화면이다(홈과 같다).
-  report: false,
-};
+export type Route =
+  | { name: "home" }
+  | { name: "process"; process: string }
+  | { name: "goal"; goalId: number }
+  // 하루 보고서. day가 null이면 가장 최근에 볼 수 있는 날(어제).
+  | { name: "report"; day: string | null };
 
-export function hasBack(route: Route): boolean {
-  return HAS_BACK[route.name];
-}
+export type RouteName = Route["name"];
+export type RouteOf<N extends RouteName> = Extract<Route, { name: N }>;
 
-/** 상단 막대의 탭 중 어느 것이 켜져 있는가: 보고서 화면이면 "report", 나머지(홈과 그 아래 상세)는 "usage". */
+/** 상단 막대의 탭 중 어느 것이 켜지는가. */
 export type NavSection = "usage" | "report";
 
-export function navSection(route: Route): NavSection {
-  return route.name === "report" ? "report" : "usage";
+/** 화면 하나의 규칙. */
+export interface RouteSpec<N extends RouteName> {
+  /** 주소(`location.hash`)가 이 화면이면 그 Route, 아니면 null. */
+  parse: (hash: string) => RouteOf<N> | null;
+  href: (route: RouteOf<N>) => string;
+  /**
+   * 상단 막대에 뒤로 가기를 보일지. 탭으로 오가는 최상위 화면은 돌아갈 곳이 없어 감춘다. 하위 화면을 바로 열었거나 새로 고침해서
+   * 앱 안의 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
+   */
+  back: boolean;
+  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). */
+  section: NavSection;
 }
+
+export const HOME: Route = { name: "home" };
+
+const PROCESS_PREFIX = "#/process/";
+const GOAL_PREFIX = "#/goal/";
+// 목표 id는 양의 정수(서버가 SQLite 정수로 준다). 문자열이 `12abc`나 `0012` 같은 모양이면 같은 목표의 다른 주소가 생기므로 정규형만 받는다.
+const GOAL_ID = /^[1-9]\d{0,8}$/;
+const REPORT_ROOT = "#/report";
+const REPORT_PREFIX = "#/report/";
+const REPORT_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `YYYY-MM-DD`이고 달력에 있는 날인지(2월 30일 같은 날은 아니다). */
+function isCalendarDay(text: string): boolean {
+  const match = REPORT_DAY.exec(text);
+  if (match === null) {
+    return false;
+  }
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
+  // 모르는 주소도 홈으로 간다(parseRoute의 마지막).
+  home: {
+    parse: (hash) => (hash === "" || hash === "#/" ? { name: "home" } : null),
+    href: () => "#/",
+    back: false,
+    section: "usage",
+  },
+  process: {
+    parse: (hash) => {
+      if (!hash.startsWith(PROCESS_PREFIX)) {
+        return null;
+      }
+      const raw = hash.slice(PROCESS_PREFIX.length);
+      if (!raw) {
+        return null;
+      }
+      try {
+        return { name: "process", process: decodeURIComponent(raw) };
+      } catch {
+        return null; // 깨진 퍼센트 인코딩이면 홈으로 보낸다.
+      }
+    },
+    href: (route) => `${PROCESS_PREFIX}${encodeURIComponent(route.process)}`,
+    back: true,
+    section: "usage",
+  },
+  goal: {
+    parse: (hash) => {
+      if (!hash.startsWith(GOAL_PREFIX)) {
+        return null;
+      }
+      const raw = hash.slice(GOAL_PREFIX.length);
+      return GOAL_ID.test(raw) ? { name: "goal", goalId: Number(raw) } : null;
+    },
+    href: (route) => `${GOAL_PREFIX}${route.goalId}`,
+    back: true,
+    section: "usage",
+  },
+  // 보고서는 상단 막대의 탭으로 오가는 최상위 화면이다(홈과 같다).
+  report: {
+    parse: (hash) => {
+      if (hash === REPORT_ROOT || hash === REPORT_PREFIX) {
+        return { name: "report", day: null };
+      }
+      if (!hash.startsWith(REPORT_PREFIX)) {
+        return null;
+      }
+      const raw = hash.slice(REPORT_PREFIX.length);
+      // 날짜가 틀린 보고서 주소는 홈이 아니라 보고서(가장 최근 날)로 — 보고서를 보러 온 것은 분명하다.
+      return { name: "report", day: isCalendarDay(raw) ? raw : null };
+    },
+    href: (route) =>
+      route.day === null ? REPORT_ROOT : `${REPORT_PREFIX}${route.day}`,
+    back: false,
+    section: "report",
+  },
+};
+
+/** 표에 있는 화면 이름들(적은 순서). 시험이 화면마다의 예시를 빠뜨리지 않았는지 이것과 견준다. */
+export const ROUTE_NAMES = Object.keys(ROUTES) as RouteName[];
+
+/** route의 종류에 맞는 규칙. 표가 종류마다 타입을 나눠 두어서, 꺼낼 때 한 번만 넓혀 준다. */
+function specOf(route: Route): RouteSpec<RouteName> {
+  return ROUTES[route.name] as RouteSpec<RouteName>;
+}
+
+/** 표의 순서대로 주소를 맞춰 본다. 어느 화면도 아니면 홈. */
+export function parseRoute(hash: string): Route {
+  for (const spec of Object.values(ROUTES) as RouteSpec<RouteName>[]) {
+    const route = spec.parse(hash);
+    if (route !== null) {
+      return route;
+    }
+  }
+  return HOME;
+}
+
+export function routeHref(route: Route): string {
+  return specOf(route).href(route);
+}
+
+export function hasBack(route: Route): boolean {
+  return specOf(route).back;
+}
+
+export function navSection(route: Route): NavSection {
+  return specOf(route).section;
+}
+
+/** 탭마다의 이름과 누르면 가는 첫 화면. 섹션을 키로 해서, NavSection을 늘리고 줄을 빠뜨리면 타입 오류가 난다. 적은 순서가 왼쪽부터의 순서다. */
+const TAB_OF: Record<NavSection, { label: string; route: Route }> = {
+  usage: { label: "사용 현황", route: HOME },
+  report: { label: "보고서", route: { name: "report", day: null } },
+};
+
+/** 상단 막대의 탭(왼쪽부터). */
+export const TABS: readonly {
+  section: NavSection;
+  label: string;
+  route: Route;
+}[] = (Object.keys(TAB_OF) as NavSection[]).map((section) => ({
+  section,
+  ...TAB_OF[section],
+}));
