@@ -206,6 +206,7 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
     error.setAttribute("role", "alert");
 
     const remove = createButton({
+      variant: "danger",
       label: "삭제",
       onClick: (button) => {
         button.disabled = true;
@@ -221,7 +222,6 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
           });
       },
     });
-    remove.classList.add(styles.danger);
     const actions = document.createElement("div");
     actions.className = styles.actions;
     actions.append(

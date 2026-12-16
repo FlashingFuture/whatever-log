@@ -1,6 +1,7 @@
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { MAX_REFLECTION_LENGTH } from "../../lib/report";
 import type { ReflectionSaves } from "../../state/reflectionSaves";
+import { createButton } from "../common/Button";
 import styles from "./ReflectionEditor.module.css";
 
 export interface ReflectionEditorProps {
@@ -52,10 +53,7 @@ export function createReflectionEditor(
   const status = document.createElement("span");
   status.className = styles.status;
   status.setAttribute("role", "status");
-  const save = document.createElement("button");
-  save.type = "button";
-  save.className = styles.save;
-  save.textContent = "회고 저장";
+  const save = createButton({ label: "회고 저장" });
   footer.append(count, status, save);
 
   root.append(label, hint, input, footer);

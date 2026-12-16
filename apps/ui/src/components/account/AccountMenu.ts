@@ -182,17 +182,14 @@ export function createAccountMenu(
     action: () => void,
     tone: "default" | "danger" = "default",
   ): HTMLButtonElement => {
-    const button = createButton({
+    return createButton({
       label,
+      variant: tone,
       onClick: () => {
         closePopover();
         action();
       },
     });
-    if (tone === "danger") {
-      button.classList.add(styles.dangerItem);
-    }
-    return button;
   };
   let currentEmail: string | null = null;
   let currentSession: string | null = null;

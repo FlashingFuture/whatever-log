@@ -22,12 +22,7 @@ const RETRY_FIRST_MS = 30 * 1000;
 const RETRY_MAX_MS = 10 * 60 * 1000;
 
 function linkButton(label: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = styles.linkButton;
-  button.textContent = label;
-  button.addEventListener("click", onClick);
-  return button;
+  return createButton({ label, onClick, variant: "link" });
 }
 
 /**

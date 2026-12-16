@@ -7,7 +7,7 @@ import { expect, type Page, test } from "@playwright/test";
 /** 모음 화면의 "지금"(src/catalog/fixtures.ts의 NOW와 같다). */
 const NOW = new Date("2026-12-08T14:00:00+09:00");
 
-async function openCatalog(page: Page): Promise<void> {
+async function openCatalog(page: Page, only?: string): Promise<void> {
   await page.clock.setFixedTime(NOW);
   // hub는 없다 — 아이콘·실행 목록 요청은 "없음"으로 답해 늘 같은 그림(첫 글자 칸)이 나오게 한다.
   await page.route("http://127.0.0.1:8787/**", (route) =>
@@ -16,9 +16,13 @@ async function openCatalog(page: Page): Promise<void> {
       json: { error: { code: "not_found", message: "없음" } },
     }),
   );
-  await page.goto("/catalog.html");
+  await page.goto(
+    only === undefined ? "/catalog.html" : `/catalog.html?only=${only}`,
+  );
   await expect(
-    page.getByRole("heading", { name: "컴포넌트 모음" }),
+    only === undefined
+      ? page.getByRole("heading", { name: "컴포넌트 모음" })
+      : page.locator(`#${only}`),
   ).toBeVisible();
   // 글꼴이 다 불러와진 뒤에 찍는다.
   await page.evaluate(() => document.fonts.ready);
@@ -30,13 +34,15 @@ test("항목마다 모양이 기준 스크린샷과 같다", async ({ page }) =>
     .locator("[data-catalog-entry]:not([data-interactive])")
     .evaluateAll((sections) => sections.map((section) => section.id));
   expect(ids.length).toBeGreaterThan(0);
+  // 항목마다 따로 띄워 찍는다(catalog/main.ts의 renderOnly — 다른 항목의 높이가 바뀌어도 위치가 같다).
   for (const id of ids) {
+    await openCatalog(page, id);
     await expect.soft(page.locator(`#${id}`)).toHaveScreenshot(`${id}.png`);
   }
 });
 
 test("모달과 팝업의 모양이 기준 스크린샷과 같다", async ({ page }) => {
-  await openCatalog(page);
+  await openCatalog(page, "overlays");
   await page.locator("[data-catalog=open-popover]").click();
   await expect
     .soft(page.getByRole("dialog", { name: "보기 팝업" }))

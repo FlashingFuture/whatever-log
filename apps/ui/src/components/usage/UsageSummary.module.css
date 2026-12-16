@@ -39,22 +39,6 @@
 .top:hover .topName {
   text-decoration: underline;
 }
-.manage {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-link);
-  font: inherit;
-  cursor: pointer;
-}
-.manage:hover {
-  text-decoration: underline;
-}
-.manage:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
 /* "전체 xx분 | 현 기기 xx분": 좁으면 두 칸이 줄바꿈되고, 각각은 한 덩어리로 유지된다. */
 .timePair {
   display: flex;
@@ -111,4 +95,8 @@
   height: 100%;
   border-radius: var(--radius-sm);
   background: var(--color-active);
+}
+/* 요약 맨 아래의 링크 단추(모양은 Button의 link). */
+.manage {
+  align-self: flex-start;
 }

@@ -46,6 +46,17 @@ function renderEntry(entry: CatalogEntry): HTMLElement {
   return section;
 }
 
+/**
+ * 항목 하나만 그린다(`?only=<id>`). 화면 시험이 항목마다 이렇게 따로 띄워 찍는다 — 한 화면에 모두 늘어놓으면 위 항목의 높이가 조금만 바뀌어도
+ * 아래 항목들이 소수점 픽셀만큼 밀려 글자 가장자리가 달라지고, 바꾸지 않은 항목의 스크린샷까지 어긋난다.
+ */
+function renderOnly(root: Element, id: string): void {
+  const entry = GROUPS.flatMap((group) => group.entries).find(
+    (candidate) => candidate.id === id,
+  );
+  root.replaceChildren(entry ? renderEntry(entry) : `없는 항목: ${id}`);
+}
+
 function renderCatalog(root: Element): void {
   const page = document.createElement("div");
   page.className = styles.page;
@@ -75,5 +86,10 @@ function renderCatalog(root: Element): void {
 
 const root = document.querySelector("#catalog");
 if (root) {
-  renderCatalog(root);
+  const only = new URLSearchParams(window.location.search).get("only");
+  if (only === null) {
+    renderCatalog(root);
+  } else {
+    renderOnly(root, only);
+  }
 }

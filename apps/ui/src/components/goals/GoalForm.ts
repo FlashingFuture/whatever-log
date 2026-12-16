@@ -117,11 +117,12 @@ export function createGoalForm(props: GoalFormProps): HTMLElement {
     end: props.goal?.end_date ?? null,
   });
 
-  const submit = document.createElement("button");
-  submit.type = "submit";
-  submit.className = styles.submit;
   const submitLabel = props.goal ? "저장" : "만들기";
-  submit.textContent = submitLabel;
+  const submit = createButton({
+    label: submitLabel,
+    type: "submit",
+    variant: "primary",
+  });
   const actions = document.createElement("div");
   actions.className = styles.actions;
   actions.append(

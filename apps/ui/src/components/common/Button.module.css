@@ -25,6 +25,41 @@ button.button:hover:not(:disabled) {
   outline-offset: 1px;
 }
 
+/* 모양(Button.ts의 ButtonVariant). */
+.primary {
+  border-color: var(--color-link);
+  background: var(--color-link);
+  color: var(--color-bg);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--color-link);
+}
+.primary:disabled {
+  color: var(--color-bg);
+  opacity: 0.6;
+}
+.danger:not(:disabled) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-size: inherit;
+}
+button.link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+.link:focus-visible {
+  outline-offset: 2px;
+}
+
 /* 버튼 여러 개를 테두리를 공유하는 한 덩어리로 붙인다. */
 .group {
   display: inline-flex;

@@ -29,15 +29,3 @@
   color: var(--color-text);
   font-size: var(--text-sm);
 }
-.linkButton {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-link);
-  font: inherit;
-  cursor: pointer;
-}
-.linkButton:disabled {
-  color: var(--color-text-disabled);
-  cursor: default;
-}
