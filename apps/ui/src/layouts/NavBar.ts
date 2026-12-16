@@ -1,7 +1,7 @@
 import { createAccountMenu } from "../components/account/AccountMenu";
 import { createIconButton } from "../components/common/IconButton";
-import { createRouteLink, HOME } from "../router/router";
-import type { NavSection } from "../router/routes";
+import { createRouteLink } from "../router/router";
+import { type NavSection, TABS } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import styles from "./NavBar.module.css";
 
@@ -56,14 +56,13 @@ export function createNavBar(
   const tabs = document.createElement("nav");
   tabs.className = styles.tabs;
   tabs.setAttribute("aria-label", "화면");
-  const tabLinks: Record<NavSection, HTMLAnchorElement> = {
-    usage: createRouteLink(HOME),
-    report: createRouteLink({ name: "report", day: null }),
-  };
-  tabLinks.usage.textContent = "사용 현황";
-  tabLinks.report.textContent = "보고서";
-  for (const link of Object.values(tabLinks)) {
+  // 탭은 화면 표(router/routes.ts의 TABS)에서 온다 — 탭을 더할 때 이 파일을 고치지 않는다.
+  const tabLinks = new Map<NavSection, HTMLAnchorElement>();
+  for (const tab of TABS) {
+    const link = createRouteLink(tab.route);
+    link.textContent = tab.label;
     link.className = styles.tab;
+    tabLinks.set(tab.section, link);
     tabs.append(link);
   }
 
@@ -81,7 +80,7 @@ export function createNavBar(
       back.classList.toggle(styles.backHidden, !visible);
     },
     setSection(section) {
-      for (const [name, link] of Object.entries(tabLinks)) {
+      for (const [name, link] of tabLinks) {
         if (name === section) {
           link.setAttribute("aria-current", "page");
         } else {
