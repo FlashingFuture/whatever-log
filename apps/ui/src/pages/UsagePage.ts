@@ -5,7 +5,7 @@ import {
   fetchUsage,
 } from "../api";
 import { createDashboard } from "../components/common/Dashboard";
-import { createEmptyNotice } from "../components/common/EmptyNotice";
+import { createStatusView } from "../components/common/StatusView";
 import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalManager } from "../components/goals/GoalManager";
 import { createReportSettingsDialog } from "../components/goals/ReportSettingsDialog";
@@ -112,10 +112,10 @@ export function mountUsagePage(
       // 목표가 하나도 없으면 목표를 만들러 가는 길을 먼저 보인다(비어 있는 요약만 보여서는 무엇을 해야 하는지 모른다).
       if (progress !== null && progress.goals.length === 0) {
         side.push(
-          createEmptyNotice({
+          createStatusView({
+            state: "empty",
             text: "아직 목표가 없어요. 목표를 만들고 프로세스를 연결해 보세요.",
-            actionLabel: "목표 만들기",
-            onAction: goals.openCreate,
+            action: { label: "목표 만들기", onClick: goals.openCreate },
           }),
         );
       }

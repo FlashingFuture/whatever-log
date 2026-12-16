@@ -5,8 +5,8 @@ import {
   processLinkState,
   removeProcess,
 } from "../../lib/processPick";
-import { createErrorView } from "../common/ErrorView";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import { showToast } from "../common/Toast";
 import { createGoalList } from "./GoalList";
 import styles from "./GoalManager.module.css";
@@ -65,7 +65,7 @@ export function createProcessGoalLinker(
     const id = ++sceneId;
     modal.show({
       title,
-      content: paragraph("불러오는 중…", styles.muted),
+      content: createStatusView({ state: "loading" }),
     });
     let goals: Goal[];
     try {
@@ -74,7 +74,11 @@ export function createProcessGoalLinker(
       if (id === sceneId) {
         modal.show({
           title,
-          content: createErrorView(message(failure), () => void showList()),
+          content: createStatusView({
+            state: "error",
+            message: message(failure),
+            onRetry: () => void showList(),
+          }),
         });
       }
       return;

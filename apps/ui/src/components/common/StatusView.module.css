@@ -1,14 +1,25 @@
-.notice {
+/* 상태 조각(StatusView): 불러오는 중·비어 있음·오류. */
+.loading {
+  margin: 0;
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}
+.empty,
+.error {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
+}
+.empty {
   padding: var(--space-4);
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-md);
 }
 .text {
   margin: 0;
-  color: var(--color-text-muted);
   word-break: keep-all;
+}
+.empty .text {
+  color: var(--color-text-muted);
 }

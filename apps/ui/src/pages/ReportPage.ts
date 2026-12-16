@@ -5,7 +5,7 @@ import {
   fetchSyncStatus,
   type GoalTotals,
 } from "../api";
-import { createErrorView } from "../components/common/ErrorView";
+import { createStatusView } from "../components/common/StatusView";
 import {
   createReflectionEditor,
   type ReflectionEditor,
@@ -62,10 +62,9 @@ export function mountReportPage(
   const body = document.createElement("div");
   body.className = styles.body;
   body.setAttribute("aria-busy", "true");
-  const loading = document.createElement("p");
-  loading.className = styles.notice;
-  loading.textContent = "보고서를 불러오는 중…";
-  body.append(loading);
+  body.append(
+    createStatusView({ state: "loading", text: "보고서를 불러오는 중…" }),
+  );
   page.append(header, body);
   root.replaceChildren(page);
 
@@ -85,8 +84,10 @@ export function mountReportPage(
       if (!destroyed) {
         body.removeAttribute("aria-busy");
         body.replaceChildren(
-          createErrorView(errorText(error, HUB_UNREACHABLE_TEXT), () => {
-            void load();
+          createStatusView({
+            state: "error",
+            message: errorText(error, HUB_UNREACHABLE_TEXT),
+            onRetry: () => void load(),
           }),
         );
       }

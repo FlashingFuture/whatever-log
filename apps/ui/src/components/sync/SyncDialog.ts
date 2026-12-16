@@ -7,7 +7,7 @@ import {
   type SyncPlan,
   type SyncResult,
 } from "../../api";
-import { errorText } from "../../lib/errorText";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { PRIVACY_DOC_URL } from "../../lib/links";
 import {
   errorLines,
@@ -22,6 +22,7 @@ import {
 import { createButton } from "../common/Button";
 import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import styles from "./SyncDialog.module.css";
 
 export interface SyncDialogProps {
@@ -317,16 +318,16 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
   function render(): void {
     const content = document.createElement("div");
     if (!plan) {
-      content.append(paragraph(failure ?? "불러오는 중…"));
-      if (failure) {
-        content.append(
-          createButton({
-            label: "다시 시도",
-            // 응답을 받으면 화면을 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
-            onClick: () => void load(false).then(render),
-          }),
-        );
-      }
+      content.append(
+        failure === null
+          ? createStatusView({ state: "loading" })
+          : createStatusView({
+              state: "error",
+              message: failure,
+              // 응답을 받으면 화면을 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
+              onRetry: () => void load(false).then(render),
+            }),
+      );
     } else if (result) {
       content.append(renderResult(plan, result));
     } else {
@@ -356,7 +357,8 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
         return false;
       }
       plan = null;
-      failure = message(error);
+      // 계획을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다(적용 실패는 message).
+      failure = errorText(error, HUB_UNREACHABLE_TEXT);
       if (error instanceof ApiError && error.status === 409) {
         props.onSignedOut();
       }

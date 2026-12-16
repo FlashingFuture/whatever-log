@@ -23,6 +23,3 @@
   align-items: flex-start;
   gap: var(--space-3);
 }
-.loading {
-  composes: muted from "../../styles/shared.module.css";
-}

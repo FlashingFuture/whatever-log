@@ -10,10 +10,11 @@ import {
   deviceLabel,
   sortDevices,
 } from "../../lib/devices";
-import { errorText } from "../../lib/errorText";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { relativeTime } from "../../lib/syncStatus";
 import { createButton } from "../common/Button";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import styles from "./DevicesDialog.module.css";
 
 export interface DevicesDialogProps {
@@ -178,15 +179,15 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     const content = document.createElement("div");
     content.className = styles.root;
     if (devices === null) {
-      content.append(paragraph(failure ?? "불러오는 중…"));
-      if (failure) {
-        content.append(
-          createButton({
-            label: "다시 시도",
-            onClick: () => void load().then(() => render()),
-          }),
-        );
-      }
+      content.append(
+        failure === null
+          ? createStatusView({ state: "loading" })
+          : createStatusView({
+              state: "error",
+              message: failure,
+              onRetry: () => void load().then(() => render()),
+            }),
+      );
     } else {
       content.append(
         paragraph(
@@ -243,7 +244,8 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     } catch (error) {
       if (id === loadId) {
         devices = null;
-        failure = message(error);
+        // 목록을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다(지우기 실패는 아래 message).
+        failure = errorText(error, HUB_UNREACHABLE_TEXT);
         if (error instanceof ApiError && error.status === 409) {
           props.onSignedOut();
         }

@@ -1,7 +1,7 @@
 import type { GoalProgressResponse, RangeUsage } from "../../api";
 import { goalTargetsFromProgress } from "../../lib/goalOverview";
 import { maxOf } from "../../lib/stats";
-import { createEmptyNotice } from "../common/EmptyNotice";
+import { createStatusView } from "../common/StatusView";
 import { createGoalTargetColumn } from "./GoalTargetColumn";
 import { createColumnChart, createUsageChart } from "./UsageChart";
 
@@ -39,10 +39,13 @@ export function createScopedUsageChart(
   }
   const targets = goalTargetsFromProgress(goal, props.usage.by_process);
   if (targets.length === 0) {
-    return createEmptyNotice({
+    return createStatusView({
+      state: "empty",
       text: "등록된 프로세스가 없습니다. 새로 등록해 보세요.",
-      actionLabel: "프로세스 추가",
-      onAction: () => props.onAddProcesses(goal.id),
+      action: {
+        label: "프로세스 추가",
+        onClick: () => props.onAddProcesses(goal.id),
+      },
     });
   }
   const maxTotal = maxOf(targets, (target) => target.usage.total_seconds);
