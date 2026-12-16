@@ -32,49 +32,52 @@ export type StatusViewProps =
 export function createStatusView(props: StatusViewProps): HTMLElement {
   switch (props.state) {
     case "loading":
-      return _loading(props.text ?? "불러오는 중…");
+      return loadingView(props.text ?? "불러오는 중…");
     case "empty":
-      return _empty(props.text, props.action);
+      return emptyView(props.text, props.action);
     case "error":
-      return _error(props.message, props.onRetry);
+      return errorView(props.message, props.onRetry);
   }
 }
 
-function _loading(text: string): HTMLElement {
+function loadingView(text: string): HTMLElement {
   const root = document.createElement("p");
   root.className = styles.loading;
   root.textContent = text;
   return root;
 }
 
-function _empty(
+function emptyView(
   text: string,
   action: { label: string; onClick: () => void },
 ): HTMLElement {
   const root = document.createElement("div");
   root.className = styles.empty;
   root.append(
-    _text(text),
+    statusText(text),
     createButton({ label: action.label, onClick: () => action.onClick() }),
   );
   return root;
 }
 
-function _error(message: string, onRetry: () => void): HTMLElement {
+function errorView(message: string, onRetry: () => void): HTMLElement {
   const root = document.createElement("div");
   root.className = styles.error;
   // hub가 콜드 스타트로 늦게 뜨면 desktop은 이 화면을 보여준 채로 창을 연다
   // (apps/desktop/__main__.py의 _wait_for_hub_port 타임아웃 처리). hub는
   // 백그라운드에서 계속 재시도되니, 다시 열지 않고도 재시도할 방법이 있어야
   // 한다.
+  const text = statusText(`불러오지 못했습니다: ${message}`);
+  // 실패는 기다리던 사람이 알아야 하는 일이라 바로 읽힌다(다른 화면의 오류 문장과 같다).
+  text.setAttribute("role", "alert");
   root.append(
-    _text(`불러오지 못했습니다: ${message}`),
+    text,
     createButton({ label: "다시 시도", onClick: () => onRetry() }),
   );
   return root;
 }
 
-function _text(text: string): HTMLParagraphElement {
+function statusText(text: string): HTMLParagraphElement {
   const paragraph = document.createElement("p");
   paragraph.className = styles.text;
   paragraph.textContent = text;
