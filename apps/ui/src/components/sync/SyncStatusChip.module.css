@@ -5,8 +5,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 2px var(--space-3);
-  border-radius: 999px;
+  padding: var(--space-half) var(--space-3);
+  border-radius: var(--radius-pill);
   font-size: var(--text-sm);
   white-space: nowrap;
   cursor: pointer;
@@ -22,7 +22,7 @@
   content: "";
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: currentColor;
 }
 .neutral {

@@ -54,8 +54,8 @@
   box-sizing: content-box;
   width: 2em;
   color: var(--color-text-muted);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
   line-height: 1;
   text-align: center;
   white-space: nowrap;
@@ -73,7 +73,7 @@
 }
 .pulse .symbol,
 .pulse .hint {
-  animation: breathe 2.4s ease-in-out infinite alternate;
+  animation: breathe var(--motion-breathe) ease-in-out infinite alternate;
 }
 .pulse button:hover .symbol,
 .pulse button:hover .hint,

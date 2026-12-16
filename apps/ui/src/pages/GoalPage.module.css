@@ -1,6 +1,6 @@
 .title {
   margin: 0 0 var(--space-2);
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   overflow-wrap: anywhere;
 }
 .meta {

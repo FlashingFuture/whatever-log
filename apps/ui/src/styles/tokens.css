@@ -1,27 +1,61 @@
 /*
- * 디자인 토큰. 연한 파란색(--color-active) 하나만 포인트로 쓰고 나머지는 흑백/회색 톤 —
- * active(진짜 몰입해서 쓴 시간)만 눈에 띄게, 나머지는 차분하게.
+ * 디자인 토큰 (docs/ui.md "디자인 토큰").
  *
- * 컴포넌트 CSS는 색·간격·모서리·글자 크기를 여기 변수로만 쓴다. 값을 바꾸고 싶으면 이
- * 파일 한 곳만 고치면 된다(토큰에 없는 값은 그 컴포넌트에서만 쓰는 미세 조정이다).
+ * 두 층이다.
+ * 1. 기본 값(--palette-*): 색 팔레트 그 자체. 이 파일 안에서만 쓴다.
+ * 2. 의미 값(나머지): "무엇에 쓰는 값인가"로 이름 붙인 값. 컴포넌트 CSS는 이것만 쓴다.
+ *
+ * 컴포넌트 CSS(*.module.css)는 색·간격·글자 크기·굵기·모서리·그림자·쌓임·움직임을 의미 값으로만 쓴다 — 시험(tests/styles)이 검사한다.
+ * 크기(너비·높이·격자 칸)·테두리 두께·포커스 테두리 간격처럼 그 컴포넌트의 모양에만 쓰는 값은 숫자로 써도 된다.
+ * 연한 파란색(--color-active) 하나만 포인트로 쓰고 나머지는 흑백·회색 톤이다 — active(몰입해서 쓴 시간)만 눈에 띄게.
  */
 :root {
-  --color-bg: #ffffff;
-  --color-text: #111111;
-  --color-text-muted: #6b6b6b;
-  --color-text-disabled: #c4c4c4;
-  --color-border: #d4d4d4;
-  --color-track: #f1f1f1;
-  --color-active: #9ec5fb;
-  --color-idle: #b5b5b5;
-  --color-background-segment: #e2e2e2;
-  --color-link: #1a5fd0;
-  --color-danger: #c62828;
-  --color-danger-bg: #fdecec;
-  --color-ok: #2e7d32;
-  --color-warn: #8a5a00;
-  --color-warn-bg: #fff4de;
+  /* ── 1. 기본 값: 팔레트 ── */
+  --palette-white: #ffffff;
+  --palette-gray-100: #f1f1f1;
+  --palette-gray-200: #e2e2e2;
+  --palette-gray-300: #d4d4d4;
+  --palette-gray-400: #c4c4c4;
+  --palette-gray-500: #b5b5b5;
+  --palette-gray-600: #6b6b6b;
+  --palette-gray-950: #111111;
+  --palette-blue-300: #9ec5fb;
+  --palette-blue-700: #1a5fd0;
+  --palette-red-50: #fdecec;
+  --palette-red-700: #c62828;
+  --palette-green-700: #2e7d32;
+  --palette-amber-50: #fff4de;
+  --palette-amber-800: #8a5a00;
+  --palette-black-a08: rgba(0, 0, 0, 0.08);
+  --palette-black-a20: rgba(0, 0, 0, 0.2);
+  --palette-black-a35: rgba(0, 0, 0, 0.35);
 
+  /* ── 2. 의미 값 ── */
+
+  /* 색: 바탕·글자·선 */
+  --color-bg: var(--palette-white);
+  --color-text: var(--palette-gray-950);
+  --color-text-muted: var(--palette-gray-600);
+  --color-text-disabled: var(--palette-gray-400);
+  --color-border: var(--palette-gray-300);
+  --color-track: var(--palette-gray-100);
+  --color-scrim: var(--palette-black-a35); /* 모달 뒤를 가리는 막 */
+
+  /* 색: 사용 시간 세 가지(막대·범례가 같이 쓴다) */
+  --color-active: var(--palette-blue-300);
+  --color-idle: var(--palette-gray-500);
+  --color-background-segment: var(--palette-gray-200);
+
+  /* 색: 뜻이 있는 색 */
+  --color-link: var(--palette-blue-700);
+  --color-danger: var(--palette-red-700);
+  --color-danger-bg: var(--palette-red-50);
+  --color-ok: var(--palette-green-700);
+  --color-warn: var(--palette-amber-800);
+  --color-warn-bg: var(--palette-amber-50);
+
+  /* 간격 */
+  --space-half: 0.125rem; /* 붙어 있는 조각 사이(막대·날짜 칸·작은 칩) */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -29,17 +63,45 @@
   --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+  --space-control-y: 0.3rem; /* 단추의 위아래 안쪽 여백 */
+  --space-input-y: 0.4rem; /* 입력 칸의 위아래 안쪽 여백 */
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-
+  /* 글자 크기 */
   --text-xs: 0.75rem;
   --text-sm: 0.85rem;
   --text-md: 0.9rem;
+  --text-base: 1rem;
+  --text-lg: 1.1rem; /* 구역·모달 제목, 강조한 값 */
+  --text-xl: 1.5rem; /* 화면 제목, 큰 숫자 */
 
+  /* 글자 굵기·자간 */
+  --weight-regular: 400;
+  --weight-strong: 600;
+  --tracking-brand: 0.01em; /* 앱 이름 */
+
+  /* 모서리·선 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+  --radius-round: 50%;
+  --border-width: 1px;
+
+  /* 크기(여러 컴포넌트가 맞춰야 하는 것만) */
+  --size-period-row: 2.2rem; /* 구간 이동 줄의 높이 — 옆에 놓는 제목 줄이 맞춘다 */
+
+  /* 포커스·그림자 */
   --focus-ring: 2px solid var(--color-active);
-  --shadow-popover: 0 6px 20px rgba(0, 0, 0, 0.08);
-  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.2);
+  --shadow-popover: 0 6px 20px var(--palette-black-a08);
+  --shadow-modal: 0 12px 40px var(--palette-black-a20);
+  --shadow-separator: 0 0 0 1px var(--color-bg); /* 겹쳐 놓은 조각 사이의 바탕색 테두리 */
+
+  /* 쌓임 */
+  --z-raised: 1; /* 겹친 이웃보다 한 칸 위(강조된 단추 등) */
   --z-popover: 10;
+  --z-toast: 1000;
+
+  /* 움직임 */
+  --motion-fast: 0.15s;
+  --motion-breathe: 2.4s; /* 지금 구간 표시의 느린 숨쉬기 */
 }

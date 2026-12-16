@@ -14,7 +14,7 @@
 }
 .input {
   font: inherit;
-  padding: 0.4rem var(--space-3);
+  padding: var(--space-input-y) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg);
@@ -48,7 +48,7 @@
 .submit {
   font: inherit;
   font-size: var(--text-md);
-  padding: 0.3rem var(--space-4);
+  padding: var(--space-control-y) var(--space-4);
   border: 1px solid var(--color-link);
   border-radius: var(--radius-md);
   background: var(--color-link);

@@ -12,7 +12,7 @@
 }
 .title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
 }
 .hint {
   composes: muted from "../../styles/shared.module.css";

@@ -3,7 +3,7 @@
   position: fixed;
   left: 50%;
   bottom: var(--space-8);
-  z-index: 1000;
+  z-index: var(--z-toast);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -17,7 +17,7 @@
   /* 긴 목표 이름이 들어가도 화면 밖으로 넘치지 않고 줄이 바뀐다(자리의 폭은 left: 50%라 화면 절반까지). */
   overflow-wrap: anywhere;
   text-align: center;
-  animation: toast-in 0.15s ease-out;
+  animation: toast-in var(--motion-fast) ease-out;
 }
 @keyframes toast-in {
   from {

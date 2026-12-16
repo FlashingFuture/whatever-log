@@ -1,7 +1,7 @@
 .button {
   font: inherit;
   font-size: var(--text-md);
-  padding: 0.3rem var(--space-3);
+  padding: var(--space-control-y) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg);
@@ -33,7 +33,7 @@ button.button:hover:not(:disabled) {
   border-radius: 0;
 }
 .group > * + * {
-  margin-left: -1px;
+  margin-left: calc(-1 * var(--border-width));
 }
 .group > :first-child {
   border-radius: var(--radius-md) 0 0 var(--radius-md);
@@ -49,5 +49,5 @@ button.button:hover:not(:disabled) {
 .group > .button:focus-visible,
 .group > .button[aria-pressed="true"] {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }

@@ -25,7 +25,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.1rem;
+  gap: var(--space-half);
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-md);
@@ -40,7 +40,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 /* 누를 수 없는 줄(고르는 목록에서 이미 다른 목표에 연결됨 등)은 이름을 흐리게 해 눌리는 줄과 구분한다. */
 .main:disabled {
