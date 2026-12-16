@@ -35,6 +35,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - `api`: hub 통신. 바깥에서는 `api/index.ts`만 가져다 쓴다. 제한 시간 10초(8일 넘는 구간은 60초).
 - `state`: 앱 전체가 같이 보는 상태(지금은 계정 `accountStore` 하나). `api`·`lib`만 가져온다.
 - `components`: 재사용 조각(어느 화면인지 모른다). `common/`은 "사용 현황"도 모르는 범용 조각.
+- `catalog`: 개발용 컴포넌트 모음의 진입점(아래 "컴포넌트 모음 화면"). `components`·`lib`·`api`(타입)만 가져오고, 앱 진입점(`main.ts`)과는 따로다.
 - 층 규칙은 `tests/architecture.test.ts`가 import를 읽어 지킨다. 새 폴더를 만들면 그 시험의 `ALLOWED`에 등록한다.
 - 스타일은 컴포넌트 옆의 CSS Modules, 공통 값은 `styles/tokens.css`의 변수. 포인트 색은 `--color-active` 하나.
 
@@ -66,6 +67,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 8. **실패 문장은 한국어로** [e2e]: hub가 준 사유가 있으면 그 문장, 없으면(연결 실패·시간 초과) 정해 둔 문장(`lib/errorText`). 브라우저의 영어 예외 문구를 내지 않는다.
    백그라운드 실패는 조용히, 사용자가 일으킨 동작의 실패는 화면에.
 9. **색에만 기대지 않는다**: 상태(채움·진행 중·놓침, 동기화 칩)는 늘 글자를 함께 보인다. 아이콘만 있는 단추는 `aria-label`·툴팁을 갖는다.
+   `aria-label`을 따로 주면 **보이는 글을 낱말 그대로 품는다**(음성 입력은 보이는 글을 말해 누른다 — 예: 달력 칸 `30, 2026년 11월 30일 (월)`) [axe: 모음 화면].
 10. **덤 정보가 주 내용을 늦추지 않는다**: 사이트 목록·실행 가능 목록은 최대 0.3초만 기다리고(`settleWithin`), 늦으면 주 내용을 먼저 그린다.
 11. **아이콘 실패를 기억한다**: 404는 5분, 일시적 실패는 30초 동안 다시 요청하지 않는다(15초 갱신마다 요청이 쌓이지 않게).
 12. **비어 있으면 다음 단계로** [e2e: 목표·알림·보고서]: 목표가 없으면 "목표 만들기", 연결이 없으면 "프로세스 추가", 알림이 없으면 "알림 추가"를 보인다.
@@ -80,13 +82,24 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
   font-size·font-weight·letter-spacing·border-radius·box-shadow·z-index·transition·animation)의 맨 값, 정의되지 않은 토큰, 모듈의 색표 직접 사용. 규칙은 `tests/styles/tokenRules.ts`.
   모듈 안에서 정한 지역 변수와 부모가 정해 주는 선택 변수(`var(--x, auto)`)는 통과한다.
 
+## 컴포넌트 모음 화면 (`apps/ui/catalog.html`, `src/catalog`)
+
+- 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/catalog.html`로 연다. `vite build`는 `index.html`만 묶으므로 릴리스 빌드에는 들어가지 않는다.
+- 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 있다.
+- 새 컴포넌트는 모음에 모습을 더한다. hub에 묻거나 저장소를 써서 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
+- 화면 시험(`e2e/catalog.spec.ts`)이 항목마다 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다.
+
 ## 화면 시험 (`apps/ui/e2e`)
 
-- Playwright + Chromium(앱 창의 WebView2와 같은 엔진)으로 **빌드한 화면**(`vite preview`)을 띄우고, hub는 **가짜**(`e2e/fakeHub.ts`)가 답한다 — 화면이
-  `127.0.0.1:8787`로 보내는 요청을 가로채 정해 둔 응답(진짜 hub처럼 허용된 origin에만 CORS)을 준다. hub 자체는 파이썬 시험이 따로 본다. 가짜라서 hub가 꺼진 상태를
-  만들 수 있고, 받은 요청을 기록해 "상세로 가지 않고 실행만 요청했다" 같은 것도 확인한다.
+- Playwright + Chromium(앱 창의 WebView2와 같은 엔진)으로 두 가지를 띄운다.
+  - `app`: **빌드한 화면**(`vite preview`). hub는 **가짜**(`e2e/fakeHub.ts`)가 답한다 — 화면이 `127.0.0.1:8787`로 보내는 요청을 가로채 정해 둔 응답(진짜 hub처럼 허용된 origin에만
+    CORS)을 준다. hub 자체는 파이썬 시험이 따로 본다. 가짜라서 hub가 꺼진 상태를 만들 수 있고, 받은 요청을 기록해 "상세로 가지 않고 실행만 요청했다" 같은 것도 확인한다.
+  - `catalog`: 컴포넌트 모음 화면(개발 서버). 위 "컴포넌트 모음 화면".
 - 15초 갱신은 Playwright의 시계를 앞당겨 부른다. 시간대는 `Asia/Seoul`, 언어는 `ko-KR`로 고정한다.
-- 상태별 스크린샷(목표 없음·알림·hub 꺼짐)을 `test-results/screens/`에 남긴다(맞는지 비교하지는 않는다 — 개편 전후를 사람이 견줄 때 쓴다). CI는 `ui-e2e`로 올린다.
+- **기준 스크린샷**(`e2e/__screenshots__/<운영체제>/`)은 글꼴이 달라 운영체제마다 따로 둔다 — `win32`(개발 PC)와 `linux`(CI). 모양을 일부러 바꿨으면 사람이 보고 기준을 고친다:
+  - 이 PC: `pnpm --filter ui exec playwright test --project catalog --update-snapshots`
+  - CI(linux): 실패한 실행의 `ui-e2e` 결과에서 `*-actual.png`를 받아 `linux/`에 같은 이름으로 넣는다(`gh run download <실행 번호> -n ui-e2e`).
+- 홈·보고서의 상태별 스크린샷(목표 없음·알림·hub 꺼짐)은 `test-results/screens/`에 남긴다(견주지는 않는다 — 개편 전후를 사람이 볼 때 쓴다). CI는 `ui-e2e`로 올린다.
 - 새 "지켜야 할 화면 동작"을 정하면 시험도 더한다. 화면 개편(1.0.0)은 이 시험을 통과해야 한다.
 
 ## 주요 이슈

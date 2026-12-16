@@ -19,6 +19,9 @@
   font-size: var(--text-xs);
   text-transform: uppercase;
 }
+.fallback::before {
+  content: attr(data-letter);
+}
 .fallback.large {
   font-size: var(--text-md);
 }

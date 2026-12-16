@@ -78,8 +78,11 @@ export function createCalendarPicker(props: CalendarPickerProps): HTMLElement {
     button.type = "button";
     button.className = styles.day;
     button.textContent = String(day.start.getDate());
-    // 칸에는 숫자만 보이니, 스크린 리더에는 날짜 전체를 읽어준다.
-    button.setAttribute("aria-label", formatPeriod(day));
+    // 칸에는 숫자만 보이니, 스크린 리더에는 날짜 전체를 읽어준다. 보이는 숫자를 맨 앞에 두는 것은 음성 입력이 보이는 글("30")을 말해 누르기 때문이다.
+    button.setAttribute(
+      "aria-label",
+      `${day.start.getDate()}, ${formatPeriod(day)}`,
+    );
     button.dataset.time = String(day.start.getTime());
     button.disabled = !selectable(day);
     if (day.start.getMonth() !== month.start.getMonth()) {
