@@ -40,6 +40,6 @@ export function mountPage(
   context: PageContext,
 ): () => void {
   // 표가 종류마다 타입을 나눠 두어서, 꺼낼 때 한 번만 넓혀 준다.
-  const mount = PAGES[route.name] as unknown as MountPage<RouteName>;
+  const mount = PAGES[route.name] as MountPage<RouteName>;
   return mount(content, route, context);
 }

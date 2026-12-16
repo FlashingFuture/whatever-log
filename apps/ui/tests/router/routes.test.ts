@@ -6,13 +6,14 @@ import {
   hasBack,
   navSection,
   parseRoute,
+  ROUTE_NAMES,
   type Route,
   type RouteName,
   routeHref,
   TABS,
 } from "../../src/router/routes.ts";
 
-/** 화면마다 하나씩(화면을 더하면 여기에도 더한다 — 빠뜨리면 타입 오류). */
+/** 화면마다 하나씩(화면을 더하면 여기에도 더한다 — 빠뜨리면 아래 첫 시험이 실패한다. node --test는 타입을 검사하지 않는다). */
 const SAMPLES: Record<RouteName, Route> = {
   home: HOME,
   process: { name: "process", process: "Visual Studio Code.exe" },
@@ -32,6 +33,10 @@ test("보고서 화면만 보고서 탭이고, 홈 아래의 상세는 사용 �
   assert.equal(navSection(HOME), "usage");
   assert.equal(navSection({ name: "process", process: "chrome.exe" }), "usage");
   assert.equal(navSection({ name: "goal", goalId: 3 }), "usage");
+});
+
+test("화면 표: 시험의 예시가 표의 모든 화면을 하나씩 갖는다", () => {
+  assert.deepEqual(Object.keys(SAMPLES).sort(), [...ROUTE_NAMES].sort());
 });
 
 test("화면 표: 모든 화면이 자기 주소를 만들고 그 주소로 되돌아온다", () => {

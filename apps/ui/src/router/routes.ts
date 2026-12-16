@@ -4,7 +4,7 @@
  * 그리는 함수는 화면 층(`pages/index.ts`의 표)에 있다. 순수 함수·데이터라 DOM 없이 시험한다.
  *
  * 화면을 더하려면: 아래 Route에 종류를 더하고, ROUTES에 줄을 더하고(빠뜨리면 타입 오류), pages/index.ts의 PAGES에 그리는 함수를 더한다.
- * 상단 막대의 탭으로 둘 화면이면 TABS에도 더한다.
+ * 탭을 더하려면 NavSection에 이름을 더하고 TAB_OF에 줄을 더한다(빠뜨리면 타입 오류).
  */
 
 export type Route =
@@ -114,9 +114,12 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
   },
 };
 
+/** 표에 있는 화면 이름들(적은 순서). 시험이 화면마다의 예시를 빠뜨리지 않았는지 이것과 견준다. */
+export const ROUTE_NAMES = Object.keys(ROUTES) as RouteName[];
+
 /** route의 종류에 맞는 규칙. 표가 종류마다 타입을 나눠 두어서, 꺼낼 때 한 번만 넓혀 준다. */
 function specOf(route: Route): RouteSpec<RouteName> {
-  return ROUTES[route.name] as unknown as RouteSpec<RouteName>;
+  return ROUTES[route.name] as RouteSpec<RouteName>;
 }
 
 /** 표의 순서대로 주소를 맞춰 본다. 어느 화면도 아니면 홈. */
@@ -142,12 +145,18 @@ export function navSection(route: Route): NavSection {
   return specOf(route).section;
 }
 
-/** 상단 막대의 탭(왼쪽부터). 누르면 그 탭의 첫 화면으로 간다. */
+/** 탭마다의 이름과 누르면 가는 첫 화면. 섹션을 키로 해서, NavSection을 늘리고 줄을 빠뜨리면 타입 오류가 난다. 적은 순서가 왼쪽부터의 순서다. */
+const TAB_OF: Record<NavSection, { label: string; route: Route }> = {
+  usage: { label: "사용 현황", route: HOME },
+  report: { label: "보고서", route: { name: "report", day: null } },
+};
+
+/** 상단 막대의 탭(왼쪽부터). */
 export const TABS: readonly {
   section: NavSection;
   label: string;
   route: Route;
-}[] = [
-  { section: "usage", label: "사용 현황", route: HOME },
-  { section: "report", label: "보고서", route: { name: "report", day: null } },
-];
+}[] = (Object.keys(TAB_OF) as NavSection[]).map((section) => ({
+  section,
+  ...TAB_OF[section],
+}));
