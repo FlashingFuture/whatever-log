@@ -65,3 +65,17 @@ test("접근성 검사(axe)에 걸리는 것이 없다", async ({ page }) => {
   );
   expect(found).toEqual([]);
 });
+
+test("한 문서 안에서 id가 겹치지 않는다(라벨이 다른 칸에 이어지지 않게)", async ({
+  page,
+}) => {
+  await openCatalog(page);
+  const duplicated = await page.evaluate(() => {
+    const counts = new Map<string, number>();
+    for (const element of document.querySelectorAll("[id]")) {
+      counts.set(element.id, (counts.get(element.id) ?? 0) + 1);
+    }
+    return [...counts].filter(([, count]) => count > 1).map(([id]) => id);
+  });
+  expect(duplicated).toEqual([]);
+});

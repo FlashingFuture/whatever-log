@@ -18,7 +18,19 @@ export interface FormKit {
   submit: (save: () => Promise<void>) => void;
 }
 
-export function createFormKit(idPrefix: string): FormKit {
+let formCount = 0;
+
+/**
+ * 폼 하나의 id 접두사(`goal-form-3`). 라벨·오류 문구를 입력 칸과 id로 잇는데, 같은 폼이 한 문서에 둘 이상 있어도(모음 화면, 겹쳐 연 모달)
+ * 라벨이 다른 폼의 칸에 이어지지 않게 폼마다 번호를 붙인다.
+ */
+export function formIdPrefix(name: string): string {
+  formCount += 1;
+  return `${name}-${formCount}`;
+}
+
+export function createFormKit(name: string): FormKit {
+  const idPrefix = formIdPrefix(name);
   const form = document.createElement("form");
   form.className = styles.form;
   form.noValidate = true; // 브라우저의 검증 말풍선 대신 서버 검증 결과를 보여 준다

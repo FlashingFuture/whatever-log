@@ -98,7 +98,8 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - 15초 갱신은 Playwright의 시계를 앞당겨 부른다. 시간대는 `Asia/Seoul`, 언어는 `ko-KR`로 고정한다.
 - **기준 스크린샷**(`e2e/__screenshots__/<운영체제>/`)은 글꼴이 달라 운영체제마다 따로 둔다 — `win32`(개발 PC)와 `linux`(CI). 모양을 일부러 바꿨으면 사람이 보고 기준을 고친다:
   - 이 PC: `pnpm --filter ui exec playwright test --project catalog --update-snapshots`
-  - CI(linux): 실패한 실행의 `ui-e2e` 결과에서 `*-actual.png`를 받아 `linux/`에 같은 이름으로 넣는다(`gh run download <실행 번호> -n ui-e2e`).
+  - CI(linux): 실패한 실행의 `ui-e2e` 결과를 받아(`gh run download <실행 번호> -n ui-e2e`) `<이름>-actual.png`를 `-actual`을 뺀 이름으로
+    `linux/`에 넣는다(예: `button-actual.png` → `e2e/__screenshots__/linux/button.png`).
 - 홈·보고서의 상태별 스크린샷(목표 없음·알림·hub 꺼짐)은 `test-results/screens/`에 남긴다(견주지는 않는다 — 개편 전후를 사람이 볼 때 쓴다). CI는 `ui-e2e`로 올린다.
 - 새 "지켜야 할 화면 동작"을 정하면 시험도 더한다. 화면 개편(1.0.0)은 이 시험을 통과해야 한다.
 

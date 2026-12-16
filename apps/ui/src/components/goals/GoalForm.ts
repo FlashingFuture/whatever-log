@@ -6,6 +6,7 @@ import {
 } from "../../api";
 import { WEEKDAY_LABELS } from "../../lib/goalText";
 import { createButton } from "../common/Button";
+import { formIdPrefix } from "./formKit";
 import styles from "./GoalForm.module.css";
 import { createPeriodField } from "./PeriodField";
 
@@ -51,6 +52,7 @@ export function createGoalForm(props: GoalFormProps): HTMLElement {
   banner.hidden = true;
 
   const errorSlots = new Map<string, HTMLElement>();
+  const idPrefix = formIdPrefix("goal-form");
   function field(
     id: (typeof FORM_FIELDS)[number],
     label: string,
@@ -61,7 +63,7 @@ export function createGoalForm(props: GoalFormProps): HTMLElement {
     const labelElement = document.createElement("label");
     labelElement.textContent = label;
     if (control instanceof HTMLInputElement) {
-      control.id = `goal-form-${id}`;
+      control.id = `${idPrefix}-${id}`;
       labelElement.htmlFor = control.id;
     }
     const error = document.createElement("p");
