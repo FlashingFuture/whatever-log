@@ -1,0 +1,89 @@
+// 컴포넌트 모음 화면(src/catalog, docs/ui.md "컴포넌트 모음 화면")이 컴포넌트를 빠뜨리지 않는지 본다.
+// 새 컴포넌트는 모음에 모습을 더하거나, hub에 묻거나 창 전체를 맡아 따로 그릴 수 없으면 아래 표에 이유를 적는다.
+
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
+const COMPONENTS = join(SRC, "components");
+const ENTRIES = join(SRC, "catalog", "entries");
+
+/** 모음에 없는 컴포넌트와 그 이유. 이유가 사라지면(가짜 자료로 그릴 수 있게 되면) 모음으로 옮긴다. */
+const NOT_IN_CATALOG: Record<string, string> = {
+  "account/AccountMenu": "로그인 상태 저장소(hub)를 읽는다 — 화면 시험이 본다",
+  "account/DeleteAccountDialog": "hub에 묻는 여러 단계 모달",
+  "account/DevicesDialog":
+    "hub에 기기 목록을 묻는 모달(1.0.0 #7에서 다시 만든다)",
+  "goals/GoalManager": "hub에 묻는 여러 화면 모달 — 안의 폼·목록은 모음에 있다",
+  "goals/GoalSettings":
+    "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
+  "goals/ProcessGoalLinker":
+    "hub에 목표 목록을 묻는 모달 — 안의 목표 목록은 모음에 있다",
+  "goals/ReportSettingsDialog": "저장을 hub로 보내는 모달",
+  "goals/formKit":
+    "폼들이 쓰는 부품 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
+  "report/ReflectionEditor":
+    "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
+  "sync/SyncDialog": "hub에 동기화 계획을 묻는 모달",
+  "update/UpdateNotice": "hub에 새 버전을 묻는다",
+  "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
+};
+
+function componentFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return componentFiles(path);
+    }
+    return entry.name.endsWith(".ts") ? [path] : [];
+  });
+}
+
+/** `components/` 아래의 이름(`common/Button`)들. */
+function componentNames(): string[] {
+  return componentFiles(COMPONENTS).map((file) =>
+    relative(COMPONENTS, file).replace(/\\/g, "/").replace(/\.ts$/, ""),
+  );
+}
+
+/** 모음 항목 파일들이 불러오는 컴포넌트 이름들. */
+function catalogImports(): Set<string> {
+  const names = new Set<string>();
+  for (const file of readdirSync(ENTRIES)) {
+    const text = readFileSync(join(ENTRIES, file), "utf8");
+    for (const match of text.matchAll(
+      /from "\.\.\/\.\.\/components\/([^"]+)"/g,
+    )) {
+      names.add(match[1]);
+    }
+  }
+  return names;
+}
+
+test("모든 컴포넌트가 모음 화면에 있거나, 없는 이유가 적혀 있다", () => {
+  const shown = catalogImports();
+  const missing = componentNames().filter(
+    (name) => !shown.has(name) && !(name in NOT_IN_CATALOG),
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    "모음 화면(src/catalog/entries)에 모습을 더하거나 NOT_IN_CATALOG에 이유를 적으세요",
+  );
+});
+
+test("없는 이유가 적힌 컴포넌트는 실제로 있고, 모음에도 없다", () => {
+  const names = new Set(componentNames());
+  const shown = catalogImports();
+  const stale = Object.keys(NOT_IN_CATALOG).filter(
+    (name) => !names.has(name) || shown.has(name),
+  );
+  assert.deepEqual(
+    stale,
+    [],
+    "지워졌거나 이미 모음에 있는 컴포넌트는 표에서 빼세요",
+  );
+});

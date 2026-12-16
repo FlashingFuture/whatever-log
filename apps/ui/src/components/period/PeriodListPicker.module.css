@@ -42,3 +42,7 @@
   composes: muted from "../../styles/shared.module.css";
   font-size: var(--text-xs);
 }
+/* 고른 줄의 파란 바탕 위에서는 옅은 회색이 읽히지 않는다(대비 부족) — 줄의 글자색을 따른다. */
+.item[aria-current="true"] .meta {
+  color: inherit;
+}

@@ -120,16 +120,17 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
       name.textContent = target.process; // OS에서 온 값이라 textContent로만 넣는다
       button.append(name);
     } else {
+      // 이름은 보이는 글(도메인·브라우저)을 그대로 품는다 — 음성 입력은 보이는 글을 말해 누른다.
       button.setAttribute(
         "aria-label",
-        `${target.site.domain} (${target.site.browser}) ${action}`,
+        `${target.site.domain} ${target.site.browser} ${action}`,
       );
       name.title = `${target.site.domain} · ${target.site.browser}`;
       name.textContent = target.site.domain;
       const tag = document.createElement("span");
       tag.className = styles.browserTag;
       tag.textContent = target.site.browser;
-      button.append(name, tag);
+      button.append(name, " ", tag); // 공백은 flex라 그려지지 않고, 글로 읽을 때 두 이름이 붙지 않게 한다
     }
     button.append(createIcon(link ? "plus" : "close", 14));
     button.addEventListener("click", () => props.onMove(target, link));
@@ -249,7 +250,8 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     toggle.disabled = props.busy;
     const open = expandedBrowsers.has(key);
     toggle.setAttribute("aria-expanded", String(open));
-    toggle.setAttribute("aria-label", `${process} 사이트`);
+    toggle.setAttribute("aria-label", `${process} 사이트 ${sites.length}개`);
+    toggle.dataset.expander = key;
     toggle.textContent = `사이트 ${sites.length}개 ${open ? "▴" : "▾"}`;
     toggle.addEventListener("click", () => {
       if (expandedBrowsers.has(key)) {
@@ -265,7 +267,7 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
       restoreScroll(outer, scroll);
       next
         .querySelector<HTMLButtonElement>(
-          `button[aria-label="${process} 사이트"]`,
+          `button[data-expander="${CSS.escape(key)}"]`,
         )
         ?.focus({ preventScroll: true });
     });

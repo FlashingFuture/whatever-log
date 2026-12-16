@@ -1,0 +1,263 @@
+// 공용 컴포넌트(components/common)의 모습들.
+
+import {
+  createButton,
+  createButtonGroup,
+} from "../../components/common/Button";
+import { createDashboard } from "../../components/common/Dashboard";
+import { createEmptyNotice } from "../../components/common/EmptyNotice";
+import { createErrorView } from "../../components/common/ErrorView";
+import { createIcon, type IconName } from "../../components/common/Icon";
+import { createIconButton } from "../../components/common/IconButton";
+import { createModal } from "../../components/common/Modal";
+import { togglePopover } from "../../components/common/Popover";
+import { createSegmentedControl } from "../../components/common/SegmentedControl";
+import { createStepper } from "../../components/common/Stepper";
+import { showToast } from "../../components/common/Toast";
+import { createTripleNav } from "../../components/common/TripleNav";
+import { noop } from "../fixtures";
+import { row, text } from "../parts";
+import type { CatalogEntry } from "../types";
+
+const ICONS: IconName[] = ["plus", "pencil", "trash", "close", "play", "back"];
+
+export const COMMON: CatalogEntry[] = [
+  {
+    id: "button",
+    title: "단추 (Button)",
+    states: [
+      {
+        name: "기본·눌림·못 누름",
+        render: () =>
+          row(
+            createButton({ label: "저장", onClick: noop }),
+            createButton({ label: "켜짐", onClick: noop, pressed: true }),
+            createButton({ label: "못 누름", onClick: noop, disabled: true }),
+          ),
+      },
+      {
+        name: "묶음",
+        render: () =>
+          createButtonGroup(
+            [
+              createButton({ label: "일", onClick: noop, pressed: true }),
+              createButton({ label: "주", onClick: noop }),
+              createButton({ label: "월", onClick: noop }),
+            ],
+            "구간 단위",
+          ),
+      },
+    ],
+  },
+  {
+    id: "icon-button",
+    title: "아이콘 단추 (IconButton, Icon)",
+    states: [
+      {
+        name: "아이콘 전부",
+        render: () => row(...ICONS.map((name) => createIcon(name))),
+      },
+      {
+        name: "기본·위험",
+        render: () =>
+          row(
+            createIconButton({
+              icon: "pencil",
+              label: "고치기",
+              onClick: noop,
+            }),
+            createIconButton({
+              icon: "trash",
+              label: "지우기",
+              onClick: noop,
+              tone: "danger",
+            }),
+          ),
+      },
+    ],
+  },
+  {
+    id: "segmented-control",
+    title: "고르기 (SegmentedControl)",
+    states: [
+      {
+        name: "기본",
+        render: () =>
+          createSegmentedControl({
+            options: [
+              { value: "day", label: "일" },
+              { value: "week", label: "주" },
+              { value: "month", label: "월" },
+            ],
+            selected: "week",
+            onChange: noop,
+            ariaLabel: "구간 단위",
+          }),
+      },
+    ],
+  },
+  {
+    id: "stepper",
+    title: "이전·다음 (Stepper)",
+    states: [
+      {
+        name: "양쪽 가능",
+        render: () =>
+          createStepper({
+            label: "2026년 12월 8일 (화)",
+            hint: "오늘",
+            canGoPrev: true,
+            canGoNext: true,
+            onPrev: noop,
+            onNext: noop,
+          }),
+      },
+      {
+        name: "다음 없음",
+        render: () =>
+          createStepper({
+            label: "2026년 12월",
+            canGoPrev: true,
+            canGoNext: false,
+            onPrev: noop,
+            onNext: noop,
+            onLabelClick: noop,
+          }),
+      },
+    ],
+  },
+  {
+    id: "triple-nav",
+    title: "세 칸 이동 (TripleNav)",
+    states: [
+      {
+        name: "테두리",
+        render: () =>
+          createTripleNav({
+            center: text("목표 전체"),
+            bordered: true,
+            onPrevious: noop,
+            onNext: noop,
+            state: {
+              previous: {
+                hint: "운동",
+                ariaLabel: "이전 목표: 운동",
+                title: "운동",
+                disabled: false,
+              },
+              next: {
+                hint: null,
+                ariaLabel: "다음 목표",
+                title: "",
+                disabled: true,
+              },
+            },
+          }).element,
+      },
+      {
+        name: "테두리 없음",
+        render: () =>
+          createTripleNav({
+            center: text("공부"),
+            bordered: false,
+            onPrevious: noop,
+            onNext: noop,
+            state: {
+              previous: {
+                hint: null,
+                ariaLabel: "이전",
+                title: "",
+                disabled: false,
+              },
+              next: {
+                hint: null,
+                ariaLabel: "다음",
+                title: "",
+                disabled: false,
+              },
+            },
+          }).element,
+      },
+    ],
+  },
+  {
+    id: "empty-notice",
+    title: "비어 있음 (EmptyNotice)",
+    states: [
+      {
+        name: "기본",
+        render: () =>
+          createEmptyNotice({
+            text: "아직 목표가 없어요. 목표를 만들고 프로세스를 연결해 보세요.",
+            actionLabel: "목표 만들기",
+            onAction: noop,
+          }),
+      },
+    ],
+  },
+  {
+    id: "error-view",
+    title: "오류 (ErrorView)",
+    states: [
+      {
+        name: "기본",
+        render: () => createErrorView("hub에 닿지 못했어요.", noop),
+      },
+    ],
+  },
+  {
+    id: "dashboard",
+    title: "두 칸 배치 (Dashboard)",
+    states: [
+      {
+        name: "옆·본문",
+        render: () =>
+          createDashboard([text("옆 칸(요약)")], [text("본문 칸(차트)")]),
+      },
+    ],
+  },
+  {
+    id: "overlays",
+    title: "모달·팝업·토스트 (Modal, Popover, Toast)",
+    interactive: true,
+    states: [
+      {
+        name: "눌러서 연다",
+        render: () => {
+          const modal = createModal({ label: "보기 모달", onClose: noop });
+          const openModal = createButton({
+            label: "모달 열기",
+            onClick: () => {
+              modal.show({
+                title: "목표 관리",
+                content: text("모달 본문이 여기 들어가요."),
+                actions: [
+                  createIconButton({
+                    icon: "plus",
+                    label: "목표 추가",
+                    onClick: noop,
+                  }),
+                ],
+              });
+              modal.open();
+            },
+          });
+          openModal.dataset.catalog = "open-modal";
+          const popoverContent = text("팝업 내용이에요.");
+          const openPopover = createButton({
+            label: "팝업 열기",
+            onClick: (button) =>
+              togglePopover(button, popoverContent, "보기 팝업"),
+          });
+          openPopover.dataset.catalog = "open-popover";
+          const toast = createButton({
+            label: "토스트 띄우기",
+            onClick: () => showToast("Code.exe 실행을 요청했어요."),
+          });
+          toast.dataset.catalog = "show-toast";
+          return row(openModal, openPopover, toast);
+        },
+      },
+    ],
+  },
+];

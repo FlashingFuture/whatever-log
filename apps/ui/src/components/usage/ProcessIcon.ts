@@ -52,7 +52,8 @@ async function classifyFailure(url: string): Promise<FailureKind> {
 function createFallback(name: string, large: boolean): HTMLSpanElement {
   const fallback = document.createElement("span");
   fallback.className = `${styles.icon} ${styles.fallback}${large ? ` ${styles.large}` : ""}`;
-  fallback.textContent = name.charAt(0);
+  // 글자는 CSS(::before)로 그린다 — 장식이라 링크·단추의 글(이름)에 섞이지 않게(보이는 글이 이름에 들어 있는지 재는 검사도 이 글자를 빼고 본다).
+  fallback.dataset.letter = name.charAt(0);
   fallback.setAttribute("aria-hidden", "true");
   return fallback;
 }

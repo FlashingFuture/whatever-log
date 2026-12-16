@@ -13,7 +13,7 @@ async function openHome(page: Page, state: HubState = defaultState()) {
   await page.goto("/");
   await expect(
     page
-      .getByRole("link", { name: /^Code\.exe: 활성/ })
+      .getByRole("link", { name: /^Code\.exe / })
       .or(page.getByText("불러오지 못했습니다")),
   ).toBeVisible();
   return hub;
@@ -57,9 +57,7 @@ test.describe("15초 갱신", () => {
     await failed;
     await page.clock.runFor(1_000); // 실패 처리(그다음 콜백)까지 흘려보낸다
 
-    await expect(
-      page.getByRole("link", { name: /^Code\.exe: 활성/ }),
-    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
     await expect(page.getByText("불러오지 못했습니다")).toHaveCount(0);
   });
 });
@@ -120,7 +118,7 @@ test.describe("바로 실행", () => {
     await expect(
       page.getByRole("button", { name: "Helper.exe 실행" }),
     ).toHaveCount(0);
-    await page.getByRole("link", { name: /^Code\.exe: 활성/ }).hover();
+    await page.getByRole("link", { name: /^Code\.exe / }).hover();
     await page.getByRole("button", { name: "Code.exe 실행" }).click();
 
     await expect(page.getByText("Code.exe 실행을 요청했어요.")).toBeVisible();
@@ -206,13 +204,11 @@ test("상세로 갔다가 뒤로 오면 홈의 스크롤 위치가 돌아온다"
 
   // click()은 누르기 전에 그 칸을 화면 안으로 스크롤해 버려(위치가 바뀐다) 이벤트만 보낸다.
   await page
-    .getByRole("link", { name: /^chrome\.exe: 활성/ })
+    .getByRole("link", { name: /^chrome\.exe / })
     .dispatchEvent("click");
   await expect(page).toHaveURL(/#\/process\/chrome\.exe/);
   await page.goBack();
 
-  await expect(
-    page.getByRole("link", { name: /^Code\.exe: 활성/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before);
 });

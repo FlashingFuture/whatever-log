@@ -25,6 +25,8 @@ const ALLOWED: Record<string, string[]> = {
   components: ["lib", "api", "router", "state", "components"],
   layouts: ["components", "router", "lib", "state"],
   pages: ["lib", "api", "router", "state", "components"],
+  // 개발용 컴포넌트 모음(catalog.html의 진입점). 컴포넌트를 가짜 자료로 그린다 — 화면(pages)·앱 틀(layouts)은 보지 않는다.
+  catalog: ["lib", "api", "components", "styles"],
   // 진입점은 전부 엮는다
   ".": [
     "lib",

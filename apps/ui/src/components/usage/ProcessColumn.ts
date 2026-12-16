@@ -43,14 +43,21 @@ export function createUsageColumn(
   const link = createRouteLink(props.route);
   link.className = styles.column;
 
-  const breakdown =
-    `${props.fullName}: 활성 ${formatDuration(row.active_seconds)}, ` +
+  const shownName = truncateName(props.name, NAME_MAX_CHARS);
+  const activeText = formatDuration(row.active_seconds);
+  const totalText = `총 ${formatDuration(row.total_seconds)}`;
+  const parts =
+    `활성 ${activeText}, ` +
     `유휴 ${formatDuration(row.idle_seconds)}, ` +
-    `백그라운드 ${formatDuration(row.background_seconds)}, ` +
-    `총 ${formatDuration(row.total_seconds)}`;
-  // 막대는 색으로만 구분되므로 수치를 텍스트로도 준다(링크의 이름이 된다).
-  link.setAttribute("aria-label", breakdown);
-  link.title = breakdown;
+    `백그라운드 ${formatDuration(row.background_seconds)}`;
+  // 막대는 색으로만 구분되므로 수치를 텍스트로도 준다(링크의 이름이 된다). 이름은 칸에 보이는 글(이름·활성·총)로 시작한다 —
+  // 음성 입력은 보이는 글을 말해 누르기 때문이다. 줄인 이름이면 전체 이름을 덧붙인다.
+  const fullName = shownName === props.fullName ? "" : ` (${props.fullName})`;
+  link.setAttribute(
+    "aria-label",
+    `${shownName} ${activeText} ${totalText}${fullName} — ${parts}`,
+  );
+  link.title = `${props.fullName}: ${parts}, ${totalText}`;
 
   const track = createUsageBar(row, maxTotal);
   track.classList.add(styles.bar);
@@ -58,14 +65,14 @@ export function createUsageColumn(
   const name = document.createElement("span");
   name.className = styles.name;
   // 프로세스 이름은 OS에서 온 값이라 textContent로만 넣는다.
-  name.textContent = truncateName(props.name, NAME_MAX_CHARS);
+  name.textContent = shownName;
 
   const active = document.createElement("span");
   active.className = styles.active;
-  active.textContent = formatDuration(row.active_seconds);
+  active.textContent = activeText;
   const total = document.createElement("span");
   total.className = styles.total;
-  total.textContent = `총 ${formatDuration(row.total_seconds)}`;
+  total.textContent = totalText;
 
   const icon = document.createElement("span");
   icon.className = styles.iconWrap;
@@ -77,7 +84,9 @@ export function createUsageColumn(
     icon.append(badge);
   }
 
-  link.append(track, icon, name, active, total);
+  // 칸 사이의 공백은 flex 배치라 그려지지 않지만, 글로 읽을 때 "Code.exe 1시간 0분"처럼 낱말이 붙지 않게 한다
+  // (보이는 글이 링크 이름에 들어 있는지 재는 접근성 검사도 이 글을 본다).
+  link.append(track, icon, name, " ", active, " ", total);
   if (props.launch === undefined) {
     return link;
   }

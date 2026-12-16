@@ -87,7 +87,8 @@
   .pulse .hint {
     animation: none;
   }
+  /* 멈춘 글자는 옅게 하지 않는다 — 이미 연한 글자색이라, 더 옅으면 대비가 모자란다. */
   .pulse .hint {
-    opacity: 0.7;
+    opacity: 1;
   }
 }
