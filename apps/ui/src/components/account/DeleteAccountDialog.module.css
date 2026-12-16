@@ -10,7 +10,7 @@
   margin: 0;
 }
 .lead {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 .list {
   margin: 0;

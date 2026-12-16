@@ -102,13 +102,13 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-half);
 }
 .itemName {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 .itemMeta {
   color: var(--color-text-muted);
@@ -128,7 +128,7 @@
 }
 
 .summary {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 .error {
   padding: var(--space-2) var(--space-3);

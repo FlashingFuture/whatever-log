@@ -19,7 +19,7 @@
 /* 누를 수 있는 줄(링크)만 반응한다. 옆 줄과 겹치지 않게 살짝 안쪽 여백을 둔다. */
 a.row {
   margin: 0 calc(var(--space-2) * -1);
-  padding: 0.15rem var(--space-2);
+  padding: var(--space-half) var(--space-2);
   border-radius: var(--radius-md);
 }
 a.row:hover {

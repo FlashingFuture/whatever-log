@@ -25,8 +25,8 @@
   visibility: hidden;
 }
 .brand {
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-brand);
 }
 
 /* 화면 탭: 앱 이름 옆에 나란히. 켜진 탭은 굵은 글자와 밑줄(색에만 기대지 않는다). */
@@ -53,7 +53,7 @@
 }
 .tab[aria-current="page"] {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   text-decoration: underline;
   text-decoration-color: var(--color-active);
   text-decoration-thickness: 2px;

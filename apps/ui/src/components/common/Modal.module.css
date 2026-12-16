@@ -9,7 +9,7 @@
   box-shadow: var(--shadow-modal);
 }
 .dialog::backdrop {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--color-scrim);
 }
 .panel {
   display: flex;
@@ -27,7 +27,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--text-lg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

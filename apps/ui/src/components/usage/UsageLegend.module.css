@@ -2,15 +2,15 @@
   composes: muted from "../../styles/shared.module.css";
   display: flex;
   gap: var(--space-4);
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   margin-bottom: var(--space-2);
 }
 .dot {
   display: inline-block;
   width: 0.6rem;
   height: 0.6rem;
-  border-radius: 50%;
-  margin-right: 0.3rem;
+  border-radius: var(--radius-round);
+  margin-right: var(--space-1);
 }
 .dotActive {
   composes: dot;
