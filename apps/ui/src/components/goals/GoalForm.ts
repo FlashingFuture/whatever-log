@@ -1,12 +1,10 @@
-import {
-  ApiError,
-  type FieldError,
-  type Goal,
-  type GoalInput,
-} from "../../api";
+import type { Goal, GoalInput } from "../../api";
 import { WEEKDAY_LABELS } from "../../lib/goalText";
-import { createButton } from "../common/Button";
-import { formIdPrefix } from "./formKit";
+import {
+  createForm,
+  createTextInput,
+  createWeekdayToggles,
+} from "../common/Form";
 import styles from "./GoalForm.module.css";
 import { createPeriodField } from "./PeriodField";
 
@@ -19,13 +17,6 @@ export interface GoalFormProps {
   onSubmit: (input: GoalInput) => Promise<void>;
   onCancel: () => void;
 }
-
-const FORM_FIELDS = [
-  "name",
-  "daily_target_minutes",
-  "weekdays",
-  "period",
-] as const;
 
 /**
  * 목표 시간 칸의 글자를 서버에 보낼 값으로: 10진 정수로만 이뤄진 글자(앞의 0 없이)면 숫자, 아니면 글자 그대로
@@ -42,146 +33,44 @@ function minutesValue(text: string): number | string {
  * 때 기존 연결을 그대로 보낸다 — 연결은 상세 화면에서 한다).
  */
 export function createGoalForm(props: GoalFormProps): HTMLElement {
-  const form = document.createElement("form");
-  form.className = styles.form;
-  form.noValidate = true; // 브라우저의 검증 말풍선 대신 서버 검증 결과를 보여 준다
+  const kit = createForm("goal-form");
 
-  const banner = document.createElement("p");
-  banner.className = styles.banner;
-  banner.setAttribute("role", "alert");
-  banner.hidden = true;
-
-  const errorSlots = new Map<string, HTMLElement>();
-  const idPrefix = formIdPrefix("goal-form");
-  function field(
-    id: (typeof FORM_FIELDS)[number],
-    label: string,
-    control: HTMLElement,
-  ): HTMLElement {
-    const wrapper = document.createElement("div");
-    wrapper.className = styles.field;
-    const labelElement = document.createElement("label");
-    labelElement.textContent = label;
-    if (control instanceof HTMLInputElement) {
-      control.id = `${idPrefix}-${id}`;
-      labelElement.htmlFor = control.id;
-    }
-    const error = document.createElement("p");
-    error.className = styles.error;
-    error.setAttribute("role", "alert");
-    error.hidden = true;
-    errorSlots.set(id, error);
-    wrapper.append(labelElement, control, error);
-    return wrapper;
-  }
-
-  const nameInput = document.createElement("input");
-  nameInput.type = "text";
-  nameInput.className = styles.input;
-  nameInput.autocomplete = "off";
-  nameInput.value = props.goal?.name ?? "";
-
-  const minutesInput = document.createElement("input");
-  minutesInput.type = "text";
-  minutesInput.inputMode = "numeric";
-  minutesInput.className = styles.input;
-  minutesInput.autocomplete = "off";
-  minutesInput.value = String(props.goal?.daily_target_minutes ?? 60);
-
+  const nameInput = createTextInput(props.goal?.name ?? "");
+  const minutesInput = createTextInput(
+    String(props.goal?.daily_target_minutes ?? 60),
+    { numeric: true },
+  );
   const selected = new Set<number>(
     props.goal?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
   );
-  const weekdays = document.createElement("div");
-  weekdays.className = styles.weekdays;
-  weekdays.setAttribute("role", "group");
-  weekdays.setAttribute("aria-label", "적용 요일");
-  WEEKDAY_LABELS.forEach((label, day) => {
-    const toggle = createButton({
-      label,
-      pressed: selected.has(day),
-      onClick: (button) => {
-        if (selected.has(day)) {
-          selected.delete(day);
-        } else {
-          selected.add(day);
-        }
-        button.setAttribute("aria-pressed", String(selected.has(day)));
-      },
-    });
-    weekdays.append(toggle);
-  });
-
+  const weekdays = createWeekdayToggles(WEEKDAY_LABELS, selected);
   // 기간: 없음 / 설정(시작일·종료일, 달력으로 고른다). 새 목표는 기간 없음에서 시작한다.
   const period = createPeriodField({
     start: props.goal?.start_date ?? null,
     end: props.goal?.end_date ?? null,
   });
 
-  const submitLabel = props.goal ? "저장" : "만들기";
-  const submit = createButton({
-    label: submitLabel,
-    type: "submit",
-    variant: "primary",
-  });
-  const actions = document.createElement("div");
-  actions.className = styles.actions;
-  actions.append(
-    createButton({ label: "취소", onClick: () => props.onCancel() }),
-    submit,
-  );
-
   const notice = document.createElement("p");
   notice.className = styles.notice;
   notice.textContent = props.notice ?? "";
   notice.hidden = !props.notice;
 
-  form.append(
-    banner,
+  kit.form.append(
     notice,
-    field("name", "이름", nameInput),
-    field("daily_target_minutes", "하루 목표 시간(분)", minutesInput),
-    field("weekdays", "적용 요일", weekdays),
-    field("period", "기간", period.element),
-    actions,
+    kit.field("name", "이름", nameInput),
+    kit.field("daily_target_minutes", "하루 목표 시간(분)", minutesInput),
+    kit.field("weekdays", "적용 요일", weekdays),
+    // 서버의 기간 오류(시작일·종료일 칸)는 기간 칸 아래에 보인다.
+    kit.field("period", "기간", period.element, {
+      errorsOf: ["start_date", "end_date"],
+    }),
+    kit.actions(props.goal ? "저장" : "만들기", () => props.onCancel()),
   );
-  // 서버의 기간 오류(시작일·종료일 칸)는 기간 칸 아래에 보인다.
-  const periodSlot = errorSlots.get("period");
-  if (periodSlot) {
-    errorSlots.set("start_date", periodSlot);
-    errorSlots.set("end_date", periodSlot);
-  }
 
-  function showErrors(errors: readonly FieldError[], fallback: string): void {
-    for (const slot of errorSlots.values()) {
-      slot.hidden = true;
-      slot.textContent = "";
-    }
-    banner.hidden = true;
-    const unplaced: string[] = [];
-    for (const error of errors) {
-      const slot = errorSlots.get(error.field);
-      if (slot) {
-        slot.hidden = false;
-        slot.textContent = slot.textContent
-          ? `${slot.textContent} ${error.message}`
-          : error.message;
-      } else {
-        unplaced.push(error.message);
-      }
-    }
-    // 이 폼에 없는 칸의 오류(예: 목표 개수 상한)나 칸 목록이 없는 오류는 맨 위에 모아 보여 준다.
-    if (errors.length === 0 || unplaced.length > 0) {
-      banner.hidden = false;
-      banner.textContent = unplaced.length > 0 ? unplaced.join(" ") : fallback;
-    }
-  }
-
-  form.addEventListener("submit", (event) => {
+  kit.form.addEventListener("submit", (event) => {
     event.preventDefault();
-    submit.disabled = true;
-    submit.textContent = "저장 중…";
-    props
-      .onSubmit({
+    kit.submit(() =>
+      props.onSubmit({
         name: nameInput.value.trim(),
         daily_target_minutes: minutesValue(minutesInput.value),
         weekdays: [...selected].sort((a, b) => a - b),
@@ -189,20 +78,10 @@ export function createGoalForm(props: GoalFormProps): HTMLElement {
         sites: props.goal?.sites ?? [],
         start_date: period.read().start,
         end_date: period.read().end,
-      })
-      .catch((error: unknown) => {
-        showErrors(
-          error instanceof ApiError ? error.fields : [],
-          error instanceof Error ? error.message : String(error),
-        );
-      })
-      .finally(() => {
-        // 성공하면 장면이 바뀌어 이 폼은 사라진다 — 실패했을 때만 다시 눌러 볼 수 있게 되돌린다.
-        submit.disabled = false;
-        submit.textContent = submitLabel;
-      });
+      }),
+    );
   });
 
   queueMicrotask(() => nameInput.focus());
-  return form;
+  return kit.form;
 }

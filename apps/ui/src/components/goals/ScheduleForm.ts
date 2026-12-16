@@ -1,8 +1,13 @@
 import type { MailScheduleFields } from "../../api";
 import { WEEKDAY_LABELS } from "../../lib/goalText";
 import type { ScheduleFieldsLike } from "../../lib/mailSubscription";
-import { createFormKit, createSelect } from "./formKit";
-import styles from "./GoalForm.module.css";
+import {
+  createCheckbox,
+  createForm,
+  createFormHint,
+  createSelect,
+  createTimeInput,
+} from "../common/Form";
 
 export interface ScheduleFormProps {
   /** 처음 값(이 목표의 구독, 없으면 이 PC에 저장해 둔 옛 일정, 없으면 기본 — lib/mailSubscription의 initialFields). */
@@ -29,7 +34,7 @@ const DAYS_OF_MONTH = Array.from({ length: 28 }, (_, index) => ({
  * 켜고 끄기는 폼 밖(구역의 버튼)에서 한다. 값의 규칙은 서버가 검증한다.
  */
 export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
-  const kit = createFormKit("schedule-form");
+  const kit = createForm("schedule-form");
   const initial = props.initial;
 
   const frequency = createSelect(
@@ -44,7 +49,6 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
     !props.allowDaily && initial.frequency === "daily"
       ? "weekly"
       : initial.frequency,
-    styles.input,
   );
   const daily = frequency.querySelector<HTMLOptionElement>(
     'option[value="daily"]',
@@ -57,17 +61,12 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
       label: `${label}요일`,
     })),
     String(initial.weekday ?? 0),
-    styles.input,
   );
   const dayOfMonth = createSelect(
     DAYS_OF_MONTH,
     String(initial.day_of_month ?? 1),
-    styles.input,
   );
-  const sendTime = document.createElement("input");
-  sendTime.type = "time";
-  sendTime.className = styles.input;
-  sendTime.value = initial.send_time;
+  const sendTime = createTimeInput(initial.send_time);
 
   const weekdayField = kit.field("weekday", "요일", weekday);
   const dayField = kit.field("day_of_month", "일자", dayOfMonth);
@@ -78,22 +77,19 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
   frequency.addEventListener("change", syncVisibleFields);
   syncVisibleFields();
 
-  const zone = document.createElement("p");
-  zone.className = styles.hint;
+  const zone = createFormHint();
   const differs = props.timezone !== props.localTimezone;
   zone.textContent = differs
     ? `보낼 시각은 이 구독의 시간대(${props.timezone}) 기준이에요. 이 PC의 시간대(${props.localTimezone})와 달라요.`
     : `보낼 시각은 이 PC의 시간대(${props.timezone}) 기준이에요. 매일은 전날, 매주는 지난주(월~일), 매달은 지난달의 달성도를 보내요.`;
   // 다른 시간대의 PC에서 고칠 때만: 바꾸지 않는 것이 기본이다(일정을 안 바꿔도 보내는 시각·구간이 달라지므로 사용자가 고르게).
-  const switchZone = document.createElement("input");
-  switchZone.type = "checkbox";
-  const switchLabel = document.createElement("label");
-  switchLabel.className = styles.hint;
-  switchLabel.append(
-    switchZone,
-    ` 이 PC의 시간대(${props.localTimezone})로 바꾸기`,
+  const switchZone = createCheckbox(
+    `이 PC의 시간대(${props.localTimezone})로 바꾸기`,
+    false,
   );
-  switchLabel.hidden = !differs;
+  const switchHint = createFormHint();
+  switchHint.append(switchZone.label);
+  switchHint.hidden = !differs;
 
   kit.form.append(
     kit.field("frequency", "주기", frequency),
@@ -101,7 +97,7 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
     dayField,
     kit.field("send_time", "보낼 시각", sendTime),
     zone,
-    switchLabel,
+    switchHint,
     kit.actions(props.submitLabel, props.onCancel),
   );
 
@@ -116,7 +112,9 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
           day_of_month: chosen === "monthly" ? Number(dayOfMonth.value) : null,
           send_time: sendTime.value,
         },
-        differs && switchZone.checked ? props.localTimezone : props.timezone,
+        differs && switchZone.input.checked
+          ? props.localTimezone
+          : props.timezone,
       ),
     );
   });
