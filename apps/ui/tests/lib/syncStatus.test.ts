@@ -86,7 +86,7 @@ test("에이전트가 한 번도 안 돌았으면 실행하라고 안내한다",
   );
 
   assert.deepEqual([chip?.label, chip?.tone], ["동기화 대기 중", "warn"]);
-  assert.match(chip?.detail ?? "", /sync_agent/);
+  assert.match(chip?.detail ?? "", /시작 메뉴/);
 });
 
 test("에이전트가 멈췄으면 마지막 성공 시각과 실행 방법을 알린다", () => {
@@ -100,7 +100,7 @@ test("에이전트가 멈췄으면 마지막 성공 시각과 실행 방법을 �
     ["에이전트 멈춤 · 2시간 전", "warn"],
   );
   assert.match(chip?.detail ?? "", /반영되지 않고 있어요/);
-  assert.match(chip?.detail ?? "", /sync_agent/);
+  assert.match(chip?.detail ?? "", /시작 메뉴/);
   assert.equal(
     chipFor(status({ state: "stale", last_success_at: null }), NOW)?.label,
     "에이전트 멈춤",
