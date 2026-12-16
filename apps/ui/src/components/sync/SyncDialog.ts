@@ -22,6 +22,7 @@ import {
 import { createButton } from "../common/Button";
 import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import styles from "./SyncDialog.module.css";
 
 export interface SyncDialogProps {
@@ -317,16 +318,16 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
   function render(): void {
     const content = document.createElement("div");
     if (!plan) {
-      content.append(paragraph(failure ?? "불러오는 중…"));
-      if (failure) {
-        content.append(
-          createButton({
-            label: "다시 시도",
-            // 응답을 받으면 화면을 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
-            onClick: () => void load(false).then(render),
-          }),
-        );
-      }
+      content.append(
+        failure === null
+          ? createStatusView({ state: "loading" })
+          : createStatusView({
+              state: "error",
+              message: failure,
+              // 응답을 받으면 화면을 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
+              onRetry: () => void load(false).then(render),
+            }),
+      );
     } else if (result) {
       content.append(renderResult(plan, result));
     } else {

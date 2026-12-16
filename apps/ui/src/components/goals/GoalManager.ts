@@ -19,9 +19,9 @@ import {
   splitProcesses,
 } from "../../lib/processPick";
 import { createButton } from "../common/Button";
-import { createErrorView } from "../common/ErrorView";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import { createGoalForm } from "./GoalForm";
 import { createGoalList } from "./GoalList";
 import styles from "./GoalManager.module.css";
@@ -113,7 +113,7 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
     const id = ++sceneId;
     modal.show({
       title,
-      content: paragraph("불러오는 중…", styles.muted),
+      content: createStatusView({ state: "loading" }),
     });
     return id;
   }
@@ -126,7 +126,11 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
       if (id === sceneId) {
         modal.show({
           title: "목표 프로세스 관리",
-          content: createErrorView(message(error), () => void showList()),
+          content: createStatusView({
+            state: "error",
+            message: message(error),
+            onRetry: () => void showList(),
+          }),
         });
       }
       return;
@@ -260,10 +264,11 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
         modal.show({
           title: "프로세스 관리",
           onBack: () => void showList(),
-          content: createErrorView(
-            message(error),
-            () => void showDetail(goalId),
-          ),
+          content: createStatusView({
+            state: "error",
+            message: message(error),
+            onRetry: () => void showDetail(goalId),
+          }),
         });
       }
       return;

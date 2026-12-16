@@ -1,5 +1,6 @@
 import type { SiteRangeUsage } from "../../api";
 import { maxOf } from "../../lib/stats";
+import { createStatusView } from "../common/StatusView";
 import { createSiteIcon } from "./ProcessIcon";
 import styles from "./SiteUsageList.module.css";
 import { createUsageRow } from "./UsageRow";
@@ -67,7 +68,7 @@ export function createSiteUsageList(usage: SiteRangeUsage): HTMLElement {
 export function createSiteUsageLoading(): HTMLElement {
   const section = document.createElement("section");
   section.className = styles.section;
-  section.append(heading(), note("불러오는 중…"));
+  section.append(heading(), createStatusView({ state: "loading" }));
   return section;
 }
 

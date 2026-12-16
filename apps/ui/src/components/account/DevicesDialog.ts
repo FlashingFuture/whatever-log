@@ -14,6 +14,7 @@ import { errorText } from "../../lib/errorText";
 import { relativeTime } from "../../lib/syncStatus";
 import { createButton } from "../common/Button";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import styles from "./DevicesDialog.module.css";
 
 export interface DevicesDialogProps {
@@ -178,15 +179,15 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     const content = document.createElement("div");
     content.className = styles.root;
     if (devices === null) {
-      content.append(paragraph(failure ?? "불러오는 중…"));
-      if (failure) {
-        content.append(
-          createButton({
-            label: "다시 시도",
-            onClick: () => void load().then(() => render()),
-          }),
-        );
-      }
+      content.append(
+        failure === null
+          ? createStatusView({ state: "loading" })
+          : createStatusView({
+              state: "error",
+              message: failure,
+              onRetry: () => void load().then(() => render()),
+            }),
+      );
     } else {
       content.append(
         paragraph(

@@ -9,9 +9,9 @@ import {
   periodContaining,
   shiftPeriod,
 } from "../../lib/period";
-import { createErrorView } from "../common/ErrorView";
 import { closePopover, isPopoverOpen, togglePopover } from "../common/Popover";
 import { createSegmentedControl } from "../common/SegmentedControl";
+import { createStatusView } from "../common/StatusView";
 import { createStepper } from "../common/Stepper";
 import { createCalendarPicker } from "./CalendarPicker";
 import { createPeriodListPicker } from "./PeriodListPicker";
@@ -211,10 +211,7 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     const requestId = ++latestRequestId;
     latestPending = true;
     if (!isBackgroundRefresh) {
-      const loading = document.createElement("p");
-      loading.className = styles.loading;
-      loading.textContent = "불러오는 중…";
-      content.replaceChildren(loading);
+      content.replaceChildren(createStatusView({ state: "loading" }));
     }
 
     props
@@ -234,7 +231,11 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
           !destroyed
         ) {
           content.replaceChildren(
-            createErrorView(errorMessage(error), () => load()),
+            createStatusView({
+              state: "error",
+              message: errorMessage(error),
+              onRetry: () => load(),
+            }),
           );
         }
       })

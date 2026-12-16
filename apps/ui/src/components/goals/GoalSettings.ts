@@ -28,9 +28,9 @@ import {
   sectionKind,
 } from "../../lib/mailSubscription";
 import { createButton } from "../common/Button";
-import { createErrorView } from "../common/ErrorView";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
+import { createStatusView } from "../common/StatusView";
 import { createAlertForm } from "./AlertForm";
 import styles from "./GoalSettings.module.css";
 import { createScheduleForm } from "./ScheduleForm";
@@ -131,7 +131,11 @@ export function createGoalSettings(goalId: number): GoalSettings {
     } catch (error) {
       if (id === load && !destroyed) {
         element.replaceChildren(
-          createErrorView(message(error), () => void reload()),
+          createStatusView({
+            state: "error",
+            message: message(error),
+            onRetry: () => void reload(),
+          }),
         );
       }
       return;

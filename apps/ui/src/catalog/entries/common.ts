@@ -5,13 +5,12 @@ import {
   createButtonGroup,
 } from "../../components/common/Button";
 import { createDashboard } from "../../components/common/Dashboard";
-import { createEmptyNotice } from "../../components/common/EmptyNotice";
-import { createErrorView } from "../../components/common/ErrorView";
 import { createIcon, type IconName } from "../../components/common/Icon";
 import { createIconButton } from "../../components/common/IconButton";
 import { createModal } from "../../components/common/Modal";
 import { togglePopover } from "../../components/common/Popover";
 import { createSegmentedControl } from "../../components/common/SegmentedControl";
+import { createStatusView } from "../../components/common/StatusView";
 import { createStepper } from "../../components/common/Stepper";
 import { showToast } from "../../components/common/Toast";
 import { createTripleNav } from "../../components/common/TripleNav";
@@ -201,27 +200,30 @@ export const COMMON: CatalogEntry[] = [
     ],
   },
   {
-    id: "empty-notice",
-    title: "비어 있음 (EmptyNotice)",
+    id: "status-view",
+    title: "상태 조각 (StatusView)",
     states: [
       {
-        name: "기본",
+        name: "불러오는 중",
+        render: () => createStatusView({ state: "loading" }),
+      },
+      {
+        name: "비어 있음",
         render: () =>
-          createEmptyNotice({
+          createStatusView({
+            state: "empty",
             text: "아직 목표가 없어요. 목표를 만들고 프로세스를 연결해 보세요.",
-            actionLabel: "목표 만들기",
-            onAction: noop,
+            action: { label: "목표 만들기", onClick: noop },
           }),
       },
-    ],
-  },
-  {
-    id: "error-view",
-    title: "오류 (ErrorView)",
-    states: [
       {
-        name: "기본",
-        render: () => createErrorView("hub에 닿지 못했어요.", noop),
+        name: "오류",
+        render: () =>
+          createStatusView({
+            state: "error",
+            message: "hub에 닿지 못했어요.",
+            onRetry: noop,
+          }),
       },
     ],
   },
