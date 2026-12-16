@@ -11,9 +11,163 @@ export interface TokenViolation {
   reason: string;
 }
 
-/** 어디에 써도 안 되는 색 글자: #hex, rgb()/hsl(), 이름 붙은 색. transparent·currentColor·inherit는 색 값이 아니라 된다. */
-const COLOR_LITERAL =
-  /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\(|\b(?:white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|brown|silver|navy|teal)\b/i;
+/** CSS의 이름 붙은 색 148개(CSS Color 4). transparent·currentColor·inherit는 색 값이 아니라 여기 없다. */
+const NAMED_COLORS = [
+  "aliceblue",
+  "antiquewhite",
+  "aqua",
+  "aquamarine",
+  "azure",
+  "beige",
+  "bisque",
+  "black",
+  "blanchedalmond",
+  "blue",
+  "blueviolet",
+  "brown",
+  "burlywood",
+  "cadetblue",
+  "chartreuse",
+  "chocolate",
+  "coral",
+  "cornflowerblue",
+  "cornsilk",
+  "crimson",
+  "cyan",
+  "darkblue",
+  "darkcyan",
+  "darkgoldenrod",
+  "darkgray",
+  "darkgreen",
+  "darkgrey",
+  "darkkhaki",
+  "darkmagenta",
+  "darkolivegreen",
+  "darkorange",
+  "darkorchid",
+  "darkred",
+  "darksalmon",
+  "darkseagreen",
+  "darkslateblue",
+  "darkslategray",
+  "darkslategrey",
+  "darkturquoise",
+  "darkviolet",
+  "deeppink",
+  "deepskyblue",
+  "dimgray",
+  "dimgrey",
+  "dodgerblue",
+  "firebrick",
+  "floralwhite",
+  "forestgreen",
+  "fuchsia",
+  "gainsboro",
+  "ghostwhite",
+  "gold",
+  "goldenrod",
+  "gray",
+  "green",
+  "greenyellow",
+  "grey",
+  "honeydew",
+  "hotpink",
+  "indianred",
+  "indigo",
+  "ivory",
+  "khaki",
+  "lavender",
+  "lavenderblush",
+  "lawngreen",
+  "lemonchiffon",
+  "lightblue",
+  "lightcoral",
+  "lightcyan",
+  "lightgoldenrodyellow",
+  "lightgray",
+  "lightgreen",
+  "lightgrey",
+  "lightpink",
+  "lightsalmon",
+  "lightseagreen",
+  "lightskyblue",
+  "lightslategray",
+  "lightslategrey",
+  "lightsteelblue",
+  "lightyellow",
+  "lime",
+  "limegreen",
+  "linen",
+  "magenta",
+  "maroon",
+  "mediumaquamarine",
+  "mediumblue",
+  "mediumorchid",
+  "mediumpurple",
+  "mediumseagreen",
+  "mediumslateblue",
+  "mediumspringgreen",
+  "mediumturquoise",
+  "mediumvioletred",
+  "midnightblue",
+  "mintcream",
+  "mistyrose",
+  "moccasin",
+  "navajowhite",
+  "navy",
+  "oldlace",
+  "olive",
+  "olivedrab",
+  "orange",
+  "orangered",
+  "orchid",
+  "palegoldenrod",
+  "palegreen",
+  "paleturquoise",
+  "palevioletred",
+  "papayawhip",
+  "peachpuff",
+  "peru",
+  "pink",
+  "plum",
+  "powderblue",
+  "purple",
+  "rebeccapurple",
+  "red",
+  "rosybrown",
+  "royalblue",
+  "saddlebrown",
+  "salmon",
+  "sandybrown",
+  "seagreen",
+  "seashell",
+  "sienna",
+  "silver",
+  "skyblue",
+  "slateblue",
+  "slategray",
+  "slategrey",
+  "snow",
+  "springgreen",
+  "steelblue",
+  "tan",
+  "teal",
+  "thistle",
+  "tomato",
+  "turquoise",
+  "violet",
+  "wheat",
+  "white",
+  "whitesmoke",
+  "yellow",
+  "yellowgreen",
+];
+
+/** 어디에 써도 안 되는 색 글자: #hex, rgb()/hsl() 같은 색 함수, 이름 붙은 색. */
+const COLOR_LITERAL = new RegExp(
+  `#[0-9a-f]{3,8}\\b|\\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\\(|(?<![\\w-])(?:${NAMED_COLORS.join("|")})(?![\\w-])`,
+  "i",
+);
 
 /** 토큰으로만 써야 하는 속성(앞부분이 같으면 같은 묶음 — margin-top도 margin이다). */
 const TOKEN_ONLY_PREFIXES = [
@@ -53,75 +207,86 @@ function outsideTokens(value: string): string {
   return rest.replace(/calc\(\s*-1\s*\*/g, "calc(");
 }
 
+/** 주석을 같은 길이의 빈칸으로 바꾼다(줄 번호가 그대로 남게). */
+function _withoutComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\n]/g, " "),
+  );
+}
+
+interface Declaration {
+  line: number;
+  property: string;
+  value: string;
+}
+
+/** 주석을 뺀 CSS에서 선언(`속성: 값`)을 모은다. 값이 여러 줄이어도 한 선언이고, 줄 번호는 선언이 시작한 줄이다. 선택자(`{` 앞)는 건너뛴다. */
+function _declarations(css: string): Declaration[] {
+  const text = _withoutComments(css);
+  const declarations: Declaration[] = [];
+  for (const chunk of text.matchAll(/[^;{}]+/g)) {
+    const end = (chunk.index ?? 0) + chunk[0].length;
+    if (text[end] === "{") {
+      continue; // 선택자·@규칙·@keyframes의 진행 비율
+    }
+    const match = /^\s*(--[a-z0-9-]+|[a-z-]+)\s*:\s*([\s\S]*?)\s*$/i.exec(
+      chunk[0],
+    );
+    if (!match) {
+      continue;
+    }
+    const start = (chunk.index ?? 0) + chunk[0].search(/\S/);
+    declarations.push({
+      line: text.slice(0, start).split("\n").length,
+      property: match[1].toLowerCase(),
+      value: match[2].replace(/\s+/g, " "),
+    });
+  }
+  return declarations;
+}
+
 /**
- * CSS 글 하나에서 규칙을 어긴 선언을 찾는다(주석·@keyframes 안의 진행 비율은 건너뛴다).
+ * CSS 글 하나에서 규칙을 어긴 선언을 찾는다(주석·선택자·@keyframes의 진행 비율은 건너뛰고, 여러 줄에 걸친 값도 한 선언으로 본다).
  * 시험(`tokens.test.ts`)이 모든 컴포넌트 CSS에 이 함수를 돌린다.
  */
 export function findTokenViolations(css: string): TokenViolation[] {
   const violations: TokenViolation[] = [];
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
-    comment.replace(/[^\n]/g, " "),
-  );
-  const lines = withoutComments.split("\n");
-  lines.forEach((text, index) => {
-    const match = /^\s*(--)?([a-z-]+)\s*:\s*(.+?)\s*;?\s*$/i.exec(text);
-    if (!match || match[1]) {
-      return; // 선언이 아니거나, 컴포넌트 안에서 정한 사용자 변수(--period-row-height 등)
+  for (const { line, property, value } of _declarations(css)) {
+    if (property.startsWith("--")) {
+      continue; // 컴포넌트 안에서 정한 사용자 변수(--period-row-height 등)
     }
-    const property = match[2].toLowerCase();
-    const value = match[3];
     const rest = outsideTokens(value);
+    const report = (reason: string) =>
+      violations.push({ line, property, value, reason });
     if (COLOR_LITERAL.test(rest)) {
-      violations.push({
-        line: index + 1,
-        property,
-        value,
-        reason: "색은 토큰으로",
-      });
-      return;
-    }
-    if (!tokenOnly(property)) {
-      return;
-    }
-    if (property.startsWith("transition") || property.startsWith("animation")) {
+      report("색은 토큰으로");
+    } else if (!tokenOnly(property)) {
+      // 크기 등은 숫자로 써도 된다
+    } else if (
+      property.startsWith("transition") ||
+      property.startsWith("animation")
+    ) {
       if (LENGTH_OR_TIME.test(rest)) {
-        violations.push({
-          line: index + 1,
-          property,
-          value,
-          reason: "시간은 --motion-* 토큰으로",
-        });
+        report("시간은 --motion-* 토큰으로");
       }
-      return;
-    }
-    if (LENGTH_OR_TIME.test(rest)) {
-      violations.push({
-        line: index + 1,
-        property,
-        value,
-        reason: "값은 토큰으로",
-      });
-      return;
-    }
-    if (
+    } else if (LENGTH_OR_TIME.test(rest)) {
+      report("값은 토큰으로");
+    } else if (
       (property === "font-weight" || property === "z-index") &&
       (BARE_NUMBER.test(rest) || /\b(?:bold|bolder|lighter)\b/.test(rest))
     ) {
-      violations.push({
-        line: index + 1,
-        property,
-        value,
-        reason: "값은 토큰으로",
-      });
+      report("값은 토큰으로");
     }
-  });
+  }
   return violations;
 }
 
 /** CSS 글에서 정의한 사용자 변수 이름(`--이름:`)들. tokens.css와 컴포넌트 안의 지역 변수를 모은다. */
 export function definedVariables(css: string): Set<string> {
   return new Set(
-    [...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((match) => match[1]),
+    _declarations(css)
+      .map((declaration) => declaration.property)
+      .filter((property) => property.startsWith("--")),
   );
 }
 
@@ -135,26 +300,28 @@ export function findTokenReferenceProblems(
 ): TokenViolation[] {
   const local = definedVariables(css);
   const problems: TokenViolation[] = [];
-  css.split("\n").forEach((text, index) => {
-    for (const match of text.matchAll(/var\(\s*(--[a-z0-9-]+)\s*(,?)/gi)) {
-      const name = match[1];
-      const hasFallback = match[2] === ","; // 부모가 정해 주면 따르는 선택 값(`var(--x, auto)`)
-      if (name.startsWith("--palette-")) {
-        problems.push({
-          line: index + 1,
-          property: name,
-          value: text.trim(),
-          reason: "팔레트 대신 의미 토큰으로",
-        });
-      } else if (!known.has(name) && !local.has(name) && !hasFallback) {
-        problems.push({
-          line: index + 1,
-          property: name,
-          value: text.trim(),
-          reason: "정의되지 않은 토큰",
-        });
+  _withoutComments(css)
+    .split("\n")
+    .forEach((text, index) => {
+      for (const match of text.matchAll(/var\(\s*(--[a-z0-9-]+)\s*(,?)/gi)) {
+        const name = match[1];
+        const hasFallback = match[2] === ","; // 부모가 정해 주면 따르는 선택 값(`var(--x, auto)`)
+        if (name.startsWith("--palette-")) {
+          problems.push({
+            line: index + 1,
+            property: name,
+            value: text.trim(),
+            reason: "팔레트 대신 의미 토큰으로",
+          });
+        } else if (!known.has(name) && !local.has(name) && !hasFallback) {
+          problems.push({
+            line: index + 1,
+            property: name,
+            value: text.trim(),
+            reason: "정의되지 않은 토큰",
+          });
+        }
       }
-    }
-  });
+    });
   return problems;
 }

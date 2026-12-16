@@ -113,3 +113,36 @@ test("규칙: 토큰·0·크기·테두리 두께·컴포넌트 변수·주석�
   ].join("\n");
   assert.deepEqual(findTokenViolations(css), []);
 });
+
+test("규칙: 모든 이름 붙은 색과, 여러 줄에 걸친 값을 잡는다(줄 번호는 선언이 시작한 줄)", () => {
+  const css = [
+    ".a:hover {",
+    "  color: aqua;",
+    "  white-space: nowrap;",
+    "  box-shadow:",
+    "    0 1px 2px var(--color-border),",
+    "    0 2px 4px var(--color-border);",
+    "}",
+  ].join("\n");
+  assert.deepEqual(
+    findTokenViolations(css).map((v) => [v.line, v.property]),
+    [
+      [2, "color"],
+      [4, "box-shadow"],
+    ],
+  );
+});
+
+test("규칙: 주석 안의 변수 정의·참조는 없는 것으로 본다", () => {
+  const css = [
+    ".a {",
+    "  /* --retired: 1rem; color: var(--old-token); */",
+    "  color: var(--retired);",
+    "}",
+  ].join("\n");
+  assert.equal(definedVariables(css).has("--retired"), false);
+  assert.deepEqual(
+    findTokenReferenceProblems(css, new Set()).map((v) => [v.line, v.property]),
+    [[3, "--retired"]],
+  );
+});
