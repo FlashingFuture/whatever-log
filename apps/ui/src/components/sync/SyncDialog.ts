@@ -7,7 +7,7 @@ import {
   type SyncPlan,
   type SyncResult,
 } from "../../api";
-import { errorText } from "../../lib/errorText";
+import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { PRIVACY_DOC_URL } from "../../lib/links";
 import {
   errorLines,
@@ -357,7 +357,8 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
         return false;
       }
       plan = null;
-      failure = message(error);
+      // 계획을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다(적용 실패는 message).
+      failure = errorText(error, HUB_UNREACHABLE_TEXT);
       if (error instanceof ApiError && error.status === 409) {
         props.onSignedOut();
       }

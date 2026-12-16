@@ -24,7 +24,10 @@ export type StatusViewProps =
 
 /**
  * 내용 대신 들어가는 자리 — 불러오는 중·비어 있음·오류. 화면과 모달이 이 셋을 각자 만들지 않고 이 부품을 써서,
- * 새 화면도 같은 모양과 같은 읽힘(불러오는 중은 `role="status"`)을 얻는다.
+ * 새 화면도 같은 모양을 얻는다.
+ *
+ * 불러오는 중에는 `role="status"`를 붙이지 않는다 — 주기 갱신마다 다시 만들어지는 자리(느린 hub에서 상세 화면의 사이트 목록)가
+ * 사용자가 아무것도 하지 않아도 되풀이해 읽히게 된다. 기다리는 중임은 그 자리를 감싼 쪽이 `aria-busy`로 알린다(보고서 화면).
  */
 export function createStatusView(props: StatusViewProps): HTMLElement {
   switch (props.state) {
@@ -40,7 +43,6 @@ export function createStatusView(props: StatusViewProps): HTMLElement {
 function _loading(text: string): HTMLElement {
   const root = document.createElement("p");
   root.className = styles.loading;
-  root.setAttribute("role", "status");
   root.textContent = text;
   return root;
 }
