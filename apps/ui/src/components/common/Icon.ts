@@ -24,6 +24,8 @@ export function createIcon(name: IconName, size = 18): SVGSVGElement {
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
+  // 옆 글이 길어도 정해 준 크기를 지킨다(줄 안의 flex 항목은 기본으로 줄어든다 — 동기화 창의 긴 안내 옆 아이콘이 작아졌다).
+  svg.style.flexShrink = "0";
   for (const d of PATHS[name].split("|")) {
     const path = document.createElementNS(SVG_NS, "path");
     path.setAttribute("d", d);

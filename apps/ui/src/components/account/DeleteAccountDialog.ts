@@ -9,6 +9,13 @@ export interface DeleteAccountDialogProps {
   onDeleted: () => void;
   /** 로그인이 필요한 상황(만료, 계정이 바뀜)이라는 응답을 받았다 — 계정 상태를 다시 확인하게 한다. */
   onSignedOut: () => void;
+  /** 계정 삭제를 hub로 보내는 함수. 앱은 지정하지 않고(`../../api`), 모음 화면·시험이 가짜를 넣는다. */
+  api?: {
+    deleteAccount(
+      email: string | null,
+      session: string | null,
+    ): Promise<DeleteAccountResult>;
+  };
 }
 
 export interface DeleteAccountDialog {
@@ -66,6 +73,7 @@ function message(error: unknown): string {
 export function createDeleteAccountDialog(
   props: DeleteAccountDialogProps,
 ): DeleteAccountDialog {
+  const api = props.api ?? { deleteAccount };
   // 창을 닫을 때 끝난 결과는 비운다(다음에 열면 새 확인 창). 요청이 진행 중이면 그대로 둔다 — 닫았다 다시 열어도 같은 요청의 화면이다.
   const modal = createModal({
     label: "계정 삭제",
@@ -92,7 +100,7 @@ export function createDeleteAccountDialog(
     failure = null;
     render();
     try {
-      result = await deleteAccount(email, session);
+      result = await api.deleteAccount(email, session);
       props.onDeleted();
     } catch (error) {
       failure = message(error);

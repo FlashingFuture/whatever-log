@@ -1,6 +1,7 @@
 import {
   ApiError,
   applySync,
+  type ExternalLink,
   fetchSyncPlan,
   openExternalLink,
   type SyncItem,
@@ -32,7 +33,21 @@ export interface SyncDialogProps {
   onSignedOut: () => void;
   /** 적용이 끝났다(동기화를 켰거나 선택을 저장했다) — 동기화가 켜졌는지·상태가 바뀌었을 수 있으니 다시 읽게 한다. */
   onApplied?: () => void;
+  /** 이 창이 hub와 주고받는 것. 앱은 지정하지 않고(`../../api`), 모음 화면·시험이 가짜를 넣는다. */
+  api?: SyncDialogApi;
 }
+
+export interface SyncDialogApi {
+  fetchSyncPlan(): Promise<SyncPlan>;
+  applySync(
+    accepted: readonly string[],
+    email: string | null,
+    session: string | null,
+  ): Promise<SyncResult>;
+  openExternalLink(link: ExternalLink): Promise<void>;
+}
+
+const HUB_API: SyncDialogApi = { fetchSyncPlan, applySync, openExternalLink };
 
 export interface SyncDialog {
   /**
@@ -60,7 +75,7 @@ function message(error: unknown): string {
   return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
 }
 
-function privacyLink(): HTMLAnchorElement {
+function privacyLink(api: SyncDialogApi): HTMLAnchorElement {
   const link = document.createElement("a");
   link.className = styles.link;
   link.href = PRIVACY_DOC_URL;
@@ -70,7 +85,7 @@ function privacyLink(): HTMLAnchorElement {
   link.addEventListener("click", (event) => {
     // 네이티브 창에서는 링크가 기본 브라우저로 열리지 않을 수 있어 hub에 열어 달라고 한다(실패하면 기본 동작).
     event.preventDefault();
-    openExternalLink("privacy").catch(() => {
+    api.openExternalLink("privacy").catch(() => {
       window.open(PRIVACY_DOC_URL, "_blank", "noopener,noreferrer");
     });
   });
@@ -86,6 +101,7 @@ function privacyLink(): HTMLAnchorElement {
  * 쓰는 일시적 상태라 저장소 없이 클로저에 둔다(docs/ui.md).
  */
 export function createSyncDialog(props: SyncDialogProps): SyncDialog {
+  const api = props.api ?? HUB_API;
   const modal = createModal({ label: "목표 동기화", onClose: () => {} });
   let plan: SyncPlan | null = null;
   let selection = new Set<string>();
@@ -110,11 +126,6 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     button.className = styles.itemButton;
     button.disabled = busy;
     button.dataset.key = itemData.key;
-    button.setAttribute(
-      "aria-label",
-      `${itemData.name} ${selected ? "동기화하지 않기" : "서버와 동기화"}`,
-    );
-
     const text = document.createElement("span");
     text.className = styles.itemText;
     const name = document.createElement("span");
@@ -127,14 +138,23 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     const tag = document.createElement("span");
     tag.className = styles.tag;
     tag.textContent = itemTag(itemData, selected);
-    text.append(name, meta, tag);
-    const note = mergeNote(itemData);
-    if (note !== null && selected) {
+    // 칸 사이의 공백 글자: 보이는 글이 이름에 그대로 들어 있는지 재는 검사(axe)가 붙은 칸을 한 단어로 읽지 않게 한다(배치는 CSS가 한다).
+    text.append(name, " ", meta, " ", tag);
+    const note = selected ? mergeNote(itemData) : null;
+    if (note !== null) {
       const noteElement = document.createElement("span");
       noteElement.className = styles.note;
       noteElement.textContent = note;
-      text.append(noteElement);
+      text.append(" ", noteElement);
     }
+    // 이름은 보이는 글로 시작하고 누르면 할 일을 뒤에 붙인다(음성으로 보이는 글을 말해 누를 수 있게).
+    const visible = [name.textContent, meta.textContent, tag.textContent, note]
+      .filter((part) => part)
+      .join(" ");
+    button.setAttribute(
+      "aria-label",
+      `${visible} — ${selected ? "동기화하지 않기" : "서버와 동기화"}`,
+    );
     button.append(text, createIcon(selected ? "close" : "plus", 14));
     button.addEventListener("click", () => move(itemData.key, !selected));
     li.append(button);
@@ -205,7 +225,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     failure = null;
     render();
     try {
-      result = await applySync([...selection], plan.email, plan.session);
+      result = await api.applySync([...selection], plan.email, plan.session);
       if (result.merged > 0 || result.downloaded > 0) {
         props.onGoalsChanged();
       }
@@ -231,7 +251,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
           : "로그인했어요. 이 PC의 목표를 서버에 넘길지 골라 주세요.",
       ),
       paragraph(PRIVACY_TEXT, styles.privacy),
-      privacyLink(),
+      privacyLink(api),
     );
 
     const synced = current.items.filter((entry) => selection.has(entry.key));
@@ -344,7 +364,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     const id = ++loadId;
     failure = null;
     try {
-      const loaded = await fetchSyncPlan();
+      const loaded = await api.fetchSyncPlan();
       if (id !== loadId) {
         return false;
       }

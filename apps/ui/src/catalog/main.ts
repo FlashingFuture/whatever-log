@@ -3,6 +3,7 @@
 
 import "../styles/global.css";
 import styles from "./Catalog.module.css";
+import { APP_ENTRIES } from "./entries/app";
 import { COMMON } from "./entries/common";
 import { GOAL_ENTRIES } from "./entries/goals";
 import { PERIOD_ENTRIES, REPORT_ENTRIES, SYNC_ENTRIES } from "./entries/other";
@@ -16,6 +17,7 @@ const GROUPS: { title: string; entries: CatalogEntry[] }[] = [
   { title: "구간", entries: PERIOD_ENTRIES },
   { title: "보고서", entries: REPORT_ENTRIES },
   { title: "동기화", entries: SYNC_ENTRIES },
+  { title: "앱 알림·창", entries: APP_ENTRIES },
 ];
 
 function renderEntry(entry: CatalogEntry): HTMLElement {

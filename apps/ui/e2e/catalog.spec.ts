@@ -29,6 +29,7 @@ async function openCatalog(page: Page, only?: string): Promise<void> {
 }
 
 test("항목마다 모양이 기준 스크린샷과 같다", async ({ page }) => {
+  test.slow(); // 항목마다 따로 띄운다 — 항목이 늘면 기본 제한(30초)에 닿는다
   await openCatalog(page);
   const ids = await page
     .locator("[data-catalog-entry]:not([data-interactive])")
@@ -52,6 +53,41 @@ test("모달과 팝업의 모양이 기준 스크린샷과 같다", async ({ pag
   await expect
     .soft(page.getByRole("dialog", { name: "보기 모달" }))
     .toHaveScreenshot("modal.png");
+});
+
+test("창(동기화·계정 삭제·하루 보고서 알림)의 모양이 기준과 같고 접근성 검사에 걸리지 않는다", async ({
+  page,
+}) => {
+  test.slow(); // 창마다 열고 찍고 axe를 돌린다
+  await openCatalog(page, "dialogs");
+  // 여는 단추를 화면에서 찾는다 — 창을 dialogs 항목에 더하고 여기 적기를 잊어도 빠지지 않게.
+  const ids = await page
+    .locator("#dialogs [data-catalog^=open-]")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("data-catalog") ?? ""),
+    );
+  expect(ids.length).toBeGreaterThan(0);
+  for (const id of ids) {
+    await page.locator(`[data-catalog=${id}]`).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect
+      .soft(dialog)
+      .toHaveScreenshot(`${id.replace("open-", "dialog-")}.png`);
+    const results = await new AxeBuilder({ page })
+      .include("dialog[open]")
+      .analyze();
+    expect
+      .soft(
+        results.violations.map(
+          (violation) => `${id}: ${violation.id} — ${violation.help}`,
+        ),
+      )
+      .toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test("접근성 검사(axe)에 걸리는 것이 없다", async ({ page }) => {
