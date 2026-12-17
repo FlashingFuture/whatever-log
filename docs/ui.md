@@ -84,6 +84,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
   `--shadow-*`, `--z-*`, `--motion-*` 등)만 쓴다. 새 값이 필요하면 모듈에 숫자를 쓰지 말고 뜻 이름을 하나 더한다.
 - 단추 모양은 화면 CSS가 정하지 않고 `Button`의 `variant`로 고른다: `default`(테두리), `primary`(그 자리의 주 동작 하나), `danger`(되돌릴 수 없는 동작), `link`(글 사이의 가벼운 동작).
 - 내용 대신 들어가는 불러오는 중·비어 있음(다음에 할 일로 이어 주는 단추가 있을 때)·오류는 `StatusView`(`createStatusView({ state })`)로 그린다 — 화면이 각자 문단·단추를 만들지 않는다. 문장은 부르는 쪽이 넘기고(불러오는 중은 기본 "불러오는 중…", 오류는 앞에 "불러오지 못했습니다:"와 다시 시도 단추가 붙고 `role="alert"`로 바로 읽힌다). 불러오는 중은 주기 갱신마다 다시 만들어지는 자리가 있어 `role="status"`를 붙이지 않는다.
+- 폼은 `common/Form`으로 만든다: `createForm(name)`이 맨 위 오류 배너·칸(라벨 + 입력 + 칸별 오류)·저장/취소 줄·저장 중 잠금을 주고, 입력 칸도 그 파일의 `create…`(글자·시각·선택·체크박스·요일·안내 글)로 만든다 — 폼마다 CSS를 빌리거나 칸별 오류를 따로 그리지 않는다. 서버가 다른 칸 이름으로 주는 오류는 `field(..., { errorsOf })`로 한 칸 아래에 모은다(목표 기간의 시작일·종료일).
 - 숫자로 써도 되는 것: 그 컴포넌트의 모양에만 쓰는 크기(너비·높이·격자 칸)와 포커스 테두리 간격. 여러 컴포넌트가 맞춰야 하는 크기는 토큰(`--size-*`)으로 둔다.
 - `tests/styles/tokens.test.ts`(`pnpm check`의 화면 테스트)가 모든 `*.module.css`를 읽어 검사한다: 색 글자(#hex·rgb()·색 이름), 토큰 묶음 속성(margin·padding·gap·
   font-size·font-weight·letter-spacing·border-radius·box-shadow·z-index·transition·animation)의 맨 값, 정의되지 않은 토큰, 모듈의 색표 직접 사용. 규칙은 `tests/styles/tokenRules.ts`.

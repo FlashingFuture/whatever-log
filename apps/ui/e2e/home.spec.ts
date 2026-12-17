@@ -142,6 +142,53 @@ test.describe("빈 상태와 실패", () => {
     });
   });
 
+  test("서버가 기간(시작일) 오류를 주면 기간 칸 아래에 보이고 그 칸을 오류로 표시한다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals = [];
+    await openHome(page, state);
+    // 나중에 붙인 route가 먼저 받는다: 목표 만들기만 칸별 오류로 거절한다.
+    await page.route("**/api/goals", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 400,
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          error: {
+            code: "invalid",
+            message: "입력을 확인해 주세요.",
+            fields: [
+              {
+                field: "start_date",
+                code: "invalid",
+                message: "시작일이 종료일보다 늦어요.",
+              },
+            ],
+          },
+        }),
+      });
+    });
+
+    await page.getByRole("button", { name: "목표 만들기" }).click();
+    const form = page.locator("form");
+    await form.getByLabel("이름").fill("공부");
+    await form.getByRole("button", { name: "만들기" }).click();
+
+    const error = form.getByText("시작일이 종료일보다 늦어요.");
+    await expect(error).toBeVisible();
+    const errorId = await error.getAttribute("id");
+    const invalid = form.locator('[aria-invalid="true"]');
+    await expect(invalid).toHaveCount(1);
+    await expect(invalid).toHaveAttribute("aria-describedby", errorId ?? "");
+  });
+
   test("알림 규칙이 없으면 알림을 소개하고, 있으면 오늘의 상태를 글자로 보인다", async ({
     page,
   }) => {

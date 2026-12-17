@@ -1,7 +1,11 @@
 import { type DailyReportSettings, saveDailyReportSettings } from "../../api";
+import {
+  createCheckbox,
+  createForm,
+  createFormHint,
+  createTimeInput,
+} from "../common/Form";
 import { createModal } from "../common/Modal";
-import { createFormKit } from "./formKit";
-import styles from "./GoalForm.module.css";
 
 export interface ReportSettingsDialog {
   /** 지금 설정으로 폼을 채워 연다. */
@@ -33,30 +37,24 @@ export function createReportSettingsDialog(
 
   function form(current: DailyReportSettings): HTMLElement {
     const formId = ++currentForm;
-    const kit = createFormKit("report-settings");
-    const enabled = document.createElement("input");
-    enabled.type = "checkbox";
-    enabled.checked = current.enabled;
-    const enabledLabel = document.createElement("label");
-    enabledLabel.append(enabled, " 어제 보고서가 준비되면 알림 받기");
-
-    const sendTime = document.createElement("input");
-    sendTime.type = "time";
-    sendTime.className = styles.input;
-    sendTime.value = current.send_time;
+    const kit = createForm("report-settings");
+    const enabled = createCheckbox(
+      "어제 보고서가 준비되면 알림 받기",
+      current.enabled,
+    );
+    const sendTime = createTimeInput(current.send_time);
     const syncDisabled = (): void => {
-      sendTime.disabled = !enabled.checked;
+      sendTime.disabled = !enabled.input.checked;
     };
-    enabled.addEventListener("change", syncDisabled);
+    enabled.input.addEventListener("change", syncDisabled);
     syncDisabled();
 
-    const hint = document.createElement("p");
-    hint.className = styles.hint;
-    hint.textContent =
-      '매일 이 시각에 어제 보고서를 작성하고 "준비됐어요" 알림 하나를 보내요(목표 이름·시간은 알림에 싣지 않아요). 00:05 전으로 정하면 00:05에 보내요. 알림을 꺼도 보고서는 보고서 탭에서 볼 수 있어요.';
+    const hint = createFormHint(
+      '매일 이 시각에 어제 보고서를 작성하고 "준비됐어요" 알림 하나를 보내요(목표 이름·시간은 알림에 싣지 않아요). 00:05 전으로 정하면 00:05에 보내요. 알림을 꺼도 보고서는 보고서 탭에서 볼 수 있어요.',
+    );
 
     kit.form.append(
-      kit.field("enabled", "알림", enabledLabel),
+      kit.field("enabled", "알림", enabled.label),
       kit.field("send_time", "받을 시각", sendTime),
       hint,
       kit.actions("저장", () => modal.close()),
@@ -65,7 +63,7 @@ export function createReportSettingsDialog(
       event.preventDefault();
       kit.submit(async () => {
         await saveDailyReportSettings({
-          enabled: enabled.checked,
+          enabled: enabled.input.checked,
           send_time: sendTime.value,
         });
         if (formId === currentForm) {

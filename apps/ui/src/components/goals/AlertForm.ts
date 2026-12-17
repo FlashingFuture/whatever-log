@@ -1,8 +1,14 @@
 import type { GoalAlert, GoalAlertInput } from "../../api";
 import { integerValue } from "../../lib/goalSettings";
 import { WEEKDAY_LABELS } from "../../lib/goalText";
-import { createFormKit, createSelect, createWeekdayToggles } from "./formKit";
-import styles from "./GoalForm.module.css";
+import {
+  createCheckbox,
+  createForm,
+  createSelect,
+  createTextInput,
+  createTimeInput,
+  createWeekdayToggles,
+} from "../common/Form";
 
 export interface AlertFormProps {
   /** 수정이면 그 규칙, 새로 만들면 null. */
@@ -20,7 +26,7 @@ const WHOLE_GOAL = "";
  * 최소 시간에 못 미치면 알린다"는 규칙은 서버(packages/goals)가 검증하고, 틀린 칸은 그 칸 옆에 서버의 말 그대로 보인다.
  */
 export function createAlertForm(props: AlertFormProps): HTMLElement {
-  const kit = createFormKit("alert-form");
+  const kit = createForm("alert-form");
 
   const target = createSelect(
     [
@@ -28,38 +34,26 @@ export function createAlertForm(props: AlertFormProps): HTMLElement {
       ...props.processes.map((name) => ({ value: name, label: name })),
     ],
     props.alert?.target_process ?? WHOLE_GOAL,
-    styles.input,
   );
 
-  const deadline = document.createElement("input");
-  deadline.type = "time";
-  deadline.className = styles.input;
-  deadline.value = props.alert?.deadline ?? "23:00";
-
-  const minutes = document.createElement("input");
-  minutes.type = "text";
-  minutes.inputMode = "numeric";
-  minutes.className = styles.input;
-  minutes.autocomplete = "off";
-  minutes.value = String(props.alert?.min_minutes ?? 1);
+  const deadline = createTimeInput(props.alert?.deadline ?? "23:00");
+  const minutes = createTextInput(String(props.alert?.min_minutes ?? 1), {
+    numeric: true,
+  });
 
   const selected = new Set<number>(
     props.alert?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
   );
   const weekdays = createWeekdayToggles(WEEKDAY_LABELS, selected);
 
-  const enabled = document.createElement("input");
-  enabled.type = "checkbox";
-  enabled.checked = props.alert?.enabled ?? true;
-  const enabledLabel = document.createElement("label");
-  enabledLabel.append(enabled, " 이 알림 켜기");
+  const enabled = createCheckbox("이 알림 켜기", props.alert?.enabled ?? true);
 
   kit.form.append(
     kit.field("target_process", "대상", target),
     kit.field("deadline", "마감 시각", deadline),
     kit.field("min_minutes", "이 시간(분) 이상 못 하면 알림", minutes),
     kit.field("weekdays", "적용 요일", weekdays),
-    kit.field("enabled", "켜짐", enabledLabel),
+    kit.field("enabled", "켜짐", enabled.label),
     kit.actions(props.alert ? "저장" : "만들기", props.onCancel),
   );
 
@@ -71,7 +65,7 @@ export function createAlertForm(props: AlertFormProps): HTMLElement {
         deadline: deadline.value,
         min_minutes: integerValue(minutes.value),
         weekdays: [...selected].sort((a, b) => a - b),
-        enabled: enabled.checked,
+        enabled: enabled.input.checked,
       }),
     );
   });
