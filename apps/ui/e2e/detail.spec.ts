@@ -1,0 +1,137 @@
+// 목표 개요와 프로세스 상세의 동작을 실제 브라우저로 확인한다(화면 개편 #3 전에 붙이는 안전망 — docs/versions/1.0.0.md "화면 적용 순서").
+// 화면 모양이 아니라 사용자가 하는 일(주소로 열기·연결·알림 규칙·실행 목록)을 본다 — 목표 화면으로 합친 뒤에도 같은 시험이 통과해야 한다.
+
+import { expect, type Page, test } from "@playwright/test";
+
+import { defaultState, type HubState, installFakeHub } from "./fakeHub.ts";
+
+const NOW = new Date("2026-12-08T12:00:00+09:00");
+
+async function open(
+  page: Page,
+  hash: string,
+  state: HubState = defaultState(),
+) {
+  await page.clock.install({ time: NOW });
+  const hub = await installFakeHub(page, state);
+  await page.goto(`/${hash}`);
+  return hub;
+}
+
+test.describe("목표 개요", () => {
+  test("목표 주소로 열면 그 목표의 이름과, 연결한 것만 차트에 보인다", async ({
+    page,
+  }) => {
+    await open(page, "#/goal/1");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "공부" }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^chrome\.exe / })).toHaveCount(
+      0,
+    );
+  });
+
+  test("없는 목표 주소는 찾을 수 없다고 알리고 홈으로 가는 길을 준다", async ({
+    page,
+  }) => {
+    await open(page, "#/goal/99");
+
+    await expect(page.getByText("목표를 찾을 수 없어요")).toBeVisible();
+    await page.getByRole("link", { name: "홈으로" }).click();
+    await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#/");
+  });
+
+  test("연결 관리에서 프로세스를 연결하면 저장하고, 닫으면 차트에 나타난다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+
+    await page.getByRole("button", { name: "프로세스 연결 관리" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByRole("button", { name: "chrome.exe 연결", exact: true })
+      .click();
+    await expect(
+      dialog.getByRole("button", { name: "chrome.exe 연결 해제" }),
+    ).toBeVisible();
+    expect(hub.requests).toContain("PUT /api/goals/1");
+    expect(hub.bodies.at(-1)).toMatchObject({
+      processes: expect.arrayContaining(["Code.exe", "chrome.exe"]),
+    });
+
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("link", { name: /^chrome\.exe / }),
+    ).toBeVisible();
+  });
+
+  test("알림 규칙을 더하면 저장하고 목록에 보인다", async ({ page }) => {
+    const hub = await open(page, "#/goal/1");
+
+    await page.getByRole("button", { name: "알림 추가" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("마감 시각").fill("21:30");
+    await dialog.getByLabel("이 시간(분) 이상 못 하면 알림").fill("45");
+    await dialog.getByRole("button", { name: "만들기" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    expect(hub.requests).toContain("POST /api/goals/1/alerts");
+    expect(hub.bodies.at(-1)).toMatchObject({
+      deadline: "21:30",
+      min_minutes: 45,
+      enabled: true,
+    });
+    await expect(page.getByText(/21:30/)).toBeVisible();
+  });
+});
+
+test.describe("프로세스 상세", () => {
+  test("칸별 차트를 보이고, 실행 목록에서 숨기면 저장한다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/process/Code.exe");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Code.exe" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "실행 목록에서 숨기기" }).click();
+    await expect(
+      page.getByRole("button", { name: "실행 단추 다시 보이기" }),
+    ).toBeVisible();
+    expect(hub.requests).toContain(
+      "POST /api/processes/Code.exe/launch-visibility",
+    );
+    expect(hub.bodies.at(-1)).toEqual({ hidden: true });
+  });
+
+  test("브라우저는 사이트별 사용 시간을 차트 아래에 보인다", async ({
+    page,
+  }) => {
+    await open(page, "#/process/chrome.exe");
+
+    await expect(page.getByRole("heading", { name: "사이트별" })).toBeVisible();
+    await expect(page.getByText("docs.python.org")).toBeVisible();
+    await expect(page.getByText("github.com")).toBeVisible();
+  });
+
+  test("프로세스 연결에서 목표를 고르면 그 목표에 연결한다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/process/chrome.exe");
+
+    await page.getByRole("button", { name: "프로세스 연결" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /공부/ })
+      .first()
+      .click();
+
+    await expect.poll(() => hub.requests).toContain("PUT /api/goals/1");
+    expect(hub.bodies.at(-1)).toMatchObject({
+      processes: expect.arrayContaining(["Code.exe", "chrome.exe"]),
+    });
+  });
+});
