@@ -1,4 +1,8 @@
-import { type DailyReportSettings, saveDailyReportSettings } from "../../api";
+import {
+  type DailyReportSettings,
+  type DailyReportSettingsInput,
+  saveDailyReportSettings,
+} from "../../api";
 import {
   createCheckbox,
   createForm,
@@ -18,6 +22,12 @@ export interface ReportSettingsDialogProps {
   onSaved: () => void;
   /** 어떤 방식으로든 닫혔다(열었던 단추로 포커스를 돌려주는 데 쓴다). */
   onClose: () => void;
+  /** 저장을 hub로 보내는 함수. 앱은 지정하지 않고(`../../api`), 모음 화면·시험이 가짜를 넣는다. */
+  api?: {
+    saveDailyReportSettings(
+      input: DailyReportSettingsInput,
+    ): Promise<DailyReportSettings>;
+  };
 }
 
 /**
@@ -27,6 +37,7 @@ export interface ReportSettingsDialogProps {
 export function createReportSettingsDialog(
   props: ReportSettingsDialogProps,
 ): ReportSettingsDialog {
+  const api = props.api ?? { saveDailyReportSettings };
   const modal = createModal({
     label: "하루 보고서 알림",
     onClose: props.onClose,
@@ -62,7 +73,7 @@ export function createReportSettingsDialog(
     kit.form.addEventListener("submit", (event) => {
       event.preventDefault();
       kit.submit(async () => {
-        await saveDailyReportSettings({
+        await api.saveDailyReportSettings({
           enabled: enabled.input.checked,
           send_time: sendTime.value,
         });

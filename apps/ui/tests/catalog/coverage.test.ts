@@ -16,7 +16,6 @@ const NOT_IN_CATALOG: Record<string, string> = {
   "common/Form":
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
   "account/AccountMenu": "로그인 상태 저장소(hub)를 읽는다 — 화면 시험이 본다",
-  "account/DeleteAccountDialog": "hub에 묻는 여러 단계 모달",
   "account/DevicesDialog":
     "hub에 기기 목록을 묻는 모달(1.0.0 #7에서 다시 만든다)",
   "goals/GoalManager": "hub에 묻는 여러 화면 모달 — 안의 폼·목록은 모음에 있다",
@@ -24,11 +23,8 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
   "goals/ProcessGoalLinker":
     "hub에 목표 목록을 묻는 모달 — 안의 목표 목록은 모음에 있다",
-  "goals/ReportSettingsDialog": "저장을 hub로 보내는 모달",
   "report/ReflectionEditor":
     "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
-  "sync/SyncDialog": "hub에 동기화 계획을 묻는 모달",
-  "update/UpdateNotice": "hub에 새 버전을 묻는다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 

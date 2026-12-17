@@ -54,6 +54,37 @@ test("모달과 팝업의 모양이 기준 스크린샷과 같다", async ({ pag
     .toHaveScreenshot("modal.png");
 });
 
+test("창(동기화·계정 삭제·하루 보고서 알림)의 모양이 기준과 같고 접근성 검사에 걸리지 않는다", async ({
+  page,
+}) => {
+  await openCatalog(page, "dialogs");
+  for (const id of [
+    "open-sync",
+    "open-delete-account",
+    "open-report-settings",
+  ]) {
+    await page.locator(`[data-catalog=${id}]`).click();
+    const dialog = page.locator("dialog[open]");
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect
+      .soft(dialog)
+      .toHaveScreenshot(`${id.replace("open-", "dialog-")}.png`);
+    const results = await new AxeBuilder({ page })
+      .include("dialog[open]")
+      .analyze();
+    expect
+      .soft(
+        results.violations.map(
+          (violation) => `${id}: ${violation.id} — ${violation.help}`,
+        ),
+      )
+      .toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test("접근성 검사(axe)에 걸리는 것이 없다", async ({ page }) => {
   // 목표 고르기의 이웃 글자는 옅어졌다 진해지는 움직임이다 — 움직임 줄이기에서 멈춘 색(실제 대비)으로 잰다.
   await page.emulateMedia({ reducedMotion: "reduce" });
