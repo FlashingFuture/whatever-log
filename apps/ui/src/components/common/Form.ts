@@ -106,17 +106,17 @@ export function createForm(name: string): FormKit {
       error.setAttribute("role", "alert");
       error.hidden = true;
       error.id = `${idPrefix}-${field}-error`;
-      slots.set(field, error);
-      for (const other of options?.errorsOf ?? []) {
-        slots.set(other, error);
-      }
       // 오류를 걸 요소: 입력·선택 칸은 그 자신, 요일 같은 묶음은 그 묶음, 체크박스를 감싼 라벨은 안의 체크박스.
       const target =
         control instanceof HTMLLabelElement
           ? (control.querySelector("input") ?? control)
           : control;
       target.setAttribute("aria-describedby", error.id);
-      controls.set(field, target);
+      // 다른 이름으로 오는 오류(errorsOf)도 이 칸의 오류 자리에 쓰고, 이 칸을 aria-invalid로 표시한다.
+      for (const name of [field, ...(options?.errorsOf ?? [])]) {
+        slots.set(name, error);
+        controls.set(name, target);
+      }
       wrapper.append(labelElement, control, error);
       return wrapper;
     },
