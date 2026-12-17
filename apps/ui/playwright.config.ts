@@ -16,6 +16,9 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   // 기준 스크린샷은 운영체제마다 따로 둔다(글꼴이 달라 그림이 다르다) — 이 PC(win32)와 CI(linux).
   snapshotPathTemplate: "{testDir}/__screenshots__/{platform}/{arg}{ext}",
+  // 픽셀마다 허용하는 색 차이. 기본(0.2)은 흐린 글자·테두리 색을 한 단계 바꿔도 통과시켜 토큰 변경을 못 잡는다 — 같은 기계에서 찍은 기준과
+  // 견주므로 작게 둔다(색 차이 0.02 ≈ 회색 한 단계보다 작다).
+  expect: { toHaveScreenshot: { threshold: 0.02 } },
   use: {
     browserName: "chromium",
     locale: "ko-KR",

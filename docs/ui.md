@@ -95,7 +95,8 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/catalog.html`로 연다. `vite build`는 `index.html`만 묶으므로 릴리스 빌드에는 들어가지 않는다.
 - 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 있다.
 - 새 컴포넌트는 모음에 모습을 더한다. hub를 부르는 컴포넌트는 부를 함수를 옵션(`api`, 동기화 칩은 `fetchStatus`)으로 받고 지정하지 않으면 `api/`의 것을 쓴다 — 모음 화면은 가짜 함수를 넣어 그린다. 그래도 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
-- 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다. 눌러서 여는 창(`dialogs` 항목 — 동기화·계정 삭제·하루 보고서 알림)은 하나씩 열어 찍고 연 창에 axe를 돌린다.
+- 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다. 눌러서 여는 창(`dialogs` 항목의 여는 단추를 화면에서 찾는다)은 하나씩 열어 찍고 연 창에 axe를 돌린다.
+  픽셀 색 허용 차이는 0.02(`playwright.config.ts`) — 흐린 글자·테두리 색을 한 단계만 바꿔도 잡는다.
 
 ## 화면 시험 (`apps/ui/e2e`)
 
