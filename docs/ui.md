@@ -41,6 +41,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - `state`: 앱 전체가 같이 보는 상태(지금은 계정 `accountStore` 하나). `api`·`lib`만 가져온다.
 - `components`: 재사용 조각(어느 화면인지 모른다). `common/`은 "사용 현황"도 모르는 범용 조각.
 - `catalog`: 개발용 컴포넌트 모음의 진입점(아래 "컴포넌트 모음 화면"). `components`·`lib`·`api`(타입)만 가져오고, 앱 진입점(`main.ts`)과는 따로다.
+- `mockup`: 개발용 화면 시안의 진입점(아래 "화면 시안"). `catalog`의 가짜 자료와 `components`로 그린다.
 - 층 규칙은 `tests/architecture.test.ts`가 import를 읽어 지킨다. 새 폴더를 만들면 그 시험의 `ALLOWED`에 등록한다.
 - 스타일은 컴포넌트 옆의 CSS Modules, 공통 값은 `styles/tokens.css`의 변수. 포인트 색은 `--color-active` 하나.
 
@@ -97,6 +98,12 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 - 새 컴포넌트는 모음에 모습을 더한다. hub를 부르는 컴포넌트는 부를 함수를 옵션(`api`, 동기화 칩은 `fetchStatus`)으로 받고 지정하지 않으면 `api/`의 것을 쓴다 — 모음 화면은 가짜 함수를 넣어 그린다. 그래도 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
 - 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다. 눌러서 여는 창(`dialogs` 항목의 여는 단추를 화면에서 찾는다)은 하나씩 열어 찍고 연 창에 axe를 돌린다.
   픽셀 색 허용 차이는 0.02(`playwright.config.ts`) — 흐린 글자·테두리 색을 한 단계만 바꿔도 잡는다.
+
+## 화면 시안 (`apps/ui/mockup.html`, `src/mockup`)
+
+- 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/mockup.html`로 연다(`?screen=home`처럼 고른다). 릴리스 빌드에는 들어가지 않는다.
+- 정보 구조([versions/1.0.0.md](versions/1.0.0.md))의 화면을 실제 컴포넌트·토큰과 모음 화면의 가짜 자료로 그려 배치를 견준다. 아직 컴포넌트가 없는 조각(메뉴·홈 카드 등)은
+  시안 안에 임시로 그리고, 고른 시안을 컴포넌트·페이지로 옮길 때 지운다. 시안은 화면 시험의 대상이 아니다.
 
 ## 화면 시험 (`apps/ui/e2e`)
 
