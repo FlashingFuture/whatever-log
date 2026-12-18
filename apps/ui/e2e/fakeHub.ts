@@ -276,6 +276,11 @@ function processSeries(state: HubState, process: string, url: URL) {
 /** GET 경로 → 응답 본문. 없는 경로는 404. */
 function answer(state: HubState, url: URL): unknown | undefined {
   const path = url.pathname;
+  // 목표에 딸린 조회는 진짜 hub처럼 그 목표가 없으면 404다.
+  const owner = /^\/api\/goals\/(\d+)\/(alerts|report-schedule)$/.exec(path);
+  if (owner && !state.goals.some((goal) => goal.id === Number(owner[1]))) {
+    return undefined;
+  }
   const rules = /^\/api\/goals\/(\d+)\/alerts$/.exec(path);
   if (rules) {
     const goalId = Number(rules[1]);

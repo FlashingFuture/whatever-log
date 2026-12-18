@@ -39,6 +39,10 @@ test.describe("목표 개요", () => {
     await open(page, "#/goal/99");
 
     await expect(page.getByText("목표를 찾을 수 없어요")).toBeVisible();
+    // 알림·보고서 구역은 hub의 404를 오류로 보이지 않고 비운다.
+    await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
     await page.getByRole("link", { name: "홈으로" }).click();
     await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
     expect(new URL(page.url()).hash).toBe("#/");

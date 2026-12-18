@@ -113,12 +113,22 @@ export function createGoalSettings(goalId: number): GoalSettings {
   }
 
   async function fetchAll(): Promise<Loaded | null> {
-    const [goals, alerts, legacy, mail] = await Promise.all([
+    const results = await Promise.all([
       fetchGoals(),
       fetchAlerts(goalId),
       fetchReportSchedule(goalId),
       loadMail(),
-    ]);
+    ]).catch((error: unknown) => {
+      // 목표가 없으면 hub는 규칙·일정 조회에 404로 답한다 — 지워진 목표와 같이 다룬다.
+      if (error instanceof ApiError && error.status === 404) {
+        return null;
+      }
+      throw error;
+    });
+    if (results === null) {
+      return null;
+    }
+    const [goals, alerts, legacy, mail] = results;
     const goal = goals.find((candidate) => candidate.id === goalId);
     return goal === undefined ? null : { goal, alerts, legacy, mail };
   }
