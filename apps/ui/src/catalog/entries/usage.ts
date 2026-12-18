@@ -8,20 +8,23 @@ import {
   createProcessIcon,
   createSiteIcon,
 } from "../../components/usage/ProcessIcon";
-import { createScopedUsageChart } from "../../components/usage/ScopedUsageChart";
 import {
   createSiteUsageList,
   createSiteUsageLoading,
   createSiteUsageUnavailable,
 } from "../../components/usage/SiteUsageList";
 import { createUsageBar } from "../../components/usage/UsageBar";
-import { createUsageChart } from "../../components/usage/UsageChart";
+import {
+  createColumnChart,
+  createUsageChart,
+} from "../../components/usage/UsageChart";
 import { createUsageLegend } from "../../components/usage/UsageLegend";
 import { createUsageRow } from "../../components/usage/UsageRow";
 import {
   createProcessSummary,
   createUsageSummary,
 } from "../../components/usage/UsageSummary";
+import { goalProcessRows, goalTargets } from "../../lib/goalOverview";
 import {
   DAY_BUCKETS,
   EMPTY_USAGE,
@@ -125,20 +128,36 @@ export const USAGE_ENTRIES: CatalogEntry[] = [
     ],
   },
   {
-    id: "scoped-usage-chart",
-    title: "목표별 차트 (ScopedUsageChart, GoalTargetColumn)",
+    id: "goal-target-chart",
+    title: "목표 차트 (GoalTargetColumn)",
     states: [
       {
+        // 목표 화면의 현황: 연결한 프로세스와 사이트마다 한 칸.
         name: "고른 목표",
         wide: true,
-        render: () =>
-          createScopedUsageChart({
-            usage: USAGE,
-            progress: PROGRESS,
-            selectedGoalId: 1,
-            onAddProcesses: noop,
-            launchable: LAUNCHABLE,
-          }),
+        render: () => {
+          const goal = PROGRESS.goals[0];
+          const targets = goalTargets(
+            goalProcessRows(
+              goal.processes.map((item) => item.process),
+              USAGE.by_process,
+            ),
+            goal.sites.map((site) => ({
+              ...site,
+              idle_seconds: 0,
+              total_seconds: site.active_seconds,
+            })),
+          );
+          const max = Math.max(
+            ...targets.map((target) => target.usage.total_seconds),
+          );
+          return createColumnChart(
+            targets.map((target) =>
+              createGoalTargetColumn(target, max, LAUNCHABLE),
+            ),
+            "",
+          );
+        },
       },
       {
         name: "사이트 칸",

@@ -1,4 +1,4 @@
-/* 화면 시안(개발용)의 틀과, 아직 컴포넌트가 없는 조각(메뉴·홈 카드·목표 구역)의 임시 모양. 고른 시안은 컴포넌트로 옮긴다. */
+/* 화면 시안(개발용)의 틀과, 아직 컴포넌트가 없는 조각(메뉴·홈 카드)의 임시 모양. 고른 시안은 컴포넌트로 옮긴다. */
 .index {
   display: flex;
   flex-direction: column;
@@ -178,29 +178,9 @@
 .goalHead > :first-child {
   flex: 1;
 }
-.reportSlot {
-  margin-top: var(--space-6);
-}
 .columns3 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 18rem;
   gap: var(--space-6);
   align-items: start;
-}
-.ruleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-  border-bottom: var(--border-width) solid var(--color-border);
-  font-size: var(--text-sm);
-}
-.note {
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-track);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
 }

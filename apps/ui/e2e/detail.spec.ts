@@ -1,5 +1,5 @@
-// 목표 개요와 프로세스 상세의 동작을 실제 브라우저로 확인한다(화면 개편 #3 전에 붙이는 안전망 — docs/versions/1.0.0.md "화면 적용 순서").
-// 화면 모양이 아니라 사용자가 하는 일(주소로 열기·연결·알림 규칙·실행 목록)을 본다 — 목표 화면으로 합친 뒤에도 같은 시험이 통과해야 한다.
+// 목표 화면(목표 하나)과 프로세스 상세의 동작을 실제 브라우저로 확인한다(화면 개편 #3의 안전망 — docs/versions/1.0.0.md "화면 적용 순서").
+// 화면 모양이 아니라 사용자가 하는 일(주소로 열기·목표 넘기기·연결·알림 규칙·지우기·실행 목록)을 본다.
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -18,7 +18,15 @@ async function open(
   return hub;
 }
 
-test.describe("목표 개요", () => {
+/** 목표 줄의 구역 탭을 누른다. */
+async function openPart(page: Page, name: "현황" | "연결" | "알림") {
+  await page
+    .getByRole("group", { name: "목표 구역" })
+    .getByRole("button", { name })
+    .click();
+}
+
+test.describe("목표 화면", () => {
   test("목표 주소로 열면 그 목표의 이름과, 연결한 것만 차트에 보인다", async ({
     page,
   }) => {
@@ -48,33 +56,48 @@ test.describe("목표 개요", () => {
     expect(new URL(page.url()).hash).toBe("#/");
   });
 
-  test("연결 관리에서 프로세스를 연결하면 저장하고, 닫으면 차트에 나타난다", async ({
+  test("연결 구역에서 프로세스를 연결하면 저장하고, 현황 차트에 나타난다", async ({
     page,
   }) => {
     const hub = await open(page, "#/goal/1");
 
-    await page.getByRole("button", { name: "프로세스 연결 관리" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog
+    await openPart(page, "연결");
+    await page
       .getByRole("button", { name: "chrome.exe 연결", exact: true })
       .click();
     await expect(
-      dialog.getByRole("button", { name: "chrome.exe 연결 해제" }),
+      page.getByRole("button", { name: "chrome.exe 연결 해제" }),
     ).toBeVisible();
     expect(hub.requests).toContain("PUT /api/goals/1");
     expect(hub.bodies.at(-1)).toMatchObject({
       processes: expect.arrayContaining(["Code.exe", "chrome.exe"]),
     });
 
-    await page.keyboard.press("Escape");
+    await openPart(page, "현황");
     await expect(
       page.getByRole("link", { name: /^chrome\.exe / }),
     ).toBeVisible();
   });
 
+  test("요약의 '연결 관리'는 연결 구역을 연다", async ({ page }) => {
+    await open(page, "#/goal/1");
+
+    await page.getByRole("button", { name: "연결 관리" }).click();
+
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("group", { name: "목표 구역" })
+        .getByRole("button", { name: "연결" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("알림 규칙을 더하면 저장하고 목록에 보인다", async ({ page }) => {
     const hub = await open(page, "#/goal/1");
 
+    await openPart(page, "알림");
     await page.getByRole("button", { name: "알림 추가" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("마감 시각").fill("21:30");
@@ -89,6 +112,84 @@ test.describe("목표 개요", () => {
       enabled: true,
     });
     await expect(page.getByText(/21:30/)).toBeVisible();
+  });
+
+  test("캐러셀로 목표를 넘기면 주소가 바뀌고(기록은 늘지 않는다), 보던 구역은 그대로다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals.push({
+      id: 2,
+      name: "운동",
+      processes: [],
+      active_seconds: 0,
+      target_minutes: 30,
+    });
+    await open(page, "#/goal/1", state);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "공부" }),
+    ).toBeVisible();
+    const historyLength = await page.evaluate(() => history.length);
+
+    await openPart(page, "알림");
+    await page.getByRole("button", { name: /^다음 목표/ }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "운동" }),
+    ).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#/goal/2");
+    await expect(
+      page
+        .getByRole("group", { name: "목표 구역" })
+        .getByRole("button", { name: "알림" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: /^다음 목표/ }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "목표 전체" }),
+    ).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#/goals");
+    await expect(page.getByRole("group", { name: "목표 구역" })).toHaveCount(0);
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+  });
+
+  test("15초 갱신 뒤에도 목표 줄의 단추와 구역 탭에 포커스가 남는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
+    const tab = page
+      .getByRole("group", { name: "목표 구역" })
+      .getByRole("button", { name: "알림" });
+    const remove = page.getByRole("button", { name: "공부 지우기" });
+
+    for (const target of [remove, tab]) {
+      await target.focus();
+      const before = hub.requests.filter((r) => r === "GET /api/goals").length;
+      await page.clock.runFor(15_000);
+      await expect
+        .poll(() => hub.requests.filter((r) => r === "GET /api/goals").length)
+        .toBeGreaterThan(before);
+      await page.clock.runFor(1_000); // 받은 목록으로 다시 그리는 것까지
+      await expect(target).toBeFocused();
+    }
+  });
+
+  test("목표를 지우면 목표 전체로 돌아간다", async ({ page }) => {
+    const hub = await open(page, "#/goal/1");
+
+    await page.getByRole("button", { name: "공부 지우기" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "삭제" })
+      .click();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(hub.requests).toContain("DELETE /api/goals/1");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "목표 전체" }),
+    ).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#/goals");
   });
 });
 

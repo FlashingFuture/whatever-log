@@ -68,6 +68,18 @@ export function navigate(route: Route): void {
 }
 
 /**
+ * 지금 기록의 주소만 route로 바꾼다 — 화면을 다시 그리지 않고(듣는 쪽에 알리지 않는다) 기록도 늘리지 않는다. 한 화면 안에서
+ * 고른 것을 주소에 남길 때 쓴다(목표 화면의 캐러셀: 넘길 때마다 화면을 새로 그리면 캐러셀의 포커스가 지워지고, 기록을 늘리면 "뒤로"가
+ * 넘긴 목표들을 하나씩 되짚는다). 새로 고침하거나 다른 화면에서 돌아오면 이 주소로 연다.
+ */
+export function replaceRoute(route: Route): void {
+  if (isSameRoute(route, currentRoute())) {
+    return;
+  }
+  window.history.replaceState(window.history.state, "", routeHref(route));
+}
+
+/**
  * 지금 기록에 스크롤 위치를 적는다. 이동(navigate)뿐 아니라 스크롤할 때마다(scroll.ts)
  * 불러서, 뒤로 가기·앞으로 가기로 기록을 옮길 때도 떠나는 기록에 위치가 남아 있게 한다
  * — popstate는 이미 기록이 바뀐 뒤에 오므로 그때는 떠난 기록에 쓸 수 없다.

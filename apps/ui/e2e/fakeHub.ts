@@ -418,7 +418,7 @@ export async function installFakeHub(
   return { state, requests, bodies };
 }
 
-/** 본문으로 답하는 쓰기(보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지는 본문 없이(204). */
+/** 본문으로 답하는 쓰기(목표 수정·알림 규칙·보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지(목표 삭제 등)는 본문 없이(204). */
 function write(
   state: HubState,
   method: string,
@@ -443,6 +443,10 @@ function write(
     return (goalList(state).goals as { id: number }[]).find(
       (item) => item.id === Number(goal[1]),
     );
+  }
+  if (method === "DELETE" && goal) {
+    state.goals = state.goals.filter((item) => item.id !== Number(goal[1]));
+    return undefined;
   }
   const newRule = /^\/api\/goals\/(\d+)\/alerts$/.exec(path);
   if (method === "POST" && newRule) {

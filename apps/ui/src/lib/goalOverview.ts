@@ -1,4 +1,4 @@
-// 목표 개요 화면에서 "이 목표에 연결한 것만" 골라 나열하는 순수 로직(lib 층). 집계 규칙은 서버가 갖고, 여기는 이미 받은 목록을 거르고 정렬할 뿐이다.
+// 목표 화면에서 목표 하나를 볼 때 "이 목표에 연결한 것만" 골라 나열하는 순수 로직(lib 층). 집계 규칙은 서버가 갖고, 여기는 이미 받은 목록을 거르고 정렬할 뿐이다.
 
 import { processKey } from "./processPick.ts";
 
@@ -143,7 +143,7 @@ interface Numbers {
   total_seconds: number;
 }
 
-/** 목표 개요 차트의 칸 하나: 프로세스, 또는 브라우저 안의 사이트(어느 브라우저인지 함께). */
+/** 목표 차트의 칸 하나: 프로세스, 또는 브라우저 안의 사이트(어느 브라우저인지 함께). */
 export type GoalTarget =
   | { kind: "process"; process: string; usage: Numbers }
   | { kind: "site"; browser: string; domain: string; usage: Numbers };
@@ -186,44 +186,4 @@ export function goalTargets(
         a.index - b.index,
     )
     .map(({ target }) => target);
-}
-
-interface LinkedProcess {
-  process: string;
-}
-
-interface ProgressSite {
-  browser: string;
-  domain: string;
-  active_seconds: number;
-}
-
-/** 목표 진행 응답(`/api/goals/progress`)의 한 목표에서 필요한 부분. */
-export interface GoalProgressLike {
-  processes: readonly LinkedProcess[];
-  sites: readonly ProgressSite[];
-}
-
-/**
- * 홈에서 고른 목표의 칸들: 목표에 연결한 프로세스는 구간의 프로세스별 사용량(`byProcess`)에서 골라 활성·유휴·백그라운드를 그대로 쓰고,
- * 연결한 사이트는 진행 응답의 활성 시간만 쓴다(사이트의 유휴 시간은 브라우저별 요청이 따로 필요한데, 홈은 목표를 넘길 때마다 요청하지 않는다 — 활성 시간만 보인다).
- * 활성 시간이 긴 순서로 놓고, 기록 없는 연결 대상은 0으로 뒤에 붙는다(`goalTargets`).
- */
-export function goalTargetsFromProgress(
-  goal: GoalProgressLike,
-  byProcess: readonly ProcessRowLike[],
-): GoalTarget[] {
-  return goalTargets(
-    goalProcessRows(
-      goal.processes.map((item) => item.process),
-      byProcess,
-    ),
-    goal.sites.map((site) => ({
-      browser: site.browser,
-      domain: site.domain,
-      active_seconds: site.active_seconds,
-      idle_seconds: 0,
-      total_seconds: site.active_seconds,
-    })),
-  );
 }

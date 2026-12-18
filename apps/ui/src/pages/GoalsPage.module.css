@@ -1,0 +1,36 @@
+/* 목표 화면: 맨 위 제목, 목표 줄(캐러셀·도구·구역 탭)과 구간 이동, 그 아래 현황(15초마다 다시 그려진다)과 연결·알림 구역. */
+.page {
+  display: flex;
+  flex-direction: column;
+}
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+.meta {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+}
+/* 구간 이동 줄의 왼쪽 조각(PeriodView의 leading): 캐러셀, 목표 도구, 구역 탭. */
+.head {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-period-row);
+}
+.tools {
+  display: flex;
+  gap: var(--space-1);
+}
+.notice {
+  margin: var(--space-5) 0;
+  color: var(--color-text-muted);
+}
+.warning {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

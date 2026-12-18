@@ -42,7 +42,7 @@
 - 중복 실행 lock(`filelock`), 회전 로그(1MB × 3, 프로세스마다 파일 따로), Registry Run 키 등록(`autostart.py` — 서비스는 Session 0 격리라 쓰지 않는다).
 - 자동 시작은 등록 시점의 실행 파일 경로를 문자열로 박는다. **`.venv`나 설치 폴더가 바뀌면 `install`을 다시 해야 한다**(안 하면 조용히 안 뜬다).
 - `whatever-log://` 주소 등록(`url_protocol.py`, HKCU\Software\Classes)도 같은 방식이다. 주소의 모양과 열 수 있는 화면은 `common.app_links` 한 곳이 정한다
-  (주소에는 목표 id만, 열 수 있는 화면은 홈과 목표 개요뿐).
+  (주소에는 목표 id만, 열 수 있는 화면은 홈과 목표 화면의 목표 하나뿐).
 
 ## 창 (`apps/desktop`)
 
@@ -51,7 +51,7 @@
 - **창은 하나만**: 창은 중복 실행 lock(`desktop.lock`)을 잡고 **바로** 넘겨받는 통로(이 PC 안의 임시 포트, `desktop.port`에 포트와 pid)를 연다. 이미 창이 있으면
   두 번째 실행은 첫 창에 화면 주소를 넘기고(10초까지 다시 시도) 끝난다 — 그 pid에만 `AllowSetForegroundWindow`로 앞으로 올 권한을 준다. 첫 창은 받은 화면을
   작업 스레드에서 처리하므로(창이 아직 뜨는 중이면 뜬 뒤에) 통로가 막히지 않는다. 넘기지 못했는데 그사이 첫 창이 닫혔으면 두 번째 실행이 창을 연다.
-  창이 둘이면 두 번째 창의 화면은 첫 hub의 허용 출처에 없어 동작하지 않는다. 통로는 홈·목표 개요 주소만 받는다.
+  창이 둘이면 두 번째 창의 화면은 첫 hub의 허용 출처에 없어 동작하지 않는다. 통로는 홈·목표(`#/goal/<id>`) 주소만 받는다.
 - WebView2는 `--disable-gpu`(사용자가 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`를 정했으면 따른다). 창 아이콘은 `WM_SETICON`으로 붙인다(exe를 고치면 서명이 깨진다).
 
 ## 데이터 위치 (`common.paths`)

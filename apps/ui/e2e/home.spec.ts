@@ -134,7 +134,9 @@ test.describe("빈 상태와 실패", () => {
     await openHome(page, state);
 
     await expect(
-      page.getByRole("button", { name: "목표 만들기" }),
+      page
+        .getByRole("button", { name: "목표 만들기" })
+        .filter({ hasText: "목표 만들기" }),
     ).toBeVisible();
     await page.screenshot({
       path: "test-results/screens/home-no-goals.png",
@@ -176,7 +178,10 @@ test.describe("빈 상태와 실패", () => {
       });
     });
 
-    await page.getByRole("button", { name: "목표 만들기" }).click();
+    await page
+      .getByRole("button", { name: "목표 만들기" })
+      .filter({ hasText: "목표 만들기" })
+      .click();
     const form = page.locator("form");
     await form.getByLabel("이름").fill("공부");
     await form.getByRole("button", { name: "만들기" }).click();
