@@ -16,6 +16,8 @@ export interface GoalRow {
   id: number;
   name: string;
   processes: string[];
+  /** 연결한 사이트(브라우저 + 도메인). 없으면 빈 목록. */
+  sites?: { browser: string; domain: string }[];
   active_seconds?: number;
   target_minutes?: number;
 }
@@ -49,11 +51,27 @@ export interface ReportRow {
   reflection: string | null;
 }
 
+/** 목표의 알림 규칙 하나(목표 개요의 알림 구역이 보는 것). */
+export interface RuleRow {
+  id: number;
+  goal_id: number;
+  target_process: string | null;
+  deadline: string;
+  min_minutes: number;
+  weekdays: number[];
+  enabled: boolean;
+}
+
 /** 가짜 hub의 상태. 시험이 필요한 만큼만 바꾼다. */
 export interface HubState {
   processes: ProcessRow[];
   goals: GoalRow[];
+  /** 오늘의 알림(홈 카드). */
   alerts: AlertRow[];
+  /** 목표별 알림 규칙. */
+  rules: RuleRow[];
+  /** 브라우저 → 그 브라우저의 사이트별 사용 시간(초). */
+  sites: Record<string, { domain: string; active_seconds: number }[]>;
   launchable: string[];
   /** 하루 보고서 알림 설정(앱 전체). */
   reportSettings: { enabled: boolean; send_time: string };
@@ -81,6 +99,13 @@ export function defaultState(): HubState {
       },
     ],
     alerts: [],
+    rules: [],
+    sites: {
+      "chrome.exe": [
+        { domain: "docs.python.org", active_seconds: 900 },
+        { domain: "github.com", active_seconds: 300 },
+      ],
+    },
     launchable: ["Code.exe", "chrome.exe"],
     reportSettings: { enabled: true, send_time: "09:00" },
     reports: {
@@ -187,7 +212,7 @@ function goalList(state: HubState) {
       daily_target_minutes: goal.target_minutes ?? 60,
       weekdays: [0, 1, 2, 3, 4, 5, 6],
       processes: goal.processes,
-      sites: [],
+      sites: goal.sites ?? [],
       start_date: null,
       end_date: null,
       created_at: "2026-12-01T00:00:00+00:00",
@@ -219,9 +244,69 @@ const UPDATE = {
   releases_url: "https://example.invalid/releases",
 };
 
+function rule(row: RuleRow) {
+  return {
+    ...row,
+    created_at: "2026-12-01T00:00:00+00:00",
+    updated_at: "2026-12-01T00:00:00+00:00",
+  };
+}
+
+/** 프로세스의 칸별 사용 시간: 하루의 사용 시간을 첫 칸에 몰아 둔다(칸 경계는 화면이 보낸 그대로). */
+function processSeries(state: HubState, process: string, url: URL) {
+  const edges = (url.searchParams.get("edges") ?? "").split(",");
+  const active =
+    state.processes.find((row) => row.process === process)?.active_seconds ?? 0;
+  return {
+    process,
+    buckets: edges.slice(0, -1).map((start, index) => {
+      const seconds = index === 0 ? active : 0;
+      return {
+        start,
+        end: edges[index + 1],
+        active_seconds: seconds,
+        idle_seconds: 0,
+        background_seconds: 0,
+        total_seconds: seconds,
+      };
+    }),
+  };
+}
+
 /** GET 경로 → 응답 본문. 없는 경로는 404. */
 function answer(state: HubState, url: URL): unknown | undefined {
   const path = url.pathname;
+  // 목표에 딸린 조회는 진짜 hub처럼 그 목표가 없으면 404다.
+  const owner = /^\/api\/goals\/(\d+)\/(alerts|report-schedule)$/.exec(path);
+  if (owner && !state.goals.some((goal) => goal.id === Number(owner[1]))) {
+    return undefined;
+  }
+  const rules = /^\/api\/goals\/(\d+)\/alerts$/.exec(path);
+  if (rules) {
+    const goalId = Number(rules[1]);
+    return {
+      alerts: state.rules.filter((row) => row.goal_id === goalId).map(rule),
+    };
+  }
+  if (/^\/api\/goals\/\d+\/report-schedule$/.test(path)) {
+    return { schedule: null };
+  }
+  const series = /^\/api\/processes\/([^/]+)\/usage$/.exec(path);
+  if (series) {
+    return processSeries(state, decodeURIComponent(series[1]), url);
+  }
+  if (path === "/api/sites") {
+    const rows = state.sites[url.searchParams.get("process") ?? ""] ?? [];
+    return {
+      start: url.searchParams.get("start"),
+      end: url.searchParams.get("end"),
+      by_site: rows.map((row) => ({
+        ...row,
+        idle_seconds: 0,
+        total_seconds: row.active_seconds,
+      })),
+    };
+  }
   if (path === "/api/usage") return usage(state, url);
   if (path === "/api/goals/progress") return goalProgress(state, url);
   if (path === "/api/goals/all-devices") return { state: "local", goals: [] };
@@ -340,6 +425,36 @@ function write(
   path: string,
   body: unknown,
 ): unknown | undefined {
+  const goal = /^\/api\/goals\/(\d+)$/.exec(path);
+  if (method === "PUT" && goal) {
+    const row = state.goals.find((item) => item.id === Number(goal[1]));
+    const input = body as {
+      name: string;
+      daily_target_minutes: number;
+      processes: string[];
+      sites: { browser: string; domain: string }[];
+    };
+    if (row) {
+      row.name = input.name;
+      row.target_minutes = input.daily_target_minutes;
+      row.processes = input.processes;
+      row.sites = input.sites;
+    }
+    return (goalList(state).goals as { id: number }[]).find(
+      (item) => item.id === Number(goal[1]),
+    );
+  }
+  const newRule = /^\/api\/goals\/(\d+)\/alerts$/.exec(path);
+  if (method === "POST" && newRule) {
+    const input = body as Omit<RuleRow, "id" | "goal_id">;
+    const row: RuleRow = {
+      ...input,
+      id: Math.max(0, ...state.rules.map((item) => item.id)) + 1,
+      goal_id: Number(newRule[1]),
+    };
+    state.rules.push(row);
+    return rule(row);
+  }
   if (method === "PUT" && path === "/api/daily-report/settings") {
     state.reportSettings = body as HubState["reportSettings"];
     return { ...reportSettings(state), is_default: false };
