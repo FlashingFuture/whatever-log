@@ -1,16 +1,11 @@
 // 홈(첫 화면, 오늘 현황) 시안: 목표별 오늘 카드 · 오늘 손볼 것 · 어제 보고서 · 오늘 많이 쓴 프로세스.
 
-import {
-  ALERTS,
-  GOALS,
-  PROGRESS,
-  REPORT_GOAL,
-  USAGE,
-} from "../catalog/fixtures";
+import { ALERTS, GOALS, REPORT_GOAL, USAGE } from "../catalog/fixtures";
+import { createIcon } from "../components/common/Icon";
 import { createReportCard } from "../components/report/ReportCard";
-import { createLaunchButton } from "../components/usage/LaunchButton";
 import { createUsageRow } from "../components/usage/UsageRow";
 import { formatDuration } from "../lib/format";
+import { MOCK_PROGRESS } from "./data";
 import styles from "./Mockup.module.css";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -34,7 +29,7 @@ function section(title: string, ...children: Node[]): HTMLElement {
 /** 목표 하나의 오늘: 시간·목표량·%·연속 달성, 다음 알림 마감. */
 function goalCard(goalId: number): HTMLElement {
   const goal = GOALS.find((item) => item.id === goalId);
-  const progress = PROGRESS.goals.find((item) => item.id === goalId);
+  const progress = MOCK_PROGRESS.goals.find((item) => item.id === goalId);
   const minutes = Math.round((progress?.active_seconds ?? 0) / 60);
   const target = goal?.daily_target_minutes ?? 0;
   const rate =
@@ -88,7 +83,8 @@ function topProcesses(): HTMLElement {
       description: usage.process,
     });
     const line = el("div", styles.goalHead);
-    line.append(row, createLaunchButton(usage.process, { compact: true }));
+    // 실행 단추 자리. 진짜 LaunchButton은 hub에 실행을 요청하므로 시안에서는 모양만 둔다(가짜 자료를 보다가 실제 프로그램이 열리지 않게).
+    line.append(row, createIcon("play", 16));
     list.append(line);
   }
   return list;

@@ -40,9 +40,14 @@ function render(root: Element, screen: string | null): void {
   }
   const layout = screen?.match(/^goal-([abc])$/)?.[1] as Layout | undefined;
   if (layout) {
+    let destroyPrevious = (): void => {};
     const draw = (selectedId: number | null): void => {
+      // 앞 화면의 구간 보기(15초 갱신·키보드 리스너)를 먼저 멈춘다 — 목표를 넘길 때마다 쌓이지 않게.
+      destroyPrevious();
+      const screen = goalScreen(layout, selectedId, draw);
+      destroyPrevious = screen.destroy;
       const main = document.createElement("main");
-      main.append(...goalScreen(layout, selectedId, draw));
+      main.append(...screen.nodes);
       root.replaceChildren(frame("goals", [main]));
     };
     draw(1);

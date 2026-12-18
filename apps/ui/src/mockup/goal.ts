@@ -1,15 +1,7 @@
 // 목표 화면 시안: 캐러셀로 목표를 넘기며 그 목표의 일(연결·알림 규칙·고치기)까지 한 화면에서. 구역 배치를 세 가지로 견준다
 // (docs/versions/1.0.0.md "정보 구조 — 아직 정할 것: 목표 화면의 구역 배치").
 
-import {
-  ALERTS,
-  GOALS,
-  noop,
-  PROGRESS,
-  REPORT_GOAL,
-  SPLIT,
-  USAGE,
-} from "../catalog/fixtures";
+import { ALERTS, GOALS, noop, REPORT_GOAL, USAGE } from "../catalog/fixtures";
 import { createButton } from "../components/common/Button";
 import { createDashboard } from "../components/common/Dashboard";
 import { createIconButton } from "../components/common/IconButton";
@@ -21,6 +13,7 @@ import { createReportCard } from "../components/report/ReportCard";
 import { createScopedUsageChart } from "../components/usage/ScopedUsageChart";
 import { createUsageChart } from "../components/usage/UsageChart";
 import { createUsageSummary } from "../components/usage/UsageSummary";
+import { MOCK_PROGRESS, splitFor } from "./data";
 import styles from "./Mockup.module.css";
 
 export type Layout = "a" | "b" | "c";
@@ -85,7 +78,12 @@ function rules(goalId: number): HTMLElement {
 
 function connections(goalId: number): HTMLElement {
   const goal = GOALS.find((item) => item.id === goalId) ?? GOALS[0];
-  return createGoalProcesses({ goal, split: SPLIT, busy: false, onMove: noop });
+  return createGoalProcesses({
+    goal,
+    split: splitFor(goalId),
+    busy: false,
+    onMove: noop,
+  });
 }
 
 function section(label: string, ...children: Node[]): HTMLElement {
@@ -95,12 +93,15 @@ function section(label: string, ...children: Node[]): HTMLElement {
   return box;
 }
 
-/** 목표 화면 하나를 그린다. 캐러셀로 목표를 고르면 `rerender`로 다시 그린다(시안이라 상태는 여기만 있다). */
+/**
+ * 목표 화면 하나를 그린다. 캐러셀로 목표를 고르면 `rerender`로 다시 그린다(시안이라 상태는 여기만 있다).
+ * 돌려준 `destroy`는 구간 보기(15초 갱신·키보드 리스너)를 멈춘다 — 다시 그리기 전에 부른다.
+ */
 export function goalScreen(
   layout: Layout,
   selectedId: number | null,
   rerender: (selectedId: number | null) => void,
-): Node[] {
+): { nodes: Node[]; destroy: () => void } {
   const note = document.createElement("p");
   note.className = styles.note;
   note.textContent = NOTES[layout];
@@ -131,7 +132,7 @@ export function goalScreen(
       ? createUsageChart(USAGE)
       : createScopedUsageChart({
           usage: USAGE,
-          progress: PROGRESS,
+          progress: MOCK_PROGRESS,
           selectedGoalId: selectedId,
           onAddProcesses: noop,
         });
@@ -140,7 +141,7 @@ export function goalScreen(
       [
         createUsageSummary({
           usage: USAGE,
-          progress: PROGRESS,
+          progress: MOCK_PROGRESS,
           totals: { state: "local", goals: [] },
           selectedGoalId: selectedId,
           onManageGoals: noop,
@@ -186,7 +187,7 @@ export function goalScreen(
     head.append(tabs);
   }
   if (selectedId === null) {
-    return [note, view.element];
+    return { nodes: [note, view.element], destroy: view.destroy };
   }
 
   if (layout === "a") {
@@ -197,10 +198,10 @@ export function goalScreen(
       section("연결", connections(selectedId)),
       section("알림 규칙", rules(selectedId)),
     );
-    return [note, stack];
+    return { nodes: [note, stack], destroy: view.destroy };
   }
   if (layout === "b") {
-    return [note, view.element];
+    return { nodes: [note, view.element], destroy: view.destroy };
   }
   const side = document.createElement("aside");
   side.className = styles.stack;
@@ -209,8 +210,10 @@ export function goalScreen(
   linked.append(
     title("연결"),
     muted(
-      SPLIT.linked
-        .concat(SPLIT.linkedSites.map((site) => site.domain))
+      splitFor(selectedId)
+        .linked.concat(
+          splitFor(selectedId).linkedSites.map((site) => site.domain),
+        )
         .join(" · "),
     ),
     createButton({ label: "연결 바꾸기", variant: "link", onClick: noop }),
@@ -222,5 +225,5 @@ export function goalScreen(
   const columns = document.createElement("div");
   columns.className = styles.columns3;
   columns.append(view.element, side);
-  return [note, columns];
+  return { nodes: [note, columns], destroy: view.destroy };
 }
