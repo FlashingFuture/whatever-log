@@ -27,6 +27,8 @@ const ALLOWED: Record<string, string[]> = {
   pages: ["lib", "api", "router", "state", "components"],
   // 개발용 컴포넌트 모음(catalog.html의 진입점). 컴포넌트를 가짜 자료로 그린다 — 화면(pages)·앱 틀(layouts)은 보지 않는다.
   catalog: ["lib", "api", "components", "styles"],
+  // 개발용 화면 시안(mockup.html의 진입점). 컴포넌트와 모음 화면의 가짜 자료로 정보 구조의 화면을 그린다 — 고른 시안은 pages로 옮긴다.
+  mockup: ["lib", "api", "components", "styles", "catalog"],
   // 진입점은 전부 엮는다
   ".": [
     "lib",
