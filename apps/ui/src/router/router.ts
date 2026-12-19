@@ -67,8 +67,21 @@ export function navigate(route: Route): void {
   notify("push");
 }
 
+const replaceListeners = new Set<() => void>();
+
 /**
- * 지금 기록의 주소만 route로 바꾼다 — 화면을 다시 그리지 않고(듣는 쪽에 알리지 않는다) 기록도 늘리지 않는다. 한 화면 안에서
+ * replaceRoute로 주소만 바뀔 때마다 부른다(화면은 그대로다). 앱 틀이 켜진 탭·뒤로 가기를 새 주소에 맞출 때 쓴다 — 홈에서 캐러셀로 목표를
+ * 고르면 주소가 목표 화면이 되므로 목표 탭이 켜져야 한다. 돌려받은 함수로 해제한다.
+ */
+export function onRouteReplace(listener: () => void): () => void {
+  replaceListeners.add(listener);
+  return () => {
+    replaceListeners.delete(listener);
+  };
+}
+
+/**
+ * 지금 기록의 주소만 route로 바꾼다 — 화면을 다시 그리지 않고(onRouteChange로 알리지 않는다) 기록도 늘리지 않는다. 한 화면 안에서
  * 고른 것을 주소에 남길 때 쓴다(목표 화면의 캐러셀: 넘길 때마다 화면을 새로 그리면 캐러셀의 포커스가 지워지고, 기록을 늘리면 "뒤로"가
  * 넘긴 목표들을 하나씩 되짚는다). 새로 고침하거나 다른 화면에서 돌아오면 이 주소로 연다.
  */
@@ -77,6 +90,9 @@ export function replaceRoute(route: Route): void {
     return;
   }
   window.history.replaceState(window.history.state, "", routeHref(route));
+  for (const listener of [...replaceListeners]) {
+    listener();
+  }
 }
 
 /**

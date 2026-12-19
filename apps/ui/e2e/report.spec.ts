@@ -1,4 +1,4 @@
-// 하루 보고서 화면과 상단 막대의 탭, 홈 알림 카드의 보고서 알림 설정(docs/ui.md). hub는 가짜(fakeHub.ts)다.
+// 하루 보고서 화면과 상단 막대의 탭·메뉴, 홈 알림 카드의 보고서 알림 설정(docs/ui.md). hub는 가짜(fakeHub.ts)다.
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -17,32 +17,65 @@ async function open(
   return hub;
 }
 
-test.describe("상단 막대의 탭", () => {
-  test("사용 현황과 보고서를 오가고, 켜진 탭을 알린다", async ({ page }) => {
+/** 햄버거 메뉴를 열어 보고서 화면으로 간다(보고서는 탭이 아니라 메뉴에 있다). */
+async function openReportFromMenu(page: Page) {
+  await page.getByRole("button", { name: "메뉴" }).click();
+  await page
+    .getByRole("dialog", { name: "메뉴" })
+    .getByRole("link", { name: "보고서" })
+    .click();
+}
+
+test.describe("상단 막대와 메뉴", () => {
+  test("홈·목표 탭을 오가며 켜진 탭을 알리고, 보고서는 메뉴에서 열면 켜지는 탭이 없다", async ({
+    page,
+  }) => {
     await open(page, "");
     const tabs = page.getByRole("navigation", { name: "화면" });
-    await expect(tabs.getByRole("link", { name: "사용 현황" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    const home = tabs.getByRole("link", { name: "홈" });
+    const goals = tabs.getByRole("link", { name: "목표" });
+    await expect(home).toHaveAttribute("aria-current", "page");
 
-    await tabs.getByRole("link", { name: "보고서" }).click();
+    await goals.click();
+    await expect(page).toHaveURL(/#\/goals$/);
+    await expect(goals).toHaveAttribute("aria-current", "page");
+    await expect(home).not.toHaveAttribute("aria-current", "page");
 
+    await openReportFromMenu(page);
     await expect(page).toHaveURL(/#\/report$/);
-    await expect(tabs.getByRole("link", { name: "보고서" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(
-      tabs.getByRole("link", { name: "사용 현황" }),
-    ).not.toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("dialog", { name: "메뉴" })).toHaveCount(0);
+    await expect(tabs.locator("[aria-current]")).toHaveCount(0);
     // 보고서는 최상위 화면이라 뒤로 가기가 없다(홈과 같다)
     await expect(
       page.getByRole("button", { name: "이전 화면으로 돌아가기" }),
     ).toBeHidden();
+    // 메뉴는 지금 보고서 화면에 있다고 알린다
+    await page.getByRole("button", { name: "메뉴" }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "메뉴" })
+        .getByRole("link", { name: "보고서" }),
+    ).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "메뉴" })).toBeFocused();
 
-    await tabs.getByRole("link", { name: "사용 현황" }).click();
+    await home.click();
     await expect(page).toHaveURL(/#\/$/);
+  });
+
+  test("홈에서 캐러셀로 목표를 고르면 주소와 함께 켜진 탭도 목표로 바뀐다", async ({
+    page,
+  }) => {
+    await open(page, "");
+    const tabs = page.getByRole("navigation", { name: "화면" });
+
+    await page.getByRole("button", { name: /^다음 목표/ }).click();
+
+    await expect(page).toHaveURL(/#\/goal\/1$/);
+    await expect(tabs.getByRole("link", { name: "목표" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });
 
@@ -183,8 +216,8 @@ test.describe("보고서 화면", () => {
     await input.fill("첫 글");
     await input.blur();
     await input.fill("떠나기 전 글");
-    await tabs.getByRole("link", { name: "사용 현황" }).click(); // 첫 저장이 끝나기 전에 떠난다
-    await tabs.getByRole("link", { name: "보고서" }).click(); // 같은 날(어제)로 돌아온다
+    await tabs.getByRole("link", { name: "홈" }).click(); // 첫 저장이 끝나기 전에 떠난다
+    await openReportFromMenu(page); // 같은 날(어제)로 돌아온다
     // 맡긴 저장이 끝날 때까지 조회하지 않는다 — 저장 전의 회고를 "저장된 글"로 알고 시작하지 않게.
     await expect(page.getByText("보고서를 불러오는 중…")).toBeVisible();
     expect(hub.bodies).toEqual([]);
@@ -222,9 +255,9 @@ test.describe("보고서 화면", () => {
     const input = page.getByRole("textbox", { name: "회고" });
 
     await input.fill("떠나기 전 글");
-    await tabs.getByRole("link", { name: "사용 현황" }).click();
+    await tabs.getByRole("link", { name: "홈" }).click();
     release();
-    await tabs.getByRole("link", { name: "보고서" }).click();
+    await openReportFromMenu(page);
 
     await expect(input).toHaveValue("떠나기 전 글");
     await expect(

@@ -7,6 +7,10 @@ import {
 import { createDashboard } from "../../components/common/Dashboard";
 import { createIcon, type IconName } from "../../components/common/Icon";
 import { createIconButton } from "../../components/common/IconButton";
+import {
+  createMenuPanel,
+  type MenuGroup,
+} from "../../components/common/MenuPanel";
 import { createModal } from "../../components/common/Modal";
 import { togglePopover } from "../../components/common/Popover";
 import { createSegmentedControl } from "../../components/common/SegmentedControl";
@@ -18,7 +22,27 @@ import { noop } from "../fixtures";
 import { row, text } from "../parts";
 import type { CatalogEntry } from "../types";
 
-const ICONS: IconName[] = ["plus", "pencil", "trash", "close", "play", "back"];
+const ICONS: IconName[] = [
+  "plus",
+  "pencil",
+  "trash",
+  "close",
+  "play",
+  "back",
+  "menu",
+];
+
+/** 앱 틀이 메뉴에 넣는 보고서 묶음(로그인과 상관없이 늘 있다). */
+const REPORT_GROUP: MenuGroup = {
+  title: "보고서",
+  items: [
+    {
+      kind: "link",
+      label: "보고서",
+      route: { name: "report", day: null },
+    },
+  ],
+};
 
 export const COMMON: CatalogEntry[] = [
   {
@@ -224,6 +248,59 @@ export const COMMON: CatalogEntry[] = [
             message: "hub에 닿지 못했어요.",
             onRetry: noop,
           }),
+      },
+    ],
+  },
+  {
+    id: "menu-panel",
+    title: "햄버거 메뉴의 내용 (MenuPanel)",
+    states: [
+      {
+        name: "로그인 전",
+        render: () =>
+          createMenuPanel([
+            {
+              title: "계정",
+              items: [{ kind: "action", label: "로그인", onSelect: noop }],
+            },
+            // 로그인 전에는 목표 동기화가 없어 목표 묶음이 빠진다.
+            { title: "목표", items: [] },
+            REPORT_GROUP,
+          ]),
+      },
+      {
+        name: "로그인 후 · 보고서 화면에서",
+        render: () =>
+          createMenuPanel([
+            {
+              title: "계정",
+              items: [
+                { kind: "note", text: "me@example.com" },
+                { kind: "action", label: "로그아웃", onSelect: noop },
+                {
+                  kind: "action",
+                  label: "계정 삭제",
+                  tone: "danger",
+                  onSelect: noop,
+                },
+              ],
+            },
+            {
+              title: "목표",
+              items: [{ kind: "action", label: "목표 동기화", onSelect: noop }],
+            },
+            {
+              title: "보고서",
+              items: [
+                {
+                  kind: "link",
+                  label: "보고서",
+                  route: { name: "report", day: null },
+                  current: true,
+                },
+              ],
+            },
+          ]),
       },
     ],
   },

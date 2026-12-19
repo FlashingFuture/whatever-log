@@ -35,7 +35,7 @@ export function outcomeLines(outcome: DeleteOutcome): string[] {
     lines.push("이 PC의 로그인 정보도 지웠어요.");
   } else {
     lines.push(
-      "다만 이 PC의 로그인 정보를 지우지 못했어요. 상단 막대의 '로그아웃'을 눌러 주세요.",
+      "다만 이 PC의 로그인 정보를 지우지 못했어요. 메뉴(☰)의 '로그아웃'을 눌러 주세요.",
     );
   }
   if (!outcome.connections_cleared) {

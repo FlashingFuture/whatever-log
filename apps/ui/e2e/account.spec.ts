@@ -1,5 +1,5 @@
-// 계정 메뉴(상단 막대 오른쪽)의 동작을 실제 브라우저로 확인한다 — 로그인·취소·로그인 직후의 동기화 선택·목표 동기화·계정 삭제·로그아웃.
-// 메뉴를 햄버거 메뉴로 옮기기(화면 개편 #3 3단계) 전에 붙이는 안전망이라, 모양이 아니라 사용자가 하는 일과 hub에 보내는 요청을 본다.
+// 햄버거 메뉴(☰)의 계정 일을 실제 브라우저로 확인한다 — 로그인·취소·로그인 직후의 동기화 선택·목표 동기화·계정 삭제·로그아웃.
+// 모양이 아니라 사용자가 하는 일과 hub에 보내는 요청을 본다.
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -16,6 +16,18 @@ async function open(page: Page, state: HubState = defaultState()) {
   await page.goto("/");
   await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
   return hub;
+}
+
+/** 햄버거 메뉴를 연다. */
+async function openMenu(page: Page) {
+  await page.getByRole("button", { name: "메뉴" }).click();
+  return page.getByRole("dialog", { name: "메뉴" });
+}
+
+/** 메뉴를 열어 항목을 누른다. */
+async function choose(page: Page, item: string) {
+  const menu = await openMenu(page);
+  await menu.getByRole("button", { name: item, exact: true }).click();
 }
 
 function signedIn(): HubState {
@@ -35,7 +47,7 @@ test.describe("로그인", () => {
   }) => {
     const hub = await open(page);
 
-    await page.getByRole("button", { name: "로그인", exact: true }).click();
+    await choose(page, "로그인");
     const popup = page.getByRole("dialog", { name: "로그인" });
     // 로그인 전에 무엇이 서버로 가는지 먼저 알린다.
     await expect(popup.getByText(/목표 달성률/)).toBeVisible();
@@ -46,31 +58,31 @@ test.describe("로그인", () => {
     await expect(
       popup.getByText("브라우저에서 로그인을 마쳐 주세요."),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "로그인 중…" }),
-    ).toBeVisible();
     expect(hub.requests).toContain("POST /api/account/login");
     expect(hub.bodies.at(-1)).toEqual({ provider: "google" });
 
+    // 팝업을 닫아도 메뉴가 로그인 중이라고 알리고, 누르면 같은 안내(취소)로 돌아간다.
+    await page.keyboard.press("Escape");
+    await choose(page, "로그인 중…");
     await popup.getByRole("button", { name: "취소" }).click();
 
     await expect(
-      page.getByRole("button", { name: "로그인", exact: true }),
+      popup.getByRole("button", { name: "Google 계정으로 계속하기" }),
     ).toBeVisible();
     expect(hub.requests).toContain("DELETE /api/account/login");
   });
 
-  test("브라우저에서 로그인을 마치면 이메일이 보이고, 어떤 목표를 서버에 넘길지 묻는 창이 열린다", async ({
+  test("브라우저에서 로그인을 마치면 어떤 목표를 서버에 넘길지 묻는 창이 열리고, 메뉴에 이메일이 보인다", async ({
     page,
   }) => {
     const hub = await open(page);
-    await page.getByRole("button", { name: "로그인", exact: true }).click();
-    await page
-      .getByRole("dialog", { name: "로그인" })
+    await choose(page, "로그인");
+    const popup = page.getByRole("dialog", { name: "로그인" });
+    await popup
       .getByRole("button", { name: "Google 계정으로 계속하기" })
       .click();
     await expect(
-      page.getByRole("button", { name: "로그인 중…" }),
+      popup.getByText("브라우저에서 로그인을 마쳐 주세요."),
     ).toBeVisible();
 
     hub.state.account = {
@@ -81,7 +93,8 @@ test.describe("로그인", () => {
     };
     await page.clock.runFor(LOGIN_POLL_MS);
 
-    await expect(page.getByText(EMAIL)).toBeVisible();
+    // 로그인 팝업은 닫히고 동기화 선택 창이 열린다.
+    await expect(popup).toHaveCount(0);
     const dialog = page.getByRole("dialog", { name: "목표 동기화" });
     await expect(dialog.getByText("공부")).toBeVisible();
     await dialog.getByRole("button", { name: "동기화 시작" }).click();
@@ -90,6 +103,29 @@ test.describe("로그인", () => {
     await expect
       .poll(() => hub.bodies.at(-1))
       .toMatchObject({ accepted: ["upload:1"], email: EMAIL });
+    await page.keyboard.press("Escape"); // 결과를 알린 창을 닫는다
+    await expect(dialog).toHaveCount(0);
+    await expect((await openMenu(page)).getByText(EMAIL)).toBeVisible();
+  });
+
+  test("메뉴를 연 채로 로그인이 끝나면 메뉴가 그 자리에서 로그인 후로 바뀐다", async ({
+    page,
+  }) => {
+    const hub = await open(page);
+    const menu = await openMenu(page);
+    await expect(menu.getByRole("button", { name: "로그인" })).toBeVisible();
+
+    hub.state.account = {
+      signedIn: true,
+      email: EMAIL,
+      login: "idle",
+      syncEnabled: true,
+    };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+    await expect(menu.getByText(EMAIL)).toBeVisible();
+    await expect(menu.getByRole("button", { name: "로그아웃" })).toBeVisible();
+    await expect(menu.getByRole("button", { name: "로그인" })).toHaveCount(0);
   });
 
   test("이미 로그인한 채로 앱을 열면 동기화 선택 창을 다시 묻지 않는다", async ({
@@ -97,20 +133,22 @@ test.describe("로그인", () => {
   }) => {
     await open(page, signedIn());
 
-    await expect(page.getByText(EMAIL)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect((await openMenu(page)).getByText(EMAIL)).toBeVisible();
   });
 });
 
-test.describe("계정 메뉴", () => {
-  /** 계정 메뉴를 열어 항목을 누른다. */
-  async function choose(page: Page, item: string) {
-    await page.getByRole("button", { name: "계정 메뉴" }).click();
-    await page
-      .getByRole("dialog", { name: "계정 메뉴" })
-      .getByRole("button", { name: item })
-      .click();
-  }
+test.describe("로그인 뒤 메뉴", () => {
+  test("로그인 전에는 목표 동기화가 메뉴에 없다", async ({ page }) => {
+    await open(page);
+    const menu = await openMenu(page);
+
+    await expect(menu.getByRole("heading", { name: "계정" })).toBeVisible();
+    await expect(menu.getByRole("heading", { name: "목표" })).toHaveCount(0);
+    await expect(menu.getByRole("button", { name: "목표 동기화" })).toHaveCount(
+      0,
+    );
+  });
 
   test("목표 동기화는 서버에 넘길 목표를 고르는 창을 연다", async ({
     page,
@@ -145,20 +183,21 @@ test.describe("계정 메뉴", () => {
     await expect
       .poll(() => hub.bodies.at(-1))
       .toEqual({ email: EMAIL, session: "session-1" });
+    await page.keyboard.press("Escape"); // 결과를 알린 창을 닫는다
+    await expect(dialog).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "로그인", exact: true }),
+      (await openMenu(page)).getByRole("button", { name: "로그인" }),
     ).toBeVisible();
   });
 
   test("로그아웃하면 로그인 전으로 돌아간다", async ({ page }) => {
     const hub = await open(page, signedIn());
 
-    await page.getByRole("button", { name: "로그아웃" }).click();
+    await choose(page, "로그아웃");
 
-    await expect(
-      page.getByRole("button", { name: "로그인", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByText(EMAIL)).toHaveCount(0);
-    expect(hub.requests).toContain("POST /api/account/logout");
+    await expect.poll(() => hub.requests).toContain("POST /api/account/logout");
+    const menu = await openMenu(page);
+    await expect(menu.getByRole("button", { name: "로그인" })).toBeVisible();
+    await expect(menu.getByText(EMAIL)).toHaveCount(0);
   });
 });

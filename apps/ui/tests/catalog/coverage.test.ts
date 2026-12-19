@@ -15,7 +15,8 @@ const ENTRIES = join(SRC, "catalog", "entries");
 const NOT_IN_CATALOG: Record<string, string> = {
   "common/Form":
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
-  "account/AccountMenu": "로그인 상태 저장소(hub)를 읽는다 — 화면 시험이 본다",
+  "account/AccountMenu":
+    "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
   "account/DevicesDialog":
     "hub에 기기 목록을 묻는 모달(1.0.0 #7에서 다시 만든다)",
   "goals/GoalConnections":
