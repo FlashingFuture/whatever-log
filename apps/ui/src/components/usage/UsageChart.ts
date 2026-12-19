@@ -25,7 +25,7 @@ export function createUsageChart(
 
 /**
  * 칸 사이 간격과 칸 폭.
- * - regular: 넓은 칸(이름·아이콘·시간이 들어가는 홈·목표 개요). 넘치면 옆으로 스크롤한다.
+ * - regular: 넓은 칸(이름·아이콘·시간이 들어가는 목표 화면). 넘치면 옆으로 스크롤한다.
  * - compact: 좁은 칸(라벨 한 줄만 있는 프로세스 상세의 시간 칸). 칸이 화면 폭을 나눠 가져 한 눈에 들어온다.
  */
 export type ColumnSpacing = "regular" | "compact";
@@ -34,7 +34,7 @@ export interface ColumnChartOptions {
   spacing?: ColumnSpacing;
 }
 
-/** 이미 만든 칸들을 범례와 함께 한 줄로 늘어놓는다(홈·목표 개요·프로세스 상세가 같이 쓴다). 칸이 없으면 emptyText를 보인다. */
+/** 이미 만든 칸들을 범례와 함께 한 줄로 늘어놓는다(목표 화면·프로세스 상세가 같이 쓴다). 칸이 없으면 emptyText를 보인다. */
 export function createColumnChart(
   columns: readonly HTMLElement[],
   emptyText: string,

@@ -27,7 +27,7 @@ export interface UsageSummaryProps {
   selectedGoalId: number | null;
   /** 관리 링크("목표 프로세스 관리")를 눌렀다. */
   onManageGoals: () => void;
-  /** 관리 링크의 글자. 홈은 "목표 프로세스 관리", 목표 개요는 "프로세스 연결 관리". */
+  /** 관리 링크의 글자. 목표 전체는 "목표 프로세스 관리"(기본), 목표 하나는 "연결 관리". */
   manageLabel?: string;
 }
 

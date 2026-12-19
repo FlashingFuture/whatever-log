@@ -10,6 +10,8 @@
 export type Route =
   | { name: "home" }
   | { name: "process"; process: string }
+  // 목표 화면: 목표 전체(goals)와 목표 하나(goal)가 같은 화면이고 캐러셀로 오간다(docs/ui.md "화면").
+  | { name: "goals" }
   | { name: "goal"; goalId: number }
   // 하루 보고서. day가 null이면 가장 최근에 볼 수 있는 날(어제).
   | { name: "report"; day: string | null };
@@ -37,6 +39,7 @@ export interface RouteSpec<N extends RouteName> {
 export const HOME: Route = { name: "home" };
 
 const PROCESS_PREFIX = "#/process/";
+const GOALS_ROOT = "#/goals";
 const GOAL_PREFIX = "#/goal/";
 // 목표 id는 양의 정수(서버가 SQLite 정수로 준다). 문자열이 `12abc`나 `0012` 같은 모양이면 같은 목표의 다른 주소가 생기므로 정규형만 받는다.
 const GOAL_ID = /^[1-9]\d{0,8}$/;
@@ -82,6 +85,13 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     back: true,
     section: "usage",
   },
+  // 목표 화면은 탭으로 오가는 최상위 화면이다. 홈 탭을 새로 만들기 전까지(#3 4단계) 홈 주소도 같은 화면(목표 전체)을 그린다.
+  goals: {
+    parse: (hash) => (hash === GOALS_ROOT ? { name: "goals" } : null),
+    href: () => GOALS_ROOT,
+    back: false,
+    section: "usage",
+  },
   goal: {
     parse: (hash) => {
       if (!hash.startsWith(GOAL_PREFIX)) {
@@ -91,7 +101,7 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
       return GOAL_ID.test(raw) ? { name: "goal", goalId: Number(raw) } : null;
     },
     href: (route) => `${GOAL_PREFIX}${route.goalId}`,
-    back: true,
+    back: false,
     section: "usage",
   },
   // 보고서는 상단 막대의 탭으로 오가는 최상위 화면이다(홈과 같다).

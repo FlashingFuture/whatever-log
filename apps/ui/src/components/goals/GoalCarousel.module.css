@@ -1,4 +1,4 @@
-/* 홈 맨 위의 목표 캐러셀의 가운데 칸(이름). 단추 둘과 줄의 틀은 common/TripleNav가 그린다. */
+/* 목표 화면 맨 위의 목표 캐러셀의 가운데 칸(이름). 단추 둘과 줄의 틀은 common/TripleNav가 그린다. */
 .carousel {
   /* 구간 이동 줄의 왼쪽 조각(PeriodView의 leading). 화살표(바깥)·이웃 글자·이름이 한 줄에 들어가게 요약 칸(16rem)보다 조금 넓다. */
   flex: 0 1 18rem;
@@ -12,7 +12,7 @@
   min-width: 0;
   display: flex;
 }
-/* 가운데 칸(이름). 목표 하나를 보는 중이면 링크(.link), 목표 전체면 그냥 글자(.plain)다. */
+/* 가운데 칸(이름). */
 .center {
   flex: 1;
   min-width: 0;
@@ -20,19 +20,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
   text-align: center;
-}
-.plain {
-  cursor: default;
-}
-.link {
-  cursor: pointer;
-}
-.link:hover {
-  background: var(--color-track);
 }
 .name {
   max-width: 100%;

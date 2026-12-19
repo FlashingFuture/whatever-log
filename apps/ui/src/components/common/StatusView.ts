@@ -12,8 +12,8 @@ export type StatusViewProps =
       state: "empty";
       /** 비어 있는 이유와 다음에 할 일을 알리는 글. */
       text: string;
-      /** 다음 단계로 이어 주는 버튼. */
-      action: { label: string; onClick: () => void };
+      /** 다음 단계로 이어 주는 버튼. 주기 갱신으로 다시 그려지는 자리면 focusKey를 줘 포커스가 이어지게 한다(PeriodView의 data-focus-key). */
+      action: { label: string; onClick: () => void; focusKey?: string };
     }
   | {
       state: "error";
@@ -49,14 +49,18 @@ function loadingView(text: string): HTMLElement {
 
 function emptyView(
   text: string,
-  action: { label: string; onClick: () => void },
+  action: { label: string; onClick: () => void; focusKey?: string },
 ): HTMLElement {
   const root = document.createElement("div");
   root.className = styles.empty;
-  root.append(
-    statusText(text),
-    createButton({ label: action.label, onClick: () => action.onClick() }),
-  );
+  const button = createButton({
+    label: action.label,
+    onClick: () => action.onClick(),
+  });
+  if (action.focusKey !== undefined) {
+    button.dataset.focusKey = action.focusKey;
+  }
+  root.append(statusText(text), button);
   return root;
 }
 

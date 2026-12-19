@@ -29,6 +29,20 @@ export function isOnCarousel(period: PeriodLike, today: string): boolean {
   return periodStatus(period, today) !== "ended";
 }
 
+/**
+ * 목표 화면 캐러셀에 둘 목표들(받은 순서 그대로): 종료되지 않은 목표와, 지금 고른 목표(종료됐어도). 종료된 목표도 주소나 목표 관리 목록으로
+ * 열 수 있고, 연 동안은 캐러셀에서 그 목표를 보여야 한다 — 다른 목표로 넘기면 빠진다.
+ */
+export function carouselGoals<T extends PeriodLike & { id: number }>(
+  goals: readonly T[],
+  selectedId: number | null,
+  today: string,
+): T[] {
+  return goals.filter(
+    (goal) => goal.id === selectedId || isOnCarousel(goal, today),
+  );
+}
+
 /** 오늘(이 PC의 로컬 날짜, `YYYY-MM-DD`). */
 export function todayText(now: Date = new Date()): string {
   return localDay(now);

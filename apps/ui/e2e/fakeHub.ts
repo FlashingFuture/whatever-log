@@ -62,8 +62,17 @@ export interface RuleRow {
   enabled: boolean;
 }
 
+/** 로그인 상태(`GET /api/account`의 바뀌는 칸). 로그인 시작은 pending으로 두고, 시험이 signedIn을 켜서 "브라우저에서 마쳤다"를 흉내 낸다. */
+export interface AccountRow {
+  signedIn: boolean;
+  email: string | null;
+  login: "idle" | "pending" | "failed";
+  syncEnabled: boolean;
+}
+
 /** 가짜 hub의 상태. 시험이 필요한 만큼만 바꾼다. */
 export interface HubState {
+  account: AccountRow;
   processes: ProcessRow[];
   goals: GoalRow[];
   /** 오늘의 알림(홈 카드). */
@@ -84,6 +93,12 @@ export interface HubState {
 
 export function defaultState(): HubState {
   return {
+    account: {
+      signedIn: false,
+      email: null,
+      login: "idle",
+      syncEnabled: false,
+    },
     processes: [
       { process: "Code.exe", active_seconds: 3600 },
       { process: "chrome.exe", active_seconds: 1800 },
@@ -221,16 +236,45 @@ function goalList(state: HubState) {
   };
 }
 
-const ACCOUNT = {
-  available: true,
-  signed_in: false,
-  email: null,
-  login: { state: "idle", message: null },
-  providers: [{ id: "google", label: "Google" }],
-  sync_enabled: false,
-  session: null,
-  deletion_uncertain: false,
-};
+function account(state: HubState) {
+  const row = state.account;
+  return {
+    available: true,
+    signed_in: row.signedIn,
+    email: row.signedIn ? row.email : null,
+    login: {
+      state: row.signedIn ? "idle" : row.login,
+      message: row.login === "failed" ? "로그인하지 못했어요." : null,
+    },
+    providers: [{ id: "google", label: "Google" }],
+    sync_enabled: row.signedIn && row.syncEnabled,
+    session: row.signedIn ? "session-1" : null,
+    deletion_uncertain: false,
+  };
+}
+
+/** 로그인 직후 확인 창의 계획: 이 PC의 목표마다 "올리기" 한 줄. */
+function syncPlan(state: HubState) {
+  return {
+    email: state.account.email,
+    session: "session-1",
+    enabled: state.account.syncEnabled,
+    items: state.goals.map((goal) => ({
+      key: `upload:${goal.id}`,
+      kind: "upload",
+      name: goal.name,
+      daily_target_minutes: goal.target_minutes,
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      local_daily_target_minutes: null,
+      local_weekdays: null,
+      start_date: null,
+      end_date: null,
+      local_start_date: null,
+      local_end_date: null,
+      declined: false,
+    })),
+  };
+}
 
 const UPDATE = {
   supported: false,
@@ -329,7 +373,8 @@ function answer(state: HubState, url: URL): unknown | undefined {
     return { processes: state.processes.map((row) => row.process) };
   if (path === "/api/tracked-sites") return { sites: [] };
   if (path === "/api/browsers") return { browsers: ["chrome.exe"] };
-  if (path === "/api/account") return ACCOUNT;
+  if (path === "/api/account") return account(state);
+  if (path === "/api/sync/plan") return syncPlan(state);
   if (path === "/api/sync/status")
     return {
       enabled: false,
@@ -418,7 +463,7 @@ export async function installFakeHub(
   return { state, requests, bodies };
 }
 
-/** 본문으로 답하는 쓰기(보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지는 본문 없이(204). */
+/** 본문으로 답하는 쓰기(목표 수정·알림 규칙·보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지(목표 삭제 등)는 본문 없이(204). */
 function write(
   state: HubState,
   method: string,
@@ -443,6 +488,34 @@ function write(
     return (goalList(state).goals as { id: number }[]).find(
       (item) => item.id === Number(goal[1]),
     );
+  }
+  if (path === "/api/account/login") {
+    // 시작하면 브라우저에서 마치기를 기다리고(pending), 취소하면 처음으로.
+    state.account.login = method === "POST" ? "pending" : "idle";
+    return account(state);
+  }
+  if (method === "POST" && path === "/api/account/logout") {
+    state.account = { ...state.account, signedIn: false, login: "idle" };
+    return { ...account(state), revoked_on_server: true };
+  }
+  if (method === "POST" && path === "/api/account/delete") {
+    state.account = { ...state.account, signedIn: false, login: "idle" };
+    return { ...account(state), deleted_on_server: true };
+  }
+  if (method === "POST" && path === "/api/sync/apply") {
+    state.account.syncEnabled = true;
+    const accepted = (body as { accepted: string[] }).accepted;
+    return {
+      uploaded: accepted.length,
+      merged: 0,
+      downloaded: 0,
+      kept_local: 0,
+      errors: [],
+    };
+  }
+  if (method === "DELETE" && goal) {
+    state.goals = state.goals.filter((item) => item.id !== Number(goal[1]));
+    return undefined;
   }
   const newRule = /^\/api\/goals\/(\d+)\/alerts$/.exec(path);
   if (method === "POST" && newRule) {

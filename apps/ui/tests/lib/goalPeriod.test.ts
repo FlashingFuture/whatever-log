@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   addDays,
+  carouselGoals,
   describePeriod,
   formatDayText,
   isOnCarousel,
@@ -29,11 +30,24 @@ test("기간이 한쪽만 있으면(서버가 거르는 값) 기간 없음으로
   );
 });
 
-test("홈 캐러셀에는 종료된 목표만 빠진다", () => {
+test("캐러셀에는 종료된 목표만 빠진다", () => {
   assert.equal(isOnCarousel(NONE, "2026-12-01"), true);
   assert.equal(isOnCarousel(PERIOD, "2026-11-09"), true); // 곧 시작할 목표는 둔다
   assert.equal(isOnCarousel(PERIOD, "2026-11-11"), true);
   assert.equal(isOnCarousel(PERIOD, "2026-11-13"), false);
+});
+
+test("목표 화면 캐러셀: 종료된 목표는 빠지되, 지금 고른 목표는 종료됐어도 남는다(순서는 그대로)", () => {
+  const goals = [
+    { id: 1, ...NONE },
+    { id: 2, ...PERIOD },
+    { id: 3, ...NONE },
+  ];
+  const ids = (selected: number | null) =>
+    carouselGoals(goals, selected, "2026-11-13").map((goal) => goal.id);
+  assert.deepEqual(ids(null), [1, 3]);
+  assert.deepEqual(ids(1), [1, 3]);
+  assert.deepEqual(ids(2), [1, 2, 3]);
 });
 
 test("날짜 글자는 올해면 월·일만, 다른 해면 연도까지 보인다", () => {

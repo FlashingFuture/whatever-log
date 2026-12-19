@@ -2,7 +2,6 @@
   composes: muted from "../../styles/shared.module.css";
   margin: 0;
 }
-.detail,
 .confirm {
   display: flex;
   flex-direction: column;

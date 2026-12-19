@@ -134,3 +134,42 @@ test("틀린 보고서 날짜는 홈이 아니라 가장 최근 보고서로", (
     assert.deepEqual(parseRoute(hash), { name: "report", day: null }, hash);
   }
 });
+
+test("replaceRoute는 지금 기록의 주소만 바꾸고(기록·깊이·스크롤은 그대로) 화면에 알리지 않는다", async () => {
+  const globals = globalThis as Record<string, unknown>;
+  const { onRouteChange, replaceRoute } = await import(
+    "../../src/router/router.ts"
+  );
+  const calls: { state: unknown; url: string }[] = [];
+  const fakeWindow = {
+    location: { hash: "#/goals" },
+    history: {
+      state: { depth: 2, scrollY: 40 } as object | null,
+      replaceState(state: object | null, _title: string, url: string) {
+        calls.push({ state, url });
+        fakeWindow.location.hash = url;
+      },
+      pushState() {
+        throw new Error("기록을 늘리지 않는다");
+      },
+    },
+    addEventListener() {},
+  };
+  globals.window = fakeWindow;
+  let notified = 0;
+  const stop = onRouteChange(() => {
+    notified += 1;
+  });
+  try {
+    replaceRoute({ name: "goal", goalId: 3 });
+    replaceRoute({ name: "goal", goalId: 3 }); // 같은 주소면 아무것도 하지 않는다
+
+    assert.deepEqual(calls, [
+      { state: { depth: 2, scrollY: 40 }, url: "#/goal/3" },
+    ]);
+    assert.equal(notified, 0);
+  } finally {
+    stop();
+    delete globals.window;
+  }
+});

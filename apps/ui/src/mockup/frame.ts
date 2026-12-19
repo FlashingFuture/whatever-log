@@ -70,7 +70,8 @@ export function frame(
   tabs.className = styles.tabs;
   tabs.setAttribute("aria-label", "화면");
   const home = link("홈", "?screen=home", styles.tab);
-  const goals = link("목표", "?screen=goal-a", styles.tab);
+  // 목표 화면은 앱으로 옮겼다(시안에서 지웠다) — 개발 서버의 앱 화면으로 간다(hub가 떠 있어야 내용이 보인다).
+  const goals = link("목표", "./#/goals", styles.tab);
   (tab === "home" ? home : goals).setAttribute("aria-current", "page");
   tabs.append(home, goals);
   const chip = document.createElement("span");

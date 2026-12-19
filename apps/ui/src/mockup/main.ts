@@ -3,16 +3,12 @@
 
 import "../styles/global.css";
 import { frame } from "./frame";
-import { goalScreen, type Layout } from "./goal";
 import { homeScreen } from "./home";
 import styles from "./Mockup.module.css";
 
 const SCREENS: { id: string; title: string }[] = [
   { id: "home", title: "홈 (오늘 현황)" },
   { id: "menu", title: "햄버거 메뉴 열림" },
-  { id: "goal-a", title: "목표 — A안 아래로 이어 붙이기" },
-  { id: "goal-b", title: "목표 — B안 구역 탭" },
-  { id: "goal-c", title: "목표 — C안 오른쪽 칸" },
 ];
 
 function index(): HTMLElement {
@@ -36,21 +32,6 @@ function render(root: Element, screen: string | null): void {
     root.replaceChildren(
       frame("home", homeScreen(), { menuOpen: screen === "menu" }),
     );
-    return;
-  }
-  const layout = screen?.match(/^goal-([abc])$/)?.[1] as Layout | undefined;
-  if (layout) {
-    let destroyPrevious = (): void => {};
-    const draw = (selectedId: number | null): void => {
-      // 앞 화면의 구간 보기(15초 갱신·키보드 리스너)를 먼저 멈춘다 — 목표를 넘길 때마다 쌓이지 않게.
-      destroyPrevious();
-      const screen = goalScreen(layout, selectedId, draw);
-      destroyPrevious = screen.destroy;
-      const main = document.createElement("main");
-      main.append(...screen.nodes);
-      root.replaceChildren(frame("goals", [main]));
-    };
-    draw(1);
     return;
   }
   root.replaceChildren(index());
