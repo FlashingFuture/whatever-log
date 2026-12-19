@@ -275,6 +275,57 @@ test.describe("목표 화면", () => {
   });
 });
 
+test.describe("목표 화면의 보고서", () => {
+  const YESTERDAY = "GET /api/daily-reports/2026-12-07";
+
+  test("오늘을 보면 오른쪽 아래에 어제 보고서(이 PC)가 있고, 15초 갱신마다 다시 묻지 않으며, 보고서 화면으로 간다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    const report = page.getByRole("region", { name: "보고서" });
+
+    await expect(
+      report.getByRole("heading", { name: "어제 · 12월 7일 보고서 (이 PC)" }),
+    ).toBeVisible();
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toBeVisible();
+
+    const usageCalls = hub.requests.filter(
+      (r) => r === "GET /api/usage",
+    ).length;
+    await page.clock.runFor(15_000);
+    await expect
+      .poll(() => hub.requests.filter((r) => r === "GET /api/usage").length)
+      .toBeGreaterThan(usageCalls);
+    expect(hub.requests.filter((r) => r === YESTERDAY)).toHaveLength(1);
+
+    await report.getByRole("link", { name: "보고서 화면에서 보기" }).click();
+    expect(new URL(page.url()).hash).toBe("#/report/2026-12-07");
+  });
+
+  test("목표 전체에서는 그날의 모든 목표 칸을, 지난 날을 고르면 그날 보고서를 보인다", async ({
+    page,
+  }) => {
+    await open(page, "#/goals");
+    const report = page.getByRole("region", { name: "보고서" });
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toBeVisible();
+
+    // 구간을 하루씩 앞으로: 12월 7일(어제 보고서 그대로) → 12월 6일(보고서 없는 날).
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      report.getByRole("heading", { name: "어제 · 12월 7일 보고서 (이 PC)" }),
+    ).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      report.getByRole("heading", { name: "12월 6일 (일) 보고서 (이 PC)" }),
+    ).toBeVisible();
+    await expect(report.getByText("이날은 보고서가 없어요.")).toBeVisible();
+  });
+});
+
 test.describe("프로세스 상세", () => {
   test("칸별 차트를 보이고, 실행 목록에서 숨기면 저장한다", async ({
     page,

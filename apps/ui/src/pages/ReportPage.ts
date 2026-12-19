@@ -14,6 +14,7 @@ import { createReportCard } from "../components/report/ReportCard";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../lib/errorText";
 import {
   dayNavigation,
+  REPORT_STATUS_TEXT,
   referenceLines,
   reportDayTitle,
   yesterdayOf,
@@ -25,18 +26,6 @@ import styles from "./ReportPage.module.css";
 
 /** 참고 줄(모든 기기 합계)은 덤이다 — 이만큼만 기다리고 늦으면 보고서를 먼저 그린다(docs/ui.md 10). */
 const REFERENCE_WAIT_MS = 300;
-
-/** 그날에 보고서가 없을 때의 안내. */
-const STATUS_TEXT: Record<
-  Exclude<DailyReportDay["status"], "ready">,
-  string
-> = {
-  none: "이날은 보고서가 없어요. 기간 안이고 프로세스나 사이트를 연결한 목표가 있던 날에만 보고서를 써요.",
-  not_ready:
-    "어제 보고서는 오늘 00:05부터 볼 수 있어요. 어제의 마지막 기록이 다 쓰일 때까지 조금만 기다려 주세요.",
-  out_of_range:
-    "이날은 보고서를 쓰지 않아요. 지난 60일 안의 날(어제까지)만 열 수 있어요.",
-};
 
 /**
  * 하루 보고서 화면(`#/report/<날짜>`, 날짜가 없으면 어제): 날짜 이동, 목표마다의 칸, 회고. 보고서는 hub가 작성한 그대로 보이고 바뀌지 않는다 —
@@ -136,7 +125,7 @@ export function mountReportPage(
       const notice = document.createElement("p");
       notice.className = styles.notice;
       notice.textContent =
-        STATUS_TEXT[result.status === "ready" ? "none" : result.status];
+        REPORT_STATUS_TEXT[result.status === "ready" ? "none" : result.status];
       body.replaceChildren(notice);
       return;
     }

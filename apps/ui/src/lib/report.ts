@@ -3,6 +3,31 @@
 
 import { formatDayText } from "./goalPeriod.ts";
 import { localDay } from "./goalSelection.ts";
+import type { Period } from "./period.ts";
+
+/** 그날에 보고서가 없을 때의 안내(hub의 status마다). 보고서 화면과 목표 화면의 보고서 자리가 같이 쓴다. */
+export const REPORT_STATUS_TEXT: Record<
+  "none" | "not_ready" | "out_of_range",
+  string
+> = {
+  none: "이날은 보고서가 없어요. 기간 안이고 프로세스나 사이트를 연결한 목표가 있던 날에만 보고서를 써요.",
+  not_ready:
+    "어제 보고서는 오늘 00:05부터 볼 수 있어요. 어제의 마지막 기록이 다 쓰일 때까지 조금만 기다려 주세요.",
+  out_of_range:
+    "이날은 보고서를 쓰지 않아요. 지난 60일 안의 날(어제까지)만 열 수 있어요.",
+};
+
+/**
+ * 목표 화면의 보고서 자리가 보일 날: 일 구간이면 오늘을 보는 중엔 **어제**(오늘 것은 다음 날 00:05에 생긴다), 지난 날을 고르면 그날.
+ * 주·월 구간이면 null — 구간 보고서는 아직 없다(docs/versions/1.0.0.md "목표 화면의 보고서").
+ */
+export function goalScreenReportDay(period: Period, now: Date): string | null {
+  if (period.unit !== "day") {
+    return null;
+  }
+  const day = localDay(period.start);
+  return day === localDay(now) ? yesterdayOf(now) : day;
+}
 
 /** 회고 글자 수의 상한(서버 규칙과 같다 — 넘으면 서버가 거절한다). */
 export const MAX_REFLECTION_LENGTH = 2000;

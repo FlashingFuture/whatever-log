@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   dayNavigation,
   formatReportMinutes,
+  goalScreenReportDay,
   NOTE_INCOMPLETE,
   NOTE_LOCAL,
   referenceLines,
@@ -148,5 +149,31 @@ test("홈 카드의 보고서 알림 한 줄", () => {
   assert.match(
     reportSettingText({ enabled: false, send_time: "09:00" }),
     /^꺼져 있어요/,
+  );
+});
+
+test("목표 화면의 보고서 날: 오늘을 보면 어제, 지난 날이면 그날, 주·월이면 없다", () => {
+  const now = new Date(2026, 11, 8, 14, 0);
+  const day = (y: number, m: number, d: number) => ({
+    unit: "day" as const,
+    start: new Date(y, m, d),
+    end: new Date(y, m, d + 1),
+  });
+  assert.equal(goalScreenReportDay(day(2026, 11, 8), now), "2026-12-07");
+  assert.equal(goalScreenReportDay(day(2026, 11, 5), now), "2026-12-05");
+  assert.equal(
+    goalScreenReportDay(day(2026, 0, 1), new Date(2026, 0, 1)),
+    "2025-12-31",
+  );
+  assert.equal(
+    goalScreenReportDay(
+      {
+        unit: "week",
+        start: new Date(2026, 11, 7),
+        end: new Date(2026, 11, 14),
+      },
+      now,
+    ),
+    null,
   );
 });
