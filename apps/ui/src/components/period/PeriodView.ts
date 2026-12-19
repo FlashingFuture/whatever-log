@@ -46,8 +46,13 @@ export interface PeriodViewProps {
 
 export interface PeriodView {
   element: HTMLElement;
-  /** 화면을 가리지 않고 조용히 다시 불러온다(목표가 바뀐 뒤 등). */
+  /** 화면을 가리지 않고 조용히 다시 불러온다(목표가 바뀐 뒤 등). 조회가 진행 중이면 끝난 뒤에 한 번 더 부른다. */
   refresh: () => void;
+  /**
+   * 보여 줄 것이 바뀌었다(목표 화면에서 고른 목표·구역을 바꿨다) — 진행 중인 조회의 응답은 버리고 바로 다시 불러온다. 보이던 내용은
+   * 새 내용이 올 때까지 그대로 둔다(넘길 때마다 "불러오는 중"으로 깜박이지 않게). 실패하면 오류를 보인다(사용자가 일으킨 동작이다).
+   */
+  reload: () => void;
   /** 타이머·키보드 리스너·열린 팝업을 정리한다. 화면을 떠날 때 부른다. */
   destroy: () => void;
 }
@@ -202,7 +207,7 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     restoreFocus(controls, focusKey);
   }
 
-  function load({ isBackgroundRefresh = false } = {}): void {
+  function load({ isBackgroundRefresh = false, quiet = false } = {}): void {
     if (isBackgroundRefresh && latestPending) {
       refreshQueued = true;
       return;
@@ -210,7 +215,7 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     refreshQueued = false;
     const requestId = ++latestRequestId;
     latestPending = true;
-    if (!isBackgroundRefresh) {
+    if (!isBackgroundRefresh && !quiet) {
       content.replaceChildren(createStatusView({ state: "loading" }));
     }
 
@@ -297,6 +302,9 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     element,
     refresh() {
       load({ isBackgroundRefresh: true });
+    },
+    reload() {
+      load({ quiet: true });
     },
     destroy() {
       destroyed = true;

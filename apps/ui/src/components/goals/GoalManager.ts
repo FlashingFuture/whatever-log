@@ -7,6 +7,7 @@ import {
   updateGoal,
 } from "../../api";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import type { SerialQueue } from "../../lib/serialQueue";
 import { createButton } from "../common/Button";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
@@ -36,8 +37,10 @@ export interface GoalManagerProps {
   onOpenGoal: (goal: Goal) => void;
   /** 목표를 만들었다. 모달을 닫고 이 함수에 맡긴다(목표 화면이 새 목표를 고르고 연결 구역을 연다 — 만든 다음 할 일은 연결이다). */
   onCreated: (goal: Goal) => void;
-  /** 목표를 지웠다(고른 목표였다면 목표 화면이 목표 전체로 돌아간다). */
+  /** 목표를 지웠다(고른 목표였다면 목표 화면이 목표 전체로 돌아간다). 화면을 떠난 뒤(해제)에 끝난 삭제는 알리지 않는다. */
   onDeleted?: (goal: Goal) => void;
+  /** 목표를 고치는 저장들의 줄(목표 화면의 연결 구역과 같이 쓴다 — 겹쳐 보내 서로의 값을 되돌리지 않게). */
+  saves: SerialQueue;
   /** 모달이 닫혔다(어떤 방식으로든). 열었던 버튼으로 포커스를 돌려주는 데 쓴다. */
   onClose?: () => void;
 }
@@ -151,16 +154,23 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
         onSubmit: async (input: GoalInput) => {
           // 저장 중에 다른 화면으로 옮겼다면(뒤로 가기, 닫기) 저장은 그대로 반영하되 화면은 바꾸지 않는다.
           if (goal) {
-            // 폼은 연결(프로세스·사이트)을 고치지 않는다. 폼을 연 뒤 연결 구역에서 바꾼 연결을 되돌리지 않게, 연결은 저장 직전의 최신 값을 쓴다.
-            const latest = (await fetchGoals()).find(
-              (candidate) => candidate.id === goal.id,
-            );
-            await updateGoal(
-              goal.id,
-              latest
-                ? { ...input, processes: latest.processes, sites: latest.sites }
-                : input,
-            );
+            // 폼은 연결(프로세스·사이트)을 고치지 않는다. 폼을 연 뒤 연결 구역에서 바꾼 연결을 되돌리지 않게, 연결은 저장 직전의 최신 값을 쓴다
+            // — 연결 구역의 저장과 같은 줄에서 읽고 써서, 진행 중인 연결 저장이 끝난 뒤의 값을 읽는다.
+            await props.saves(async () => {
+              const latest = (await fetchGoals()).find(
+                (candidate) => candidate.id === goal.id,
+              );
+              await updateGoal(
+                goal.id,
+                latest
+                  ? {
+                      ...input,
+                      processes: latest.processes,
+                      sites: latest.sites,
+                    }
+                  : input,
+              );
+            });
             notifyChange();
             if (id === sceneId) {
               back();
@@ -199,7 +209,9 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
         deleteGoal(goal.id)
           .then(() => {
             notifyChange();
-            props.onDeleted?.(goal);
+            if (!destroyed) {
+              props.onDeleted?.(goal);
+            }
             if (id === sceneId) {
               back();
             }

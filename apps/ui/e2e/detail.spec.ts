@@ -151,6 +151,88 @@ test.describe("목표 화면", () => {
     expect(new URL(page.url()).hash).toBe("#/goals");
     await expect(page.getByRole("group", { name: "목표 구역" })).toHaveCount(0);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
+    // 목표 전체를 지나 다시 목표로 와도 보던 구역(알림)이 열린다.
+    await page.getByRole("button", { name: /^다음 목표/ }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "공부" }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("group", { name: "목표 구역" })
+        .getByRole("button", { name: "알림" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "알림 추가" })).toBeVisible();
+  });
+
+  test("연결 구역을 연 채 목표 이름을 고친 뒤 연결해도 고친 이름이 되돌아가지 않는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await openPart(page, "연결");
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "공부 고치기" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("이름").fill("독서");
+    await dialog.getByRole("button", { name: "저장" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "독서" }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "chrome.exe 연결", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결 해제" }),
+    ).toBeVisible();
+    expect(hub.bodies.at(-1)).toMatchObject({
+      name: "독서",
+      processes: expect.arrayContaining(["Code.exe", "chrome.exe"]),
+    });
+  });
+
+  test("구역을 보는 중에 목표가 지워지면(다른 곳에서) 찾을 수 없다고 알린다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await openPart(page, "알림");
+    await expect(page.getByRole("button", { name: "알림 추가" })).toBeVisible();
+
+    hub.state.goals = [];
+    await page.clock.runFor(15_000);
+
+    await expect(page.getByText("목표를 찾을 수 없어요")).toBeVisible();
+    await expect(page.getByRole("button", { name: "알림 추가" })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("group", { name: "목표 구역" })).toHaveCount(0);
+  });
+
+  test("연결이 없으면 '연결하기'로 연결 구역을 열고, 갱신 뒤에도 그 단추에 포커스가 남는다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals[0].processes = [];
+    const hub = await open(page, "#/goal/1", state);
+    const link = page.getByRole("button", { name: "연결하기" });
+    await link.focus();
+
+    const before = hub.requests.filter((r) => r === "GET /api/usage").length;
+    await page.clock.runFor(15_000);
+    await expect
+      .poll(() => hub.requests.filter((r) => r === "GET /api/usage").length)
+      .toBeGreaterThan(before);
+    await page.clock.runFor(1_000);
+    await expect(link).toBeFocused();
+
+    await link.click();
+    await expect(
+      page.getByRole("button", { name: "Code.exe 연결", exact: true }),
+    ).toBeVisible();
   });
 
   test("15초 갱신 뒤에도 목표 줄의 단추와 구역 탭에 포커스가 남는다", async ({
