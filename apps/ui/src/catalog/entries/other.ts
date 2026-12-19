@@ -4,6 +4,7 @@ import type { SyncStatus } from "../../api";
 import { createCalendarPicker } from "../../components/period/CalendarPicker";
 import { createPeriodListPicker } from "../../components/period/PeriodListPicker";
 import { createPeriodView } from "../../components/period/PeriodView";
+import { createGoalReport } from "../../components/report/GoalReport";
 import { createReportCard } from "../../components/report/ReportCard";
 import { createSyncStatusChip } from "../../components/sync/SyncStatusChip";
 import { periodContaining } from "../../lib/period";
@@ -86,6 +87,21 @@ export const PERIOD_ENTRIES: CatalogEntry[] = [
   },
 ];
 
+/** 목표 화면 보고서 자리의 그날 응답(2026-12-07, 목표 "공부" 한 칸). */
+const REPORT_DAY = {
+  day: "2026-12-07",
+  status: "ready" as const,
+  first_day: "2026-10-09",
+  last_day: "2026-12-07",
+  report: {
+    written_at: "2026-12-07T15:05:00+00:00",
+    notified_at: null,
+    reflection: null,
+    reflection_updated_at: null,
+    goals: [REPORT_GOAL],
+  },
+};
+
 export const REPORT_ENTRIES: CatalogEntry[] = [
   {
     id: "report-card",
@@ -110,6 +126,59 @@ export const REPORT_ENTRIES: CatalogEntry[] = [
               },
             }),
           ),
+      },
+    ],
+  },
+  {
+    id: "goal-report",
+    title: "목표 화면의 보고서 자리 (GoalReport)",
+    states: [
+      {
+        name: "어제 · 목표 하나",
+        wide: true,
+        render: () =>
+          createGoalReport({
+            day: "2026-12-07",
+            goalId: 1,
+            now: NOW,
+            state: { kind: "loaded", result: REPORT_DAY },
+          }),
+      },
+      {
+        name: "보고서에 없는 목표",
+        wide: true,
+        render: () =>
+          createGoalReport({
+            day: "2026-12-07",
+            goalId: 2,
+            now: NOW,
+            state: { kind: "loaded", result: REPORT_DAY },
+          }),
+      },
+      {
+        name: "아직 볼 수 없음",
+        wide: true,
+        render: () =>
+          createGoalReport({
+            day: "2026-12-07",
+            goalId: null,
+            now: NOW,
+            state: {
+              kind: "loaded",
+              result: { ...REPORT_DAY, status: "not_ready", report: null },
+            },
+          }),
+      },
+      {
+        name: "받지 못함",
+        wide: true,
+        render: () =>
+          createGoalReport({
+            day: "2026-12-05",
+            goalId: null,
+            now: NOW,
+            state: { kind: "failed" },
+          }),
       },
     ],
   },

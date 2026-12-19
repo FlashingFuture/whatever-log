@@ -1,4 +1,6 @@
 import {
+  type DailyReportDay,
+  fetchDailyReport,
   fetchGoalProgress,
   fetchGoals,
   fetchGoalTotals,
@@ -23,6 +25,10 @@ import { createGoalSettings } from "../components/goals/GoalSettings";
 import { createReportSettingsDialog } from "../components/goals/ReportSettingsDialog";
 import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
+import {
+  createGoalReport,
+  type GoalReportState,
+} from "../components/report/GoalReport";
 import { createGoalTargetColumn } from "../components/usage/GoalTargetColumn";
 import { loadLaunchable } from "../components/usage/LaunchButton";
 import {
@@ -46,7 +52,9 @@ import {
 import { dayRange } from "../lib/goalSelection";
 import { formatTarget, formatWeekdays } from "../lib/goalText";
 import type { Period } from "../lib/period";
+import { goalScreenReportDay } from "../lib/report";
 import { createSerialQueue } from "../lib/serialQueue";
+import { settleWithin } from "../lib/settle";
 import { maxOf } from "../lib/stats";
 import { syncNotice } from "../lib/syncNotice";
 import { createRouteLink, HOME, replaceRoute } from "../router/router";
@@ -120,8 +128,13 @@ async function loadSites(goal: Goal, period: Period): Promise<SiteResult> {
   return result;
 }
 
+/** 보고서는 덤이다 — 이만큼만 기다리고 늦으면 현황을 먼저 그리고 보고서 자리는 도착하면 채운다(docs/ui.md 지켜야 할 화면 동작 10). */
+const REPORT_WAIT_MS = 300;
+
 /** 현황을 그리는 데 쓰는, 한 번의 조회로 받은 것. */
 interface Overview {
+  /** 오른쪽 아래 보고서 자리(일 구간일 때만). */
+  report: HTMLElement | null;
   goals: Goal[];
   usage: RangeUsage;
   progress: GoalProgressResponse | null;
@@ -224,6 +237,49 @@ export function mountGoalsPage(
   meta.className = styles.meta;
   header.hidden = true;
   header.append(title, meta);
+
+  // 받은 하루 보고서(날 → 응답). 작성한 보고서는 바뀌지 않아 15초 갱신마다 다시 묻지 않는다 — 아직 볼 수 없는 날(not_ready, 00:05 전)만
+  // 담지 않아 다음 갱신에 다시 묻는다. 받지 못한 것도 담지 않는다.
+  const reports = new Map<string, DailyReportDay>();
+
+  /** 그날 보고서 자리의 상태. 거부되지 않는다(못 받으면 failed). */
+  function loadReport(day: string): Promise<GoalReportState> {
+    const cached = reports.get(day);
+    if (cached !== undefined) {
+      return Promise.resolve({ kind: "loaded", result: cached });
+    }
+    return fetchDailyReport(day).then(
+      (result): GoalReportState => {
+        if (result.status !== "not_ready") {
+          reports.set(day, result);
+        }
+        return { kind: "loaded", result };
+      },
+      (): GoalReportState => ({ kind: "failed" }),
+    );
+  }
+
+  /** 보고서 자리를 만든다. 늦으면 "불러오는 중"으로 두고, 도착하면(그 자리가 아직 화면에 있으면) 갈아 끼운다. */
+  async function reportSlot(
+    day: string,
+    goalId: number | null,
+    request: Promise<GoalReportState>,
+  ): Promise<HTMLElement> {
+    const settled = await settleWithin(request, REPORT_WAIT_MS);
+    const slot = createGoalReport({
+      day,
+      goalId,
+      state: settled ?? { kind: "loading" },
+    });
+    if (settled === undefined) {
+      void request.then((state) => {
+        if (slot.isConnected) {
+          slot.replaceWith(createGoalReport({ day, goalId, state }));
+        }
+      });
+    }
+    return slot;
+  }
 
   // 연결·알림 구역이 들어가는 자리(현황일 때는 비어 있다).
   const partSlot = document.createElement("div");
@@ -456,6 +512,7 @@ export function mountGoalsPage(
     );
     return createDashboard(side, [
       createUsageChart(data.usage, data.launchable),
+      ...(data.report ? [data.report] : []),
     ]);
   }
 
@@ -515,7 +572,7 @@ export function mountGoalsPage(
         }),
         ...todayAlertsCard(data, goal.id),
       ],
-      [chart],
+      [chart, ...(data.report ? [data.report] : [])],
     );
   }
 
@@ -542,6 +599,9 @@ export function mountGoalsPage(
         return document.createElement("div");
       }
       const { from, to } = dayRange(period.start, period.end);
+      // 오른쪽 아래 보고서(일 구간만): 현황과 같이 받기 시작하되, 늦으면 기다리지 않는다.
+      const reportDay = goalScreenReportDay(period, new Date());
+      const reportRequest = reportDay === null ? null : loadReport(reportDay);
       const [goalList, usage, progress, totals, todayAlerts, launchable] =
         await Promise.all([
           fetchGoals(),
@@ -559,6 +619,10 @@ export function mountGoalsPage(
         applyGoals(goalList);
       }
       const data: Overview = {
+        report:
+          reportDay === null || reportRequest === null
+            ? null
+            : await reportSlot(reportDay, goalId, reportRequest),
         goals: goalList,
         usage,
         progress,
