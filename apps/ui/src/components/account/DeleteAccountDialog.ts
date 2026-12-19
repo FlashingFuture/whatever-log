@@ -62,7 +62,7 @@ function message(error: unknown): string {
   if (error instanceof ApiError && error.message) {
     return `${error.message} 이 PC의 로그인 정보는 그대로 두었어요.`;
   }
-  return "응답을 받지 못했어요. 계정이 지워졌는지 확인하려면 잠시 뒤 상단 막대의 로그인 상태를 봐 주세요.";
+  return "응답을 받지 못했어요. 계정이 지워졌는지 확인하려면 잠시 뒤 메뉴(☰)의 로그인 상태를 봐 주세요.";
 }
 
 /**

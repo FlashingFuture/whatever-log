@@ -20,7 +20,7 @@ export type RouteName = Route["name"];
 export type RouteOf<N extends RouteName> = Extract<Route, { name: N }>;
 
 /** 상단 막대의 탭 중 어느 것이 켜지는가. */
-export type NavSection = "usage" | "report";
+export type NavSection = "home" | "goals";
 
 /** 화면 하나의 규칙. */
 export interface RouteSpec<N extends RouteName> {
@@ -32,8 +32,8 @@ export interface RouteSpec<N extends RouteName> {
    * 앱 안의 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
    */
   back: boolean;
-  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). */
-  section: NavSection;
+  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서)은 null — 켜지는 탭이 없다. */
+  section: NavSection | null;
 }
 
 export const HOME: Route = { name: "home" };
@@ -64,7 +64,7 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     parse: (hash) => (hash === "" || hash === "#/" ? { name: "home" } : null),
     href: () => "#/",
     back: false,
-    section: "usage",
+    section: "home",
   },
   process: {
     parse: (hash) => {
@@ -83,14 +83,15 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     },
     href: (route) => `${PROCESS_PREFIX}${encodeURIComponent(route.process)}`,
     back: true,
-    section: "usage",
+    // 프로세스 상세는 목표 화면의 차트에서 들어간다.
+    section: "goals",
   },
-  // 목표 화면은 탭으로 오가는 최상위 화면이다. 홈 탭을 새로 만들기 전까지(#3 4단계) 홈 주소도 같은 화면(목표 전체)을 그린다.
+  // 목표 화면은 탭으로 오가는 최상위 화면이다. 홈 화면(오늘 현황)을 만들기 전까지(#3 4단계) 홈 주소도 같은 화면(목표 전체)을 그린다.
   goals: {
     parse: (hash) => (hash === GOALS_ROOT ? { name: "goals" } : null),
     href: () => GOALS_ROOT,
     back: false,
-    section: "usage",
+    section: "goals",
   },
   goal: {
     parse: (hash) => {
@@ -102,9 +103,9 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     },
     href: (route) => `${GOAL_PREFIX}${route.goalId}`,
     back: false,
-    section: "usage",
+    section: "goals",
   },
-  // 보고서는 상단 막대의 탭으로 오가는 최상위 화면이다(홈과 같다).
+  // 보고서는 햄버거 메뉴에서 여는 최상위 화면이다(뒤로 가기도, 켜지는 탭도 없다).
   report: {
     parse: (hash) => {
       if (hash === REPORT_ROOT || hash === REPORT_PREFIX) {
@@ -120,7 +121,7 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     href: (route) =>
       route.day === null ? REPORT_ROOT : `${REPORT_PREFIX}${route.day}`,
     back: false,
-    section: "report",
+    section: null,
   },
 };
 
@@ -151,14 +152,14 @@ export function hasBack(route: Route): boolean {
   return specOf(route).back;
 }
 
-export function navSection(route: Route): NavSection {
+export function navSection(route: Route): NavSection | null {
   return specOf(route).section;
 }
 
 /** 탭마다의 이름과 누르면 가는 첫 화면. 섹션을 키로 해서, NavSection을 늘리고 줄을 빠뜨리면 타입 오류가 난다. 적은 순서가 왼쪽부터의 순서다. */
 const TAB_OF: Record<NavSection, { label: string; route: Route }> = {
-  usage: { label: "사용 현황", route: HOME },
-  report: { label: "보고서", route: { name: "report", day: null } },
+  home: { label: "홈", route: HOME },
+  goals: { label: "목표", route: { name: "goals" } },
 };
 
 /** 상단 막대의 탭(왼쪽부터). */

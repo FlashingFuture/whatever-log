@@ -8,6 +8,7 @@ const PATHS = {
   close: "M6 6l12 12|M18 6L6 18",
   play: "M8 5v14l11-7z",
   back: "M15 5l-7 7 7 7",
+  menu: "M4 7h16|M4 12h16|M4 17h16",
 } as const;
 
 export type IconName = keyof typeof PATHS;

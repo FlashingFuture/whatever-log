@@ -1,22 +1,8 @@
+/* 상단 막대 오른쪽: 계정 알림과 동기화 칩 */
 .menu {
   display: flex;
   align-items: center;
-}
-
-.signedIn {
-  display: flex;
-  align-items: center;
   gap: var(--space-3);
-}
-
-.email {
-  color: var(--color-text-muted);
-  font-size: var(--text-md);
-  /* 긴 주소가 navbar를 밀어내지 않게 줄인다. 전체 주소는 title로 본다. */
-  max-width: 16rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .inlineError {
@@ -76,15 +62,4 @@
 .link:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-/* 계정 메뉴 팝업: 세로로 쌓인 버튼들 */
-.menuPanel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 10rem;
-}
-.menuPanel > button {
-  text-align: left;
 }
