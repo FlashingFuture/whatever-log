@@ -30,12 +30,12 @@ test("홈·목표 화면·보고서(탭)에는 뒤로 가기가 없고, 프로�
   assert.equal(hasBack({ name: "process", process: "chrome.exe" }), true);
 });
 
-test("보고서 화면만 보고서 탭이고, 홈 아래의 상세는 사용 현황 탭이다", () => {
-  assert.equal(navSection({ name: "report", day: "2026-12-08" }), "report");
-  assert.equal(navSection(HOME), "usage");
-  assert.equal(navSection({ name: "process", process: "chrome.exe" }), "usage");
-  assert.equal(navSection({ name: "goals" }), "usage");
-  assert.equal(navSection({ name: "goal", goalId: 3 }), "usage");
+test("홈은 홈 탭, 목표 화면과 그 아래 상세는 목표 탭, 메뉴에서 여는 보고서는 켜지는 탭이 없다", () => {
+  assert.equal(navSection(HOME), "home");
+  assert.equal(navSection({ name: "goals" }), "goals");
+  assert.equal(navSection({ name: "goal", goalId: 3 }), "goals");
+  assert.equal(navSection({ name: "process", process: "chrome.exe" }), "goals");
+  assert.equal(navSection({ name: "report", day: "2026-12-08" }), null);
 });
 
 test("화면 표: 시험의 예시가 표의 모든 화면을 하나씩 갖는다", () => {

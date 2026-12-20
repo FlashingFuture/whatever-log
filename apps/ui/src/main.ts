@@ -15,6 +15,7 @@ import {
   goBack,
   type NavigationKind,
   onRouteChange,
+  onRouteReplace,
   savedScroll,
   saveScroll,
 } from "./router/router";
@@ -61,9 +62,35 @@ if (app) {
   });
   const navBar = createNavBar(account, {
     onBack: goBack,
-    onOpenSync: () => void syncDialog.open({ afterLogin: false }),
     onDeleteAccount: (email, session) =>
       deleteAccountDialog.open(email, session),
+    // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀"). 목표 설정·보고서 설정은 그 화면을 만들 때(#3 5단계) 더한다.
+    menuGroups: () => [
+      {
+        title: "목표",
+        items:
+          account.getState().phase === "signedIn"
+            ? [
+                {
+                  kind: "action",
+                  label: "목표 동기화",
+                  onSelect: () => void syncDialog.open({ afterLogin: false }),
+                },
+              ]
+            : [],
+      },
+      {
+        title: "보고서",
+        items: [
+          {
+            kind: "link",
+            label: "보고서",
+            route: { name: "report", day: null },
+            current: currentRoute().name === "report",
+          },
+        ],
+      },
+    ],
   });
   // 상단 막대는 한 번만 그리고, 화면은 그 아래 자리(content)에 갈아 끼운다. 뒤로 가기는 상단 막대에 있다.
   const content = document.createElement("main");
@@ -90,14 +117,24 @@ if (app) {
     destroyPage?.();
     destroyPage = null;
 
-    const route = currentRoute();
-    navBar.setBackVisible(hasBack(route));
-    navBar.setSection(navSection(route));
-    destroyPage = mountPage(content, route, { account, reflectionSaves });
+    syncNavBar();
+    destroyPage = mountPage(content, currentRoute(), {
+      account,
+      reflectionSaves,
+    });
     // 뒤로 가기로 돌아온 화면은 떠날 때의 위치로, 새로 들어간 화면은 맨 위로.
     cancelScrollRestore = restoreScroll(kind === "pop" ? savedScroll() : 0);
   }
 
+  /** 상단 막대(뒤로 가기·켜진 탭)를 지금 주소에 맞춘다. */
+  function syncNavBar(): void {
+    const route = currentRoute();
+    navBar.setBackVisible(hasBack(route));
+    navBar.setSection(navSection(route));
+  }
+
   onRouteChange(renderRoute);
+  // 화면 안에서 주소만 바뀌어도(홈에서 캐러셀로 목표를 고름) 켜진 탭을 맞춘다.
+  onRouteReplace(syncNavBar);
   renderRoute("initial");
 }
