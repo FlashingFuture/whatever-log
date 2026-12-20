@@ -1,7 +1,7 @@
 // 화면 시험용 가짜 hub: 화면이 http://127.0.0.1:8787로 보내는 요청을 Playwright가 가로채 정해 둔 응답을 준다(docs/ui.md "지켜야 할 화면 동작").
 // 시험이 보는 것은 화면의 동작(갱신·포커스·모달·빈 상태)이라, hub 자체는 파이썬 시험이 따로 다룬다. 가짜라서 "hub 꺼짐"·"늦은 응답"을 마음대로 만든다.
 
-import type { Page, Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 const HUB = "http://127.0.0.1:8787";
 
@@ -18,6 +18,9 @@ export interface GoalRow {
   processes: string[];
   /** 연결한 사이트(브라우저 + 도메인). 없으면 빈 목록. */
   sites?: { browser: string; domain: string }[];
+  /** 목표 기간(`YYYY-MM-DD`). 없으면 기간 없음. */
+  start_date?: string;
+  end_date?: string;
   active_seconds?: number;
   target_minutes?: number;
 }
@@ -87,6 +90,10 @@ export interface HubState {
   reports: Record<string, ReportRow>;
   /** 보고서를 새로 볼 수 있는 날의 범위(지난 60일 ~ 어제). */
   reportWindow: { first_day: string; last_day: string };
+  /** 알림 에이전트가 돌고 있는지(`/api/alerts/today`의 notifier_running). */
+  notifierRunning: boolean;
+  /** 동기화 상태(`/api/sync/status`): off(켜지 않음) / error(마지막 시도가 서버에 닿지 못함). */
+  syncState: "off" | "error";
   /** true면 모든 요청이 연결 실패로 끝난다(hub가 꺼진 상태). */
   down: boolean;
 }
@@ -140,6 +147,8 @@ export function defaultState(): HubState {
       },
     },
     reportWindow: { first_day: "2026-10-09", last_day: "2026-12-07" },
+    notifierRunning: true,
+    syncState: "off",
     down: false,
   };
 }
@@ -204,8 +213,8 @@ function goalProgress(state: HubState, url: URL) {
       active_seconds: goal.active_seconds ?? 0,
     })),
     sites: [],
-    start_date: null,
-    end_date: null,
+    start_date: goal.start_date ?? null,
+    end_date: goal.end_date ?? null,
   }));
   return {
     start: url.searchParams.get("start"),
@@ -228,8 +237,8 @@ function goalList(state: HubState) {
       weekdays: [0, 1, 2, 3, 4, 5, 6],
       processes: goal.processes,
       sites: goal.sites ?? [],
-      start_date: null,
-      end_date: null,
+      start_date: goal.start_date ?? null,
+      end_date: goal.end_date ?? null,
       created_at: "2026-12-01T00:00:00+00:00",
       updated_at: "2026-12-01T00:00:00+00:00",
     })),
@@ -361,7 +370,7 @@ function answer(state: HubState, url: URL): unknown | undefined {
       goals_with_rules: [
         ...new Set(state.alerts.map((alert) => alert.goal_id)),
       ],
-      notifier_running: true,
+      notifier_running: state.notifierRunning,
       daily_report: reportSettings(state),
     };
   }
@@ -377,9 +386,9 @@ function answer(state: HubState, url: URL): unknown | undefined {
   if (path === "/api/sync/plan") return syncPlan(state);
   if (path === "/api/sync/status")
     return {
-      enabled: false,
-      state: "off",
-      result: null,
+      enabled: state.syncState !== "off",
+      state: state.syncState,
+      result: state.syncState === "error" ? "unreachable" : null,
       last_attempt_at: null,
       last_success_at: null,
       problems: 0,
@@ -543,4 +552,17 @@ function write(
     };
   }
   return undefined;
+}
+
+/**
+ * 실행 단추(▶)가 하나 그려질 때까지 기다린다. 화면은 실행 가능 목록을 잠깐(300ms, LaunchButton)만 기다리고 늦으면 단추 없이 그린 뒤 다음 갱신에
+ * 채운다 — 시험을 여럿 함께 돌리면 그보다 늦을 수 있어, 아직 없으면 15초 갱신을 앞당겨 다시 그리게 한다(앱이 정한 동작 그대로).
+ */
+export async function expectLaunchButton(page: Page, button: Locator) {
+  await expect(async () => {
+    if ((await button.count()) === 0) {
+      await page.clock.runFor(15_000);
+    }
+    await expect(button).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
 }

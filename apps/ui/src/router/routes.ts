@@ -86,7 +86,7 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     // 프로세스 상세는 목표 화면의 차트에서 들어간다.
     section: "goals",
   },
-  // 목표 화면은 탭으로 오가는 최상위 화면이다. 홈 화면(오늘 현황)을 만들기 전까지(#3 4단계) 홈 주소도 같은 화면(목표 전체)을 그린다.
+  // 목표 화면은 탭으로 오가는 최상위 화면이다.
   goals: {
     parse: (hash) => (hash === GOALS_ROOT ? { name: "goals" } : null),
     href: () => GOALS_ROOT,

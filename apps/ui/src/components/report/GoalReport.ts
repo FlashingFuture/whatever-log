@@ -19,6 +19,8 @@ export interface GoalReportProps {
   state: GoalReportState;
   /** 제목의 "어제"를 정하는 지금(시험·모음 화면이 고정한다). */
   now?: Date;
+  /** 회고를 아직 쓰지 않았으면 그렇다고 한 줄 덧붙인다(홈의 어제 보고서 — 회고는 보고서 화면에서 쓴다). */
+  reflectionReminder?: boolean;
 }
 
 function muted(text: string): HTMLParagraphElement {
@@ -55,7 +57,7 @@ function body(result: DailyReportDay, goalId: number | null): HTMLElement[] {
 }
 
 /**
- * 목표 화면 현황의 오른쪽 아래 "보고서" 자리: 그날의 하루 보고서(이 PC의 기록 — 모든 기기 합계는 요약의 "전체"에 있다)를 목표 하나 또는
+ * 목표 화면 현황의 오른쪽 아래와 홈의 "보고서" 자리: 그날의 하루 보고서(이 PC의 기록 — 모든 기기 합계는 요약의 "전체"에 있다)를 목표 하나 또는
  * 목표 전체로 보인다. 회고와 날짜 이동은 보고서 화면에 있어 그리로 가는 링크를 둔다. 보고서는 바뀌지 않으니 그리기만 한다.
  */
 export function createGoalReport(props: GoalReportProps): HTMLElement {
@@ -93,5 +95,18 @@ export function createGoalReport(props: GoalReportProps): HTMLElement {
       break;
   }
   section.append(head, cards);
+  const report =
+    props.state.kind === "loaded" && props.state.result.status === "ready"
+      ? props.state.result.report
+      : null;
+  if (
+    props.reflectionReminder &&
+    report !== null &&
+    report.reflection === null
+  ) {
+    section.append(
+      muted("아직 회고를 쓰지 않았어요. 보고서 화면에서 쓸 수 있어요."),
+    );
+  }
   return section;
 }

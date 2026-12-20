@@ -7,6 +7,7 @@ import type { Route, RouteName, RouteOf } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import type { ReflectionSaves } from "../state/reflectionSaves";
 import { mountGoalsPage } from "./GoalsPage";
+import { mountHomePage } from "./HomePage";
 import { mountProcessPage } from "./ProcessPage";
 import { mountReportPage } from "./ReportPage";
 
@@ -24,9 +25,8 @@ type MountPage<N extends RouteName> = (
 ) => () => void;
 
 const PAGES: { [N in RouteName]: MountPage<N> } = {
-  // 홈 탭(오늘 현황)을 만들기 전까지(#3 4단계) 홈 주소는 목표 화면의 목표 전체다.
-  home: (content, _route, { account }) =>
-    mountGoalsPage(content, null, { account }),
+  home: (content, _route, { reflectionSaves }) =>
+    mountHomePage(content, { reflectionSaves }),
   process: (content, route) => mountProcessPage(content, route.process),
   goals: (content, _route, { account }) =>
     mountGoalsPage(content, null, { account }),

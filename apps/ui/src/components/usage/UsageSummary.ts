@@ -13,6 +13,7 @@ import {
 import { chooseTopBlocks, type TopProcess } from "../../lib/goalSummary";
 import { createRouteLink } from "../../router/router";
 import { createButton } from "../common/Button";
+import { createProgressBar } from "../common/ProgressBar";
 import { createProcessIcon, createSiteIcon } from "./ProcessIcon";
 import type { UsageNumbers } from "./UsageRow";
 import styles from "./UsageSummary.module.css";
@@ -161,19 +162,8 @@ function achievementBlock(rate: Achievement | null): HTMLElement {
       : `목표 ${formatDuration(rate.targetSeconds)} 중 ${formatDuration(rate.achievedSeconds)}${rate.basis === "device" ? " · 현 기기 기준" : ""}`,
   );
   if (rate !== null) {
-    const track = document.createElement("div");
-    track.className = styles.rateTrack;
-    track.setAttribute("role", "progressbar");
-    track.setAttribute("aria-label", "달성률");
-    track.setAttribute("aria-valuemin", "0");
-    track.setAttribute("aria-valuemax", "100");
-    track.setAttribute("aria-valuenow", String(Math.min(100, rate.percent)));
-    track.setAttribute("aria-valuetext", `${rate.percent}%`);
-    const fill = document.createElement("div");
-    fill.className = styles.rateFill;
-    fill.style.width = `${Math.min(100, Math.max(0, rate.percent))}%`;
-    track.append(fill);
-    block.children[1]?.after(track); // 퍼센트 바로 아래, 설명 위
+    // 퍼센트 바로 아래, 설명 위
+    block.children[1]?.after(createProgressBar("달성률", rate.percent));
   }
   return block;
 }

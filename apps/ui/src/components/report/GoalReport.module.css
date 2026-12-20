@@ -1,9 +1,8 @@
-/* 목표 화면 현황의 오른쪽 아래 보고서 자리: 제목 줄(제목 · 보고서 화면 링크)과 칸들. */
+/* 보고서 자리(목표 화면 차트 아래, 홈 오른쪽): 제목 줄(제목 · 보고서 화면 링크)과 칸들. */
 .section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  margin-top: var(--space-6);
 }
 .head {
   display: flex;

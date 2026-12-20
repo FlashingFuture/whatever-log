@@ -131,7 +131,7 @@ export const REPORT_ENTRIES: CatalogEntry[] = [
   },
   {
     id: "goal-report",
-    title: "목표 화면의 보고서 자리 (GoalReport)",
+    title: "보고서 자리 — 목표 화면·홈 (GoalReport)",
     states: [
       {
         name: "어제 · 목표 하나",
@@ -142,6 +142,18 @@ export const REPORT_ENTRIES: CatalogEntry[] = [
             goalId: 1,
             now: NOW,
             state: { kind: "loaded", result: REPORT_DAY },
+          }),
+      },
+      {
+        name: "홈: 목표 전체 · 회고 안 씀",
+        wide: true,
+        render: () =>
+          createGoalReport({
+            day: "2026-12-07",
+            goalId: null,
+            now: NOW,
+            state: { kind: "loaded", result: REPORT_DAY },
+            reflectionReminder: true,
           }),
       },
       {

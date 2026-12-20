@@ -1,0 +1,13 @@
+/* 달성률 막대: 칸은 흐린 회색, 채움은 포인트색. 100%에서 멈춘다. */
+.track {
+  height: 0.5rem;
+  margin: var(--space-2) 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-track);
+}
+.fill {
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--color-active);
+}

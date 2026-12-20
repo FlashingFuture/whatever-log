@@ -1,4 +1,4 @@
-// 하루 보고서 화면과 상단 막대의 탭·메뉴, 홈 알림 카드의 보고서 알림 설정(docs/ui.md). hub는 가짜(fakeHub.ts)다.
+// 하루 보고서 화면과 상단 막대의 탭·메뉴, 목표 화면 알림 카드의 보고서 알림 설정(docs/ui.md). hub는 가짜(fakeHub.ts)다.
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -81,21 +81,6 @@ test.describe("상단 막대와 메뉴", () => {
     await expect(page.getByRole("dialog", { name: "메뉴" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "메뉴" })).toBeFocused();
     await expect(page).toHaveURL(/#\/report$/);
-  });
-
-  test("홈에서 캐러셀로 목표를 고르면 주소와 함께 켜진 탭도 목표로 바뀐다", async ({
-    page,
-  }) => {
-    await open(page, "");
-    const tabs = page.getByRole("navigation", { name: "화면" });
-
-    await page.getByRole("button", { name: /^다음 목표/ }).click();
-
-    await expect(page).toHaveURL(/#\/goal\/1$/);
-    await expect(tabs.getByRole("link", { name: "목표" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
   });
 });
 
@@ -310,11 +295,11 @@ test.describe("보고서 화면", () => {
   });
 });
 
-test.describe("홈 알림 카드의 보고서 알림 설정", () => {
+test.describe("목표 화면 '오늘의 알림' 카드의 보고서 알림 설정", () => {
   test("받을 시각을 바꾸면 저장하고, 닫은 뒤 '설정'으로 포커스가 돌아온다", async ({
     page,
   }) => {
-    const hub = await open(page, "");
+    const hub = await open(page, "#/goals");
     const card = page.getByRole("region", { name: "오늘의 알림" });
     await expect(card).toContainText(
       "매일 09:00에 어제 보고서가 준비됐다고 알려요.",
@@ -336,7 +321,7 @@ test.describe("홈 알림 카드의 보고서 알림 설정", () => {
   });
 
   test("끄면 받을 시각은 잠기고, 카드는 꺼졌다고 알린다", async ({ page }) => {
-    const hub = await open(page, "");
+    const hub = await open(page, "#/goals");
     await page.getByRole("button", { name: "하루 보고서 알림 설정" }).click();
     const dialog = page.getByRole("dialog", { name: "하루 보고서 알림" });
 

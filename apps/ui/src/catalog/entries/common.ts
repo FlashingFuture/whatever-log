@@ -12,14 +12,16 @@ import {
   type MenuGroup,
 } from "../../components/common/MenuPanel";
 import { createModal } from "../../components/common/Modal";
+import { createNoticeList } from "../../components/common/NoticeList";
 import { togglePopover } from "../../components/common/Popover";
+import { createProgressBar } from "../../components/common/ProgressBar";
 import { createSegmentedControl } from "../../components/common/SegmentedControl";
 import { createStatusView } from "../../components/common/StatusView";
 import { createStepper } from "../../components/common/Stepper";
 import { showToast } from "../../components/common/Toast";
 import { createTripleNav } from "../../components/common/TripleNav";
 import { noop } from "../fixtures";
-import { row, text } from "../parts";
+import { row, sized, text } from "../parts";
 import type { CatalogEntry } from "../types";
 
 const ICONS: IconName[] = [
@@ -301,6 +303,50 @@ export const COMMON: CatalogEntry[] = [
               ],
             },
           ]),
+      },
+    ],
+  },
+  {
+    id: "progress-bar",
+    title: "달성률 막대 (ProgressBar)",
+    states: [
+      {
+        name: "0% · 50% · 100%에서 멈춤(130%)",
+        render: () => {
+          // 막대는 자리의 폭을 채운다 — 한 줄(row)에 두면 폭이 0이 되어 세로로 쌓는다.
+          const stack = document.createElement("div");
+          stack.append(
+            createProgressBar("빈 막대", 0),
+            createProgressBar("절반", 50),
+            createProgressBar("넘침", 130),
+          );
+          return sized("16rem", stack);
+        },
+      },
+    ],
+  },
+  {
+    id: "notice-list",
+    title: "손볼 것 (NoticeList)",
+    states: [
+      {
+        name: "에이전트 멈춤 · 동기화 오류",
+        render: () =>
+          sized(
+            "22rem",
+            createNoticeList([
+              {
+                title: "알림 에이전트가 멈췄어요",
+                detail:
+                  "알림 에이전트가 멈춰 있어 지금은 알림이 가지 않아요. 시작 메뉴의 whatever.log로 다시 시작할 수 있어요.",
+              },
+              {
+                title: "동기화 오류",
+                detail:
+                  "서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요. 마지막으로 동기화된 때: 2시간 전.",
+              },
+            ]),
+          ),
       },
     ],
   },

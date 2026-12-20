@@ -8,6 +8,7 @@ import { createGoalProcesses } from "../../components/goals/GoalProcesses";
 import { createPeriodField } from "../../components/goals/PeriodField";
 import { createScheduleForm } from "../../components/goals/ScheduleForm";
 import { createTodayAlerts } from "../../components/goals/TodayAlerts";
+import { createTodayGoalCard } from "../../components/goals/TodayGoalCard";
 import {
   ALERTS,
   GOALS,
@@ -23,6 +24,65 @@ import type { CatalogEntry } from "../types";
 const LAUNCHABLE = new Set(["Code.exe"]);
 
 export const GOAL_ENTRIES: CatalogEntry[] = [
+  {
+    id: "today-goal-card",
+    title: "홈의 목표 하나의 오늘 (TodayGoalCard)",
+    states: [
+      {
+        name: "진행 중(연속 달성·다음 알림)",
+        render: () =>
+          sized(
+            "16rem",
+            createTodayGoalCard({
+              goal: { id: 1, name: "공부", active_seconds: 3600 },
+              rate: {
+                percent: 50,
+                achievedSeconds: 3600,
+                targetSeconds: 7200,
+                basis: "total",
+              },
+              streak: "어제까지 3일 연속 달성",
+              nextAlert: "다음 알림 · Code.exe 23:00까지 60/90분",
+            }),
+          ),
+      },
+      {
+        name: "넘침 · 현 기기 기준",
+        render: () =>
+          sized(
+            "16rem",
+            createTodayGoalCard({
+              goal: { id: 2, name: "운동 기록", active_seconds: 2700 },
+              rate: {
+                percent: 150,
+                achievedSeconds: 2700,
+                targetSeconds: 1800,
+                basis: "device",
+              },
+              streak: null,
+              nextAlert: null,
+            }),
+          ),
+      },
+      {
+        name: "목표 없는 요일 · 긴 이름",
+        render: () =>
+          sized(
+            "16rem",
+            createTodayGoalCard({
+              goal: {
+                id: 3,
+                name: "아주 긴 이름의 목표 — 주말마다 사이드 프로젝트 정리하기",
+                active_seconds: 600,
+              },
+              rate: null,
+              streak: null,
+              nextAlert: null,
+            }),
+          ),
+      },
+    ],
+  },
   {
     id: "goal-carousel",
     title: "목표 고르기 (GoalCarousel)",
