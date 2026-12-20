@@ -4,6 +4,7 @@ import {
   alertsForGoal,
   cardKind,
   detailText,
+  NOTIFIER_STOPPED_TEXT,
   STATE_LABELS,
   targetText,
 } from "../../lib/todayAlerts";
@@ -63,8 +64,7 @@ export function createTodayAlerts(props: TodayAlertsProps): HTMLElement {
     const warning = document.createElement("p");
     warning.className = styles.warning;
     warning.setAttribute("role", "status");
-    warning.textContent =
-      "알림 에이전트가 멈춰 있어 지금은 알림이 가지 않아요. 시작 메뉴의 whatever.log로 다시 시작할 수 있어요.";
+    warning.textContent = NOTIFIER_STOPPED_TEXT;
     root.append(warning);
   }
 

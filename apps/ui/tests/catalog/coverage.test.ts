@@ -13,6 +13,8 @@ const ENTRIES = join(SRC, "catalog", "entries");
 
 /** 모음에 없는 컴포넌트와 그 이유. 이유가 사라지면(가짜 자료로 그릴 수 있게 되면) 모음으로 옮긴다. */
 const NOT_IN_CATALOG: Record<string, string> = {
+  "common/LiveContent":
+    "hub에서 받아 그리는 내용 자리(그리는 것은 받은 내용) — 상태 조각(status-view)은 모음에 있고 갱신은 화면 시험이 본다",
   "common/Form":
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
   "account/AccountMenu":
@@ -26,6 +28,8 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
   "goals/ProcessGoalLinker":
     "hub에 목표 목록을 묻는 모달 — 안의 목표 목록은 모음에 있다",
+  "report/ReportSlots":
+    "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReflectionEditor":
     "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",

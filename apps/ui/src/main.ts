@@ -15,7 +15,6 @@ import {
   goBack,
   type NavigationKind,
   onRouteChange,
-  onRouteReplace,
   savedScroll,
   saveScroll,
 } from "./router/router";
@@ -134,7 +133,5 @@ if (app) {
   }
 
   onRouteChange(renderRoute);
-  // 화면 안에서 주소만 바뀌어도(홈에서 캐러셀로 목표를 고름) 켜진 탭을 맞춘다.
-  onRouteReplace(syncNavBar);
   renderRoute("initial");
 }

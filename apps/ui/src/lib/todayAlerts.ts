@@ -14,6 +14,10 @@ export interface TodayAlertLike {
   notified: boolean;
 }
 
+/** 알림 에이전트가 멈췄을 때의 안내(목표 화면의 "오늘의 알림" 카드와 홈의 "손볼 것"이 같이 쓴다). */
+export const NOTIFIER_STOPPED_TEXT =
+  "알림 에이전트가 멈춰 있어 지금은 알림이 가지 않아요. 시작 메뉴의 whatever.log로 다시 시작할 수 있어요.";
+
 /** 줄에 붙는 상태 이름. 색에만 기대지 않도록 늘 글자로 보인다. */
 export const STATE_LABELS: Record<TodayAlertStateLike, string> = {
   met: "채움",

@@ -1,4 +1,3 @@
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import {
   anchorForUnitChange,
   CURRENT_PERIOD_HINT,
@@ -9,9 +8,9 @@ import {
   periodContaining,
   shiftPeriod,
 } from "../../lib/period";
+import { createLiveContent } from "../common/LiveContent";
 import { closePopover, isPopoverOpen, togglePopover } from "../common/Popover";
 import { createSegmentedControl } from "../common/SegmentedControl";
-import { createStatusView } from "../common/StatusView";
 import { createStepper } from "../common/Stepper";
 import { createCalendarPicker } from "./CalendarPicker";
 import { createPeriodListPicker } from "./PeriodListPicker";
@@ -58,23 +57,11 @@ export interface PeriodView {
 }
 
 /**
- * 구간 이동(← 라벨 →)과 그 아래 내용을 묶은 화면 조각. 조회 단위(일/주/월)는 줄에 따로 놓지 않고 라벨을 누르면 열리는 팝업(달력/목록) 맨 위에 있다. 홈(프로세스별 합계)과 상세(한 프로세스의 칸별)가
+ * 구간 이동(← 라벨 →)과 그 아래 내용을 묶은 화면 조각. 조회 단위(일/주/월)는 줄에 따로 놓지 않고 라벨을 누르면 열리는 팝업(달력/목록) 맨 위에 있다. 목표 화면(프로세스별 합계)과 상세(한 프로세스의 칸별)가
  * 내용만 다르고 이동 방식은 같아서 한곳에 둔다. 상태(보고 있는 구간)는 여기 있다.
  */
 export function createPeriodView(props: PeriodViewProps): PeriodView {
   let period = rememberedPeriod ?? periodContaining("day", new Date());
-  // 구간을 빠르게 넘기면 이전 요청의 응답이 나중에 도착할 수 있다 — 가장
-  // 최근에 보낸 요청의 응답만 그린다.
-  let latestRequestId = 0;
-  // 가장 최근 요청이 아직 끝나지 않았는지. 응답이 15초보다 늦어질 때 주기
-  // 갱신이 계속 요청을 쌓으면서 latestRequestId를 올려, 정상 응답까지 낡은
-  // 것으로 버려지는 걸 막는다 — 백그라운드 갱신은 최신 요청이 끝났을 때만 시작한다.
-  // 이전 구간의 낡은 요청이 멈춰 있어도 갱신을 막지 않도록 최신 요청만 본다.
-  let latestPending = false;
-  // 요청이 진행 중이라 건너뛴 배경 갱신이 있는지. 그 요청은 갱신을 부른 변경(목표 저장 등)보다 먼저 시작했을
-  // 수 있어 낡은 값을 가져올 수 있으므로, 끝난 뒤 한 번 더 불러온다.
-  let refreshQueued = false;
-  let destroyed = false;
 
   const element = document.createElement("div");
   const header = document.createElement("div");
@@ -87,26 +74,9 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
   } else {
     header.append(controls);
   }
-  const content = document.createElement("div");
-  element.append(header, content);
-
-  /**
-   * 내용을 갈아 끼운다. 포커스가 `data-focus-key`가 붙은 요소에 있었으면 새 내용의 같은 키 요소로 옮긴다 — 15초 갱신이나
-   * 저장 뒤 다시 불러오기로 요약이 새로 그려져도 키보드 포커스가 body로 빠지지 않게(어떤 요소인지는 내용을 만드는 쪽이 정한다).
-   */
-  function replaceContent(next: HTMLElement): void {
-    const focused = document.activeElement;
-    const key =
-      focused instanceof HTMLElement && content.contains(focused)
-        ? focused.dataset.focusKey
-        : undefined;
-    content.replaceChildren(next);
-    if (key !== undefined) {
-      content
-        .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
-        ?.focus();
-    }
-  }
+  // 내용 자리: 가장 최근 조회의 응답만 그리고, 다시 그려도 포커스를 지킨다(LiveContent).
+  const content = createLiveContent(() => props.loadContent(period));
+  element.append(header, content.element);
 
   function goTo(next: Period): void {
     period = next;
@@ -207,51 +177,8 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     restoreFocus(controls, focusKey);
   }
 
-  function load({ isBackgroundRefresh = false, quiet = false } = {}): void {
-    if (isBackgroundRefresh && latestPending) {
-      refreshQueued = true;
-      return;
-    }
-    refreshQueued = false;
-    const requestId = ++latestRequestId;
-    latestPending = true;
-    if (!isBackgroundRefresh && !quiet) {
-      content.replaceChildren(createStatusView({ state: "loading" }));
-    }
-
-    props
-      .loadContent(period)
-      .then((loaded) => {
-        if (requestId === latestRequestId && !destroyed) {
-          replaceContent(loaded);
-        }
-      })
-      .catch((error: unknown) => {
-        // 주기적 갱신이 일시적으로 실패한 거라면(hub가 잠깐 재시작하는 중 등),
-        // 이미 잘 보여주고 있던 화면을 에러 화면으로 덮어쓰지 않는다 — 다음
-        // 주기에 다시 시도된다.
-        if (
-          requestId === latestRequestId &&
-          !isBackgroundRefresh &&
-          !destroyed
-        ) {
-          content.replaceChildren(
-            createStatusView({
-              state: "error",
-              message: errorMessage(error),
-              onRetry: () => load(),
-            }),
-          );
-        }
-      })
-      .finally(() => {
-        if (requestId === latestRequestId) {
-          latestPending = false;
-          if (refreshQueued && !destroyed) {
-            load({ isBackgroundRefresh: true });
-          }
-        }
-      });
+  function load(): void {
+    content.load("show");
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -291,7 +218,7 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
       renderHeader();
     }
     if (isCurrent) {
-      load({ isBackgroundRefresh: true });
+      content.load("background");
     }
   }, REFRESH_INTERVAL_MS);
 
@@ -301,13 +228,13 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
   return {
     element,
     refresh() {
-      load({ isBackgroundRefresh: true });
+      content.load("background");
     },
     reload() {
-      load({ quiet: true });
+      content.load("quiet");
     },
     destroy() {
-      destroyed = true;
+      content.destroy();
       clearInterval(timer);
       document.removeEventListener("keydown", onKeyDown);
       closePopover();
@@ -342,8 +269,4 @@ function restoreFocus(root: HTMLElement, key: string | null): void {
     buttons.find((button) => focusKey(button) === key && !button.disabled) ??
     buttons.find((button) => focusKey(button) === "이전")
   )?.focus();
-}
-
-function errorMessage(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
 }
