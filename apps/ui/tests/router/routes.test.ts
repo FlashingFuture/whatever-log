@@ -20,6 +20,7 @@ const SAMPLES: Record<RouteName, Route> = {
   goals: { name: "goals" },
   goal: { name: "goal", goalId: 12 },
   report: { name: "report", day: "2026-12-08" },
+  account: { name: "account" },
 };
 
 test("홈·목표 화면·보고서(탭)에는 뒤로 가기가 없고, 프로세스 상세에는 있다", () => {
@@ -27,15 +28,17 @@ test("홈·목표 화면·보고서(탭)에는 뒤로 가기가 없고, 프로�
   assert.equal(hasBack({ name: "goals" }), false);
   assert.equal(hasBack({ name: "goal", goalId: 3 }), false);
   assert.equal(hasBack({ name: "report", day: null }), false);
+  assert.equal(hasBack({ name: "account" }), false);
   assert.equal(hasBack({ name: "process", process: "chrome.exe" }), true);
 });
 
-test("홈은 홈 탭, 목표 화면과 그 아래 상세는 목표 탭, 메뉴에서 여는 보고서는 켜지는 탭이 없다", () => {
+test("홈은 홈 탭, 목표 화면과 그 아래 상세는 목표 탭, 메뉴에서 여는 보고서·계정 관리는 켜지는 탭이 없다", () => {
   assert.equal(navSection(HOME), "home");
   assert.equal(navSection({ name: "goals" }), "goals");
   assert.equal(navSection({ name: "goal", goalId: 3 }), "goals");
   assert.equal(navSection({ name: "process", process: "chrome.exe" }), "goals");
   assert.equal(navSection({ name: "report", day: "2026-12-08" }), null);
+  assert.equal(navSection({ name: "account" }), null);
 });
 
 test("화면 표: 시험의 예시가 표의 모든 화면을 하나씩 갖는다", () => {

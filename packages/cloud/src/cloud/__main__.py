@@ -5,6 +5,7 @@
 
 import argparse
 import sys
+from dataclasses import replace
 
 import keyring.errors
 from datetime import UTC, datetime
@@ -26,7 +27,7 @@ def _login(account: Account) -> int:
                 f"브라우저가 열리지 않으면 이 주소를 직접 여세요:\n{url}\n", file=sys.stderr
             ),
         )
-        account.sign_in(session)
+        account.sign_in(replace(session, provider="google"))  # 화면의 로그인과 같이 방식을 적어 둔다
     except LoginCancelled as error:
         print(error)
         return 1

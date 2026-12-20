@@ -48,6 +48,21 @@ def test_a_session_round_trips(backend) -> None:
     assert store.load() == SESSION
 
 
+def test_the_login_method_round_trips(backend) -> None:
+    store = KeyringTokenStore("svc", "user")
+
+    store.save(Session("tok", provider="google"))
+
+    assert store.load() == Session("tok", provider="google")
+
+
+def test_a_session_saved_before_the_login_method_was_kept_was_google(backend) -> None:
+    """provider 칸이 생기기 전에 저장된 세션 — 그때는 Google 하나뿐이었다."""
+    backend.items[("svc", "user")] = '{"token": "tok", "expires_at": null, "email": "a@example.com"}'
+
+    assert KeyringTokenStore("svc", "user").load() == Session("tok", None, "a@example.com", "google")
+
+
 def test_nothing_stored_means_signed_out(backend) -> None:
     assert KeyringTokenStore("svc", "user").load() is None
 

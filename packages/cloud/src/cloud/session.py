@@ -10,12 +10,14 @@ class Session:
     """서버가 발급한 자체 토큰. Google 토큰은 보관하지 않는다(docs/account-and-sync.md).
 
     expires_at은 UTC 시각(시간대 정보가 있는 datetime)이고, None이면 만료가 없다. email은 화면에 "누구로
-    로그인했는지" 보여 주는 용도이고, 서버가 알려 준 값을 그대로 둔다(없을 수 있다).
+    로그인했는지" 보여 주는 용도이고, 서버가 알려 준 값을 그대로 둔다(없을 수 있다). provider는 어느 로그인 방식(`PROVIDERS`의 id)으로
+    받은 세션인지 — 계정 관리 화면이 "로그인 방식"으로 보인다(모르면 None).
     """
 
     token: str
     expires_at: datetime | None = None
     email: str | None = None
+    provider: str | None = None
 
 
 class TokenStore(Protocol):

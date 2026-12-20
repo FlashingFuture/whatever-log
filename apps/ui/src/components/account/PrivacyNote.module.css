@@ -1,0 +1,8 @@
+.link {
+  color: var(--color-link);
+  font-size: var(--text-sm);
+}
+.link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}

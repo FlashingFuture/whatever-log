@@ -176,6 +176,8 @@ export interface AccountSnapshot {
   email: string | null;
   login: { state: "idle" | "pending" | "failed"; message: string | null };
   providers: LoginProvider[];
+  /** 지금 로그인의 방식(providers의 id 중 하나). 로그인하지 않았거나 모르면 null. */
+  provider: string | null;
   /** 사용자가 확인 창에서 목표 동기화를 켰는지(이 PC의 설정). 켜기 전에 만든 목표는 서버로 가지 않는다. */
   sync_enabled: boolean;
   /** 지금 로그인을 가리키는 불투명한 키(토큰이 아니다). 확인 창에서 받아 되돌려 보내, 그 사이 로그인이 바뀌면 hub가 거절하게 한다. */

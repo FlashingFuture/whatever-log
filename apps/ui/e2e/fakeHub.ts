@@ -256,6 +256,7 @@ function account(state: HubState) {
       message: row.login === "failed" ? "로그인하지 못했어요." : null,
     },
     providers: [{ id: "google", label: "Google" }],
+    provider: row.signedIn ? "google" : null,
     sync_enabled: row.signedIn && row.syncEnabled,
     session: row.signedIn ? "session-1" : null,
     deletion_uncertain: false,

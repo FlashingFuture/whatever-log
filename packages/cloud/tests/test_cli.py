@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import keyring.errors
@@ -66,7 +67,7 @@ def test_login_stores_the_session_on_success(monkeypatch, capsys) -> None:
 
     assert cli.main(["login"], account=account) == 0
 
-    assert account.require_session() == session
+    assert account.require_session() == replace(session, provider="google")  # 화면의 로그인과 같이 방식을 적는다
     assert "a@example.com" in capsys.readouterr().out
 
 

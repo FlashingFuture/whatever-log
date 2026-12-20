@@ -14,7 +14,9 @@ export type Route =
   | { name: "goals" }
   | { name: "goal"; goalId: number }
   // 하루 보고서. day가 null이면 가장 최근에 볼 수 있는 날(어제).
-  | { name: "report"; day: string | null };
+  | { name: "report"; day: string | null }
+  // 계정 관리(메뉴에서 연다).
+  | { name: "account" };
 
 export type RouteName = Route["name"];
 export type RouteOf<N extends RouteName> = Extract<Route, { name: N }>;
@@ -32,7 +34,7 @@ export interface RouteSpec<N extends RouteName> {
    * 앱 안의 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
    */
   back: boolean;
-  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서)은 null — 켜지는 탭이 없다. */
+  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서·계정 관리)은 null — 켜지는 탭이 없다. */
   section: NavSection | null;
 }
 
@@ -45,6 +47,7 @@ const GOAL_PREFIX = "#/goal/";
 const GOAL_ID = /^[1-9]\d{0,8}$/;
 const REPORT_ROOT = "#/report";
 const REPORT_PREFIX = "#/report/";
+const ACCOUNT_ROOT = "#/account";
 const REPORT_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** `YYYY-MM-DD`이고 달력에 있는 날인지(2월 30일 같은 날은 아니다). */
@@ -120,6 +123,13 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     },
     href: (route) =>
       route.day === null ? REPORT_ROOT : `${REPORT_PREFIX}${route.day}`,
+    back: false,
+    section: null,
+  },
+  // 계정 관리도 메뉴에서 여는 최상위 화면이다.
+  account: {
+    parse: (hash) => (hash === ACCOUNT_ROOT ? { name: "account" } : null),
+    href: () => ACCOUNT_ROOT,
     back: false,
     section: null,
   },
