@@ -28,6 +28,7 @@ import {
 import { formatPeriod, periodContaining } from "../lib/period";
 import { yesterdayOf } from "../lib/report";
 import { navigate } from "../router/router";
+import type { ReflectionSaves } from "../state/reflectionSaves";
 import styles from "./HomePage.module.css";
 
 // 목표 화면과 같은 주기(recorder의 기록 간격 15초)로 오늘을 다시 불러온다.
@@ -112,7 +113,10 @@ function topProcessesSection(
  * 홈(첫 화면, 오늘 현황): 목표별 오늘(달성률·연속 달성·다음 알림), 손볼 것(알림 에이전트 멈춤·동기화 주의), 어제 보고서(회고를 안 썼으면 알림),
  * 오늘 많이 쓴 프로세스. 보기만 하는 화면이다 — 고치는 일은 목표 화면과 메뉴에서 한다(docs/ui.md "홈"). 15초마다 오늘을 다시 불러온다.
  */
-export function mountHomePage(root: HTMLElement): () => void {
+export function mountHomePage(
+  root: HTMLElement,
+  options: { reflectionSaves: ReflectionSaves },
+): () => void {
   const reports = createReportSlots();
 
   async function loadContent(): Promise<HTMLElement> {
@@ -120,8 +124,11 @@ export function mountHomePage(root: HTMLElement): () => void {
     const today = periodContaining("day", now);
     const { from, to } = dayRange(today.start, today.end);
     const yesterday = yesterdayOf(now);
-    // 보고서는 같이 받기 시작하되 늦으면 기다리지 않는다(ReportSlots).
-    const reportRequest = reports.request(yesterday);
+    // 보고서는 같이 받기 시작하되 늦으면 기다리지 않는다(ReportSlots). 보고서 화면을 떠나며 맡긴 어제 회고의 저장이 끝난 뒤에 묻는다 —
+    // 아니면 저장 전의 보고서(회고 없음)를 받아 두고 "아직 회고를 쓰지 않았어요"를 계속 보인다(보고서 화면과 같은 규칙).
+    const reportRequest = options.reflectionSaves
+      .settled(yesterday)
+      .then(() => reports.request(yesterday));
     const [usage, progress, totals, alerts, sync, launchable] =
       await Promise.all([
         // 오늘 사용 현황을 못 받으면(hub 꺼짐) 화면 전체가 오류다 — 나머지도 못 받았을 것이다.

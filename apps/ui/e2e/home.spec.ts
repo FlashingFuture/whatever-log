@@ -53,7 +53,10 @@ test.describe("오늘 목표", () => {
       "50",
     );
     await expect(card).toContainText("목표 2시간 0분 중 1시간 0분");
-    await expect(card).toContainText("어제까지 3일 연속 달성");
+    // 연속 달성은 어제 보고서의 값이다 — 보고서가 0.3초보다 늦으면 다음 갱신(15초)에 채워진다.
+    await expect(card).toContainText("어제까지 3일 연속 달성", {
+      timeout: REFRESH_MS + 5_000,
+    });
     await expect(card).toContainText("다음 알림 · Code.exe 23:00까지 60/90분");
     // 홈은 켜진 탭이 홈이다.
     const tabs = page.getByRole("navigation", { name: "화면" });
@@ -128,6 +131,38 @@ test.describe("어제 보고서", () => {
     await expect(page).toHaveURL(/#\/report\/2026-12-07$/);
   });
 
+  test("보고서 화면에서 회고를 쓰고 바로 홈으로 와도, 저장이 끝난 뒤의 보고서를 보인다(회고 안내가 남지 않는다)", async ({
+    page,
+  }) => {
+    await page.clock.install({ time: NOW });
+    await installFakeHub(page, defaultState());
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/daily-reports/*/reflection", async (route) => {
+      await held; // 홈에 온 뒤까지 저장을 붙잡아 둔다
+      await route.fallback();
+    });
+    await page.goto("/#/report/2026-12-07");
+    const input = page.getByRole("textbox", { name: "회고" });
+    await input.fill("잘했다");
+    await page
+      .getByRole("navigation", { name: "화면" })
+      .getByRole("link", { name: "홈" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "오늘", exact: true }),
+    ).toBeVisible();
+    release();
+
+    const report = page.getByRole("region", { name: "보고서" });
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toBeVisible();
+    await expect(report).not.toContainText("아직 회고를 쓰지 않았어요");
+  });
+
   test("회고를 썼으면 안내가 없다", async ({ page }) => {
     const state = defaultState();
     state.reports["2026-12-07"].reflection = "잘했다";
@@ -181,7 +216,13 @@ test.describe("15초 갱신", () => {
     await expect(card.getByRole("link", { name: "공부" })).toBeFocused();
 
     hub.state.down = true;
+    // 갱신 요청이 실제로 나가서 실패하고 그 처리까지 끝난 뒤에 본다(시계만 앞당기고 바로 보면 오류로 덮는 회귀도 통과한다).
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      request.url().includes("/api/usage"),
+    );
     await page.clock.runFor(REFRESH_MS);
+    await failed;
+    await page.clock.runFor(1_000);
     await expect(card).toContainText("75%");
     await expect(page.getByText("hub에 닿지 못했습니다")).toHaveCount(0);
   });

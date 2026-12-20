@@ -25,7 +25,8 @@ type MountPage<N extends RouteName> = (
 ) => () => void;
 
 const PAGES: { [N in RouteName]: MountPage<N> } = {
-  home: (content) => mountHomePage(content),
+  home: (content, _route, { reflectionSaves }) =>
+    mountHomePage(content, { reflectionSaves }),
   process: (content, route) => mountProcessPage(content, route.process),
   goals: (content, _route, { account }) =>
     mountGoalsPage(content, null, { account }),
