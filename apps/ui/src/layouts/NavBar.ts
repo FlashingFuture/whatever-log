@@ -19,7 +19,7 @@ export interface NavBar {
   refreshSyncStatus: () => Promise<void>;
   /** 메뉴 단추 아래에 로그인 팝업을 연다(계정 관리 화면의 로그인 단추). */
   openLogin: () => void;
-  /** 메뉴 단추 옆의 뒤로 가기 버튼을 보이거나 감춘다(감춰도 자리는 남아 앱 이름이 움직이지 않는다). */
+  /** 앱 이름 왼쪽의 뒤로 가기 버튼을 보이거나 감춘다(감추면 자리도 비운다). */
   setBackVisible: (visible: boolean) => void;
   /** 앱 이름 옆의 탭(홈 · 목표) 중 지금 화면이 속한 것을 켠다. null이면 아무것도 켜지 않는다(메뉴에서 여는 화면). */
   setSection: (section: NavSection | null) => void;
@@ -36,7 +36,7 @@ export interface NavBarOptions {
 }
 
 /**
- * 모든 화면 위에 한 번만 붙는 상단 막대: 왼쪽에 햄버거 메뉴 단추·뒤로 가기·앱 이름, 그 옆에 화면 탭(홈 · 목표), 오른쪽에 동기화 칩과 계정 알림.
+ * 모든 화면 위에 한 번만 붙는 상단 막대: 왼쪽에 뒤로 가기·앱 이름, 그 옆에 화면 탭(홈 · 목표), 오른쪽에 계정 알림·동기화 칩과 맨 끝의 햄버거 메뉴 단추.
  * 메뉴는 계정(로그인 / 계정 관리·로그아웃) 묶음에 부르는 쪽이 준 묶음(목표 · 보고서)을 잇는다(docs/ui.md "앱 틀").
  * 화면이 바뀌어도 그대로 있고, 어느 화면이 아래에 있는지는 모른다 — 뒤로 가기를 보일지, 어느 탭을 켤지는 main이 정한다.
  */
@@ -90,6 +90,7 @@ export function createNavBar(
     label: "이전 화면으로 돌아가기",
     onClick: () => options.onBack?.(),
   });
+  back.classList.add(styles.back);
 
   const brand = document.createElement("span");
   brand.className = styles.brand;
@@ -111,13 +112,16 @@ export function createNavBar(
 
   const start = document.createElement("div");
   start.className = styles.start;
-  start.append(menuButton, back, brand, tabs);
+  start.append(back, brand, tabs);
 
   const account = createAccountMenu(store, {
     loginAnchor: menuButton,
     onOpenDevices: options.onOpenDevices,
   });
-  bar.append(start, account.element);
+  const end = document.createElement("div");
+  end.className = styles.end;
+  end.append(account.element, menuButton);
+  bar.append(start, end);
 
   const unsubscribe = store.subscribe(() => {
     if (menuContent.isConnected) {
