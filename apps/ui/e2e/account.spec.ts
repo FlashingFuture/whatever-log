@@ -108,6 +108,33 @@ test.describe("로그인", () => {
     await expect((await openMenu(page)).getByText(EMAIL)).toBeVisible();
   });
 
+  test("로그인 중에 메뉴가 다시 그려져도 포커스는 보던 줄에 남는다", async ({
+    page,
+  }) => {
+    const hub = await open(page);
+    await choose(page, "로그인");
+    const popup = page.getByRole("dialog", { name: "로그인" });
+    await popup
+      .getByRole("button", { name: "Google 계정으로 계속하기" })
+      .click();
+    await expect(
+      popup.getByText("브라우저에서 로그인을 마쳐 주세요."),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    const menu = await openMenu(page);
+    const report = menu.getByRole("link", { name: "보고서" });
+    await report.focus();
+    const polls = hub.requests.filter((r) => r === "GET /api/account").length;
+    await page.clock.runFor(LOGIN_POLL_MS * 2);
+
+    // 로그인 중에는 상태를 다시 읽어 메뉴를 다시 그린다 — 그래도 포커스는 첫 줄(로그인 중…)로 가지 않는다.
+    await expect
+      .poll(() => hub.requests.filter((r) => r === "GET /api/account").length)
+      .toBeGreaterThan(polls);
+    await expect(report).toBeFocused();
+  });
+
   test("메뉴를 연 채로 로그인이 끝나면 메뉴가 그 자리에서 로그인 후로 바뀐다", async ({
     page,
   }) => {

@@ -63,6 +63,26 @@ test.describe("상단 막대와 메뉴", () => {
     await expect(page).toHaveURL(/#\/$/);
   });
 
+  test("이미 보고서 화면에서 메뉴의 보고서를 고르면 메뉴만 닫히고 포커스는 메뉴 단추로 돌아온다", async ({
+    page,
+  }) => {
+    await open(page, "#/report");
+    await expect(
+      page.getByRole("heading", { name: "어제 · 12월 7일" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "메뉴" }).click();
+    const link = page
+      .getByRole("dialog", { name: "메뉴" })
+      .getByRole("link", { name: "보고서" });
+    await link.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByRole("dialog", { name: "메뉴" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "메뉴" })).toBeFocused();
+    await expect(page).toHaveURL(/#\/report$/);
+  });
+
   test("홈에서 캐러셀로 목표를 고르면 주소와 함께 켜진 탭도 목표로 바뀐다", async ({
     page,
   }) => {

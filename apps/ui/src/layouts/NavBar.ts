@@ -49,15 +49,28 @@ export function createNavBar(
 
   // 메뉴 내용은 열 때마다 지금 상태로 그린다. 열린 채로 로그인 상태가 바뀌면(로그인을 마침·로그아웃) 그 자리에서 다시 그린다.
   const menuContent = document.createElement("div");
+  // 다시 그리면 포커스가 있던 줄로 돌려놓는다(로그인 중에는 1초마다 상태를 다시 읽는다 — 첫 줄로 옮기면 Enter가 다른 일을 한다).
+  // 그 줄이 없어졌을 때만(로그인 → 로그아웃 등) 첫 줄로.
   function fillMenu(): void {
-    const hadFocus = menuContent.contains(document.activeElement);
+    const focused = document.activeElement;
+    const hadFocus = menuContent.contains(focused);
+    const focusedItem =
+      hadFocus && focused instanceof HTMLElement
+        ? focused.dataset.menuItem
+        : undefined;
     menuContent.replaceChildren(
       createMenuPanel([account.group(), ...(options.menuGroups?.() ?? [])]),
     );
     if (hadFocus) {
-      menuContent
-        .querySelector<HTMLElement>("[data-autofocus]")
-        ?.focus({ preventScroll: true });
+      const same =
+        focusedItem === undefined
+          ? null
+          : [
+              ...menuContent.querySelectorAll<HTMLElement>("[data-menu-item]"),
+            ].find((element) => element.dataset.menuItem === focusedItem);
+      (
+        same ?? menuContent.querySelector<HTMLElement>("[data-autofocus]")
+      )?.focus({ preventScroll: true });
     }
   }
   const menuButton = createIconButton({

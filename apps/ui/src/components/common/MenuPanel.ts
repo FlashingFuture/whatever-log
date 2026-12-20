@@ -1,4 +1,8 @@
-import { createRouteLink } from "../../router/router";
+import {
+  createRouteLink,
+  currentRoute,
+  isSameRoute,
+} from "../../router/router";
 import type { Route } from "../../router/routes";
 import styles from "./MenuPanel.module.css";
 import { closePopover } from "./Popover";
@@ -53,8 +57,16 @@ function renderItem(item: MenuItem): HTMLElement {
       if (item.current) {
         link.setAttribute("aria-current", "page");
       }
-      // 화면을 옮기므로 포커스는 돌려놓지 않는다.
-      link.addEventListener("click", () => closePopover());
+      // 화면을 옮기면 포커스는 새 화면의 것이라 돌려놓지 않는다. 이미 그 화면이면(이동이 없다) 메뉴 단추로 돌려놓는다 — 닫힌 링크에 남아
+      // 키보드 위치를 잃지 않게. 링크의 이동(createRouteLink)보다 먼저 보도록 capture로 듣는다.
+      link.addEventListener(
+        "click",
+        () =>
+          closePopover({
+            restoreFocus: isSameRoute(item.route, currentRoute()),
+          }),
+        { capture: true },
+      );
       return link;
     }
     case "note": {
@@ -82,7 +94,15 @@ export function createMenuPanel(groups: MenuGroup[]): HTMLElement {
     const title = document.createElement("h2");
     title.className = styles.title;
     title.textContent = group.title;
-    section.append(title, ...group.items.map(renderItem));
+    const items = group.items.map(renderItem);
+    for (const [index, element] of items.entries()) {
+      // 다시 그려도 같은 줄을 찾을 수 있는 이름(포커스를 같은 줄로 돌려놓을 때 — 앱 틀의 메뉴 갱신).
+      const item = group.items[index];
+      if (item.kind !== "note") {
+        element.dataset.menuItem = `${group.title}/${item.label}`;
+      }
+    }
+    section.append(title, ...items);
     panel.append(section);
   }
   panel
