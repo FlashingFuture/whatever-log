@@ -17,6 +17,7 @@ export {
   deleteAlert,
   deleteReportSchedule,
   fetchAlerts,
+  fetchAllAlerts,
   fetchReportSchedule,
   fetchTodayAlerts,
   saveReportSchedule,
@@ -61,6 +62,7 @@ export {
 } from "./sync";
 export type {
   AccountSnapshot,
+  AllAlerts,
   BucketUsage,
   DailyReport,
   DailyReportDay,

@@ -381,6 +381,7 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
     _Route("GET", _exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
     # 목표의 알림 규칙과 보고서 일정
+    _Route("GET", _exact("/api/alerts"), lambda h, m, q: h._get_all_alerts()),
     _Route("GET", _exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
     _Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
     _Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
@@ -1132,6 +1133,26 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._send_json(200, {"alerts": [alert_json(alert) for alert in alerts]})
 
+    def _notifier_running(self) -> bool:
+        """알림 에이전트가 돌고 있는가(박동 파일이 NOTIFIER_SILENT_SECONDS 안에 갱신됐다). 멈췄으면 알림이 가지 않는다."""
+        age = heartbeat.age_seconds(self.notifier_heartbeat)
+        return age is not None and age <= NOTIFIER_SILENT_SECONDS
+
+    def _get_all_alerts(self) -> None:
+        """GET /api/alerts — 목표 설정 화면: 모든 목표의 알림 규칙(만든 순서, 꺼진 것 포함)과 알림 에이전트가 돌고 있는지.
+
+        보여 주기만 하는 화면이라 오늘의 상태는 계산하지 않는다(그건 /api/alerts/today). 이 PC의 goals.db만 읽는다.
+        """
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                alerts = store.list_alerts()
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        self._send_json(
+            200, {"alerts": [alert_json(alert) for alert in alerts], "notifier_running": self._notifier_running()}
+        )
+
     def _get_today_alerts(self) -> None:
         """GET /api/alerts/today — 홈 "오늘의 알림": 오늘 적용되는 알림 규칙의 상태(채움·진행 중·놓침)와 알림 에이전트가 돌고 있는지.
 
@@ -1166,10 +1187,8 @@ class _Handler(BaseHTTPRequestHandler):
         states = alert_states(
             alerts, goals, now=now, seconds_by_process=by_process, goal_seconds=goal_seconds, already_fired=fired
         )
-        age = heartbeat.age_seconds(self.notifier_heartbeat)
-        running = age is not None and age <= NOTIFIER_SILENT_SECONDS
         payload = today_alerts_payload(
-            states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=running
+            states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=self._notifier_running()
         )
         # 같은 카드에 하루 보고서 알림 설정(앱 전체)도 보인다 — 카드가 설정을 따로 묻지 않게 함께 준다.
         payload["daily_report"] = settings_json(report_settings)

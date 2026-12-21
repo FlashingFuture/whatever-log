@@ -1,4 +1,4 @@
-"""홈 "오늘의 알림" API(/api/alerts/today): 오늘 적용되는 규칙의 상태와 알림 에이전트가 돌고 있는지."""
+"""알림 API: 홈 "오늘의 알림"(/api/alerts/today — 오늘 적용되는 규칙의 상태)과 목표 설정의 규칙 전체(/api/alerts), 알림 에이전트가 돌고 있는지."""
 
 import json
 import os
@@ -125,3 +125,37 @@ def test_a_goal_whose_rules_do_not_apply_today_still_counts_as_having_rules(serv
     _add_alert(server, enabled=False)
 
     assert _today(server) == {"alerts": [], "goals_with_rules": [server["goal_id"]], "notifier_running": False, "daily_report": DEFAULT_REPORT}
+
+
+def _all(server) -> dict:
+    with urllib.request.urlopen(f"{server['url']}/api/alerts", timeout=3) as response:
+        assert response.status == 200
+        return json.loads(response.read())
+
+
+def test_all_rules_lists_every_goals_rules_including_disabled_ones(server) -> None:
+    """목표 설정 화면: 오늘 적용되지 않거나 꺼진 규칙도 모두, 만든 순서로."""
+    with GoalStore(server["goals_db"]) as store:
+        other = store.create(name="운동", daily_target_minutes=30, weekdays=ALL_DAYS, processes=[], known_processes=[])
+    first = _add_alert(server, deadline="09:00", weekdays=[5])  # 2030-01-02(수)에는 적용되지 않는다
+    off = _add_alert(server, enabled=False)
+    with GoalStore(server["goals_db"]) as store:
+        theirs = store.create_alert(
+            other.id, target_process=None, deadline="20:00", min_minutes=10, weekdays=ALL_DAYS, enabled=True
+        ).id
+
+    body = _all(server)
+
+    assert [(item["id"], item["goal_id"], item["enabled"]) for item in body["alerts"]] == [
+        (first, server["goal_id"], True),
+        (off, server["goal_id"], False),
+        (theirs, other.id, True),
+    ]
+    assert body["alerts"][0]["weekdays"] == [5] and body["alerts"][0]["deadline"] == "09:00"
+    assert body["notifier_running"] is False
+
+
+def test_all_rules_say_whether_the_notifier_is_running(server) -> None:
+    (server["tmp"] / "notifier.heartbeat").write_text("")
+
+    assert _all(server) == {"alerts": [], "notifier_running": True}

@@ -11,12 +11,18 @@ export type Route =
   | { name: "home" }
   | { name: "process"; process: string }
   // 목표 화면: 목표 전체(goals)와 목표 하나(goal)가 같은 화면이고 캐러셀로 오간다(docs/ui.md "화면").
+  // part는 목표 하나의 구역(연결·알림 — 없으면 현황). 목표 설정 화면이 그 목표의 알림 구역으로 바로 보낸다.
   | { name: "goals" }
-  | { name: "goal"; goalId: number }
+  | { name: "goal"; goalId: number; part?: GoalPart }
   // 하루 보고서. day가 null이면 가장 최근에 볼 수 있는 날(어제).
   | { name: "report"; day: string | null }
   // 계정 관리(메뉴에서 연다).
-  | { name: "account" };
+  | { name: "account" }
+  // 목표 설정: 모든 목표의 알림 규칙과 알림 에이전트(메뉴에서 연다).
+  | { name: "goalSettings" };
+
+/** 목표 화면에서 주소에 남는 구역(현황은 주소에 적지 않는다). */
+export type GoalPart = "links" | "alerts";
 
 export type RouteName = Route["name"];
 export type RouteOf<N extends RouteName> = Extract<Route, { name: N }>;
@@ -34,7 +40,7 @@ export interface RouteSpec<N extends RouteName> {
    * 앱 안의 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
    */
   back: boolean;
-  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서·계정 관리)은 null — 켜지는 탭이 없다. */
+  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서·계정 관리·목표 설정)은 null — 켜지는 탭이 없다. */
   section: NavSection | null;
 }
 
@@ -44,10 +50,13 @@ const PROCESS_PREFIX = "#/process/";
 const GOALS_ROOT = "#/goals";
 const GOAL_PREFIX = "#/goal/";
 // 목표 id는 양의 정수(서버가 SQLite 정수로 준다). 문자열이 `12abc`나 `0012` 같은 모양이면 같은 목표의 다른 주소가 생기므로 정규형만 받는다.
-const GOAL_ID = /^[1-9]\d{0,8}$/;
+// 뒤에 구역(`/links`, `/alerts`)이 붙을 수 있다. 알림 토스트가 여는 `#/goal/<id>`(common.app_links)는 그대로 현황이다.
+const GOAL_PATH = /^([1-9]\d{0,8})(?:\/(links|alerts))?$/;
 const REPORT_ROOT = "#/report";
 const REPORT_PREFIX = "#/report/";
 const ACCOUNT_ROOT = "#/account";
+// 설정 화면은 보고서 날짜 주소(`#/report/<날짜>`)와 겹치지 않게 `settings/` 아래에 둔다.
+const GOAL_SETTINGS_ROOT = "#/settings/goals";
 const REPORT_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** `YYYY-MM-DD`이고 달력에 있는 날인지(2월 30일 같은 날은 아니다). */
@@ -101,10 +110,17 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
       if (!hash.startsWith(GOAL_PREFIX)) {
         return null;
       }
-      const raw = hash.slice(GOAL_PREFIX.length);
-      return GOAL_ID.test(raw) ? { name: "goal", goalId: Number(raw) } : null;
+      const match = GOAL_PATH.exec(hash.slice(GOAL_PREFIX.length));
+      if (match === null) {
+        return null;
+      }
+      const part = match[2] as GoalPart | undefined;
+      return part === undefined
+        ? { name: "goal", goalId: Number(match[1]) }
+        : { name: "goal", goalId: Number(match[1]), part };
     },
-    href: (route) => `${GOAL_PREFIX}${route.goalId}`,
+    href: (route) =>
+      `${GOAL_PREFIX}${route.goalId}${route.part ? `/${route.part}` : ""}`,
     back: false,
     section: "goals",
   },
@@ -130,6 +146,13 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
   account: {
     parse: (hash) => (hash === ACCOUNT_ROOT ? { name: "account" } : null),
     href: () => ACCOUNT_ROOT,
+    back: false,
+    section: null,
+  },
+  goalSettings: {
+    parse: (hash) =>
+      hash === GOAL_SETTINGS_ROOT ? { name: "goalSettings" } : null,
+    href: () => GOAL_SETTINGS_ROOT,
     back: false,
     section: null,
   },

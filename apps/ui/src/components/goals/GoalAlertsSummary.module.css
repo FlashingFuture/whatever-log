@@ -1,0 +1,56 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.name {
+  margin: 0;
+  font-size: var(--text-lg);
+  /* 한글이 단어 중간에서 줄바꿈되지 않게 하고, 띄어쓰기 없는 긴 이름만 아무 데서나 자른다. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.edit {
+  flex-shrink: 0;
+  color: var(--color-link);
+  font-size: var(--text-sm);
+}
+.edit:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.note {
+  margin: 0;
+  color: var(--color-warn);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rule {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.off {
+  color: var(--color-text-muted);
+}

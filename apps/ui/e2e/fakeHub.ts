@@ -90,7 +90,7 @@ export interface HubState {
   reports: Record<string, ReportRow>;
   /** 보고서를 새로 볼 수 있는 날의 범위(지난 60일 ~ 어제). */
   reportWindow: { first_day: string; last_day: string };
-  /** 알림 에이전트가 돌고 있는지(`/api/alerts/today`의 notifier_running). */
+  /** 알림 에이전트가 돌고 있는지(`/api/alerts`·`/api/alerts/today`의 notifier_running). */
   notifierRunning: boolean;
   /** 동기화 상태(`/api/sync/status`): off(켜지 않음) / error(마지막 시도가 서버에 닿지 못함). */
   syncState: "off" | "error";
@@ -367,6 +367,12 @@ function answer(state: HubState, url: URL): unknown | undefined {
   if (path === "/api/goals/progress") return goalProgress(state, url);
   if (path === "/api/goals/all-devices") return { state: "local", goals: [] };
   if (path === "/api/goals") return goalList(state);
+  if (path === "/api/alerts") {
+    return {
+      alerts: state.rules.map(rule),
+      notifier_running: state.notifierRunning,
+    };
+  }
   if (path === "/api/alerts/today") {
     return {
       alerts: state.alerts,

@@ -28,7 +28,7 @@
 | 기록된 대상 | `GET /api/processes`(목표에 연결할 수 있는 이름), `GET /api/tracked-sites` |
 | 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch`, `POST /api/processes/<이름>/launch-visibility` |
 | 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
-| 알림 | `GET /api/alerts/today`(하루 보고서 알림 설정 `daily_report` 포함), `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
+| 알림 | `GET /api/alerts`(모든 규칙·꺼진 것 포함, 에이전트가 도는지 — 목표 설정 화면), `GET /api/alerts/today`(하루 보고서 알림 설정 `daily_report` 포함), `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
 | 하루 보고서 | `PUT /api/daily-report/settings`, `GET /api/daily-reports/<날짜>`, `PUT /api/daily-reports/<날짜>/reflection` |
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
 | 동기화 | `GET /api/sync/plan`, `POST /api/sync/apply`, `GET /api/sync/status`, `GET /api/devices`, `DELETE /api/devices/<id>` |

@@ -52,6 +52,7 @@ import { createSerialQueue } from "../lib/serialQueue";
 import { maxOf } from "../lib/stats";
 import { syncNotice } from "../lib/syncNotice";
 import { createRouteLink, HOME, replaceRoute } from "../router/router";
+import type { GoalPart } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import styles from "./GoalsPage.module.css";
 
@@ -142,17 +143,17 @@ interface Overview {
  *   (브라우저는 연결한 사이트마다 한 칸). 왼쪽 요약 아래에 "오늘의 알림"(오늘 기준)이 있다.
  * - 연결·알림: 다시 그려지는 내용 밖의 구역(`GoalConnections`, `GoalSettings`)이라 옮기는 중·쓰는 중인 것이 갱신에 지워지지 않는다.
  *
- * 고른 목표는 주소에 남긴다(`replaceRoute` — 기록은 늘리지 않는다). 캐러셀·모달·탭은 15초마다 다시 그려지는 내용 밖에 둔다. 돌려주는 함수로 화면을 정리한다.
+ * 고른 목표와 구역은 주소에 남긴다(`replaceRoute` — 기록은 늘리지 않는다. 구역은 `#/goal/<id>/alerts`처럼 — 목표 설정 화면이 그리로 보낸다). 캐러셀·모달·탭은 15초마다 다시 그려지는 내용 밖에 둔다. 돌려주는 함수로 화면을 정리한다.
  */
 export function mountGoalsPage(
   root: HTMLElement,
   initialGoalId: number | null,
-  options: { account: AccountStore },
+  options: { account: AccountStore; part?: GoalPart },
 ): () => void {
   // 고른 목표(null = 목표 전체)와 그 목표의 구역. 목표를 넘겨도 구역은 그대로다(목표마다 알림을 견주어 보기 쉽게) — 목표 전체를 지나도
   // 기억해 두고(목표 전체에는 구역이 없다), 다음 목표에서 다시 연다.
   let selectedId = initialGoalId;
-  let part: Part = "overview";
+  let part: Part = options.part ?? "overview";
   // 가장 최근에 받은 목표 목록(종료된 목표 포함). 고치기·지우기 단추가 넘길 목표를 여기서 찾는다.
   let goals: Goal[] = [];
   // 고른 목표가 목록에 없다(주소의 목표가 없거나 그새 지워졌다) — 도구·탭·구역을 감추고 찾을 수 없다고 알린다.
@@ -368,17 +369,27 @@ export function mountGoalsPage(
     selectedId = id;
     part = nextPart;
     missing = id !== null && selectedGoal() === undefined;
-    replaceRoute(
-      id === null ? { name: "goals" } : { name: "goal", goalId: id },
-    );
+    keepInAddress();
     renderChrome();
     mountPart();
     // 앞 목표·구역으로 시작한 조회가 늦게 와 새 목표 아래에 그려지지 않게 버리고 다시 부른다.
     view.reload();
   }
 
+  /** 고른 목표와 구역을 주소에 남긴다(새로 고침하거나 돌아오면 이 구역으로 연다). 목표 전체에는 구역이 없다. */
+  function keepInAddress(): void {
+    replaceRoute(
+      selectedId === null
+        ? { name: "goals" }
+        : part === "overview"
+          ? { name: "goal", goalId: selectedId }
+          : { name: "goal", goalId: selectedId, part },
+    );
+  }
+
   function showPart(next: Part): void {
     part = next;
+    keepInAddress();
     renderTabs();
     mountPart();
     view.reload();
@@ -613,6 +624,8 @@ export function mountGoalsPage(
   page.append(header, view.element, partSlot);
   root.replaceChildren(page);
   renderChrome();
+  // 구역이 붙은 주소(`#/goal/<id>/alerts`)로 열었으면 그 구역을 붙인다.
+  mountPart();
   return () => {
     latestLoad++;
     partView?.destroy();

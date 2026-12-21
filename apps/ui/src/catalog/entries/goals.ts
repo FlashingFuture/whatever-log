@@ -1,6 +1,7 @@
 // 목표·알림 컴포넌트(components/goals)의 모습들.
 
 import { createAlertForm } from "../../components/goals/AlertForm";
+import { createGoalAlertsSummary } from "../../components/goals/GoalAlertsSummary";
 import { createGoalCarousel } from "../../components/goals/GoalCarousel";
 import { createGoalForm } from "../../components/goals/GoalForm";
 import { createGoalList } from "../../components/goals/GoalList";
@@ -23,7 +24,72 @@ import type { CatalogEntry } from "../types";
 
 const LAUNCHABLE = new Set(["Code.exe"]);
 
+/** 목표 설정 화면의 알림 규칙 한 줄(만든 순서). */
+function rule(
+  id: number,
+  fields: { target_process?: string | null; enabled?: boolean } = {},
+) {
+  return {
+    id,
+    goal_id: 1,
+    target_process: fields.target_process ?? null,
+    deadline: "21:00",
+    min_minutes: 30,
+    weekdays: [0, 1, 2, 3, 4],
+    enabled: fields.enabled ?? true,
+  };
+}
+
 export const GOAL_ENTRIES: CatalogEntry[] = [
+  {
+    id: "goal-alerts-summary",
+    title: "목표 설정의 목표 하나의 알림 (GoalAlertsSummary)",
+    states: [
+      {
+        name: "규칙 여럿(꺼진 것 포함)",
+        render: () =>
+          sized(
+            "20rem",
+            createGoalAlertsSummary({
+              goal: { id: 1, name: "공부" },
+              alerts: [
+                rule(1),
+                rule(2, { target_process: "Code.exe" }),
+                rule(3, { enabled: false }),
+              ],
+              note: null,
+            }),
+          ),
+      },
+      {
+        name: "규칙 없음",
+        render: () =>
+          sized(
+            "20rem",
+            createGoalAlertsSummary({
+              goal: { id: 2, name: "운동" },
+              alerts: [],
+              note: null,
+            }),
+          ),
+      },
+      {
+        name: "기간이 끝난 목표 · 긴 이름",
+        render: () =>
+          sized(
+            "20rem",
+            createGoalAlertsSummary({
+              goal: {
+                id: 3,
+                name: "아주 긴 이름의 목표 — 겨울 방학 동안 매일 알고리즘 문제 풀기",
+              },
+              alerts: [rule(4)],
+              note: "기간이 끝난 목표라 알림이 가지 않아요.",
+            }),
+          ),
+      },
+    ],
+  },
   {
     id: "today-goal-card",
     title: "홈의 목표 하나의 오늘 (TodayGoalCard)",

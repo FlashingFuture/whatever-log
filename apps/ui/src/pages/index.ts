@@ -7,6 +7,7 @@ import type { Route, RouteName, RouteOf } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import type { ReflectionSaves } from "../state/reflectionSaves";
 import { mountAccountPage } from "./AccountPage";
+import { mountGoalSettingsPage } from "./GoalSettingsPage";
 import { mountGoalsPage } from "./GoalsPage";
 import { mountHomePage } from "./HomePage";
 import { mountProcessPage } from "./ProcessPage";
@@ -36,11 +37,12 @@ const PAGES: { [N in RouteName]: MountPage<N> } = {
   goals: (content, _route, { account }) =>
     mountGoalsPage(content, null, { account }),
   goal: (content, route, { account }) =>
-    mountGoalsPage(content, route.goalId, { account }),
+    mountGoalsPage(content, route.goalId, { account, part: route.part }),
   report: (content, route, { reflectionSaves }) =>
     mountReportPage(content, route.day, { reflectionSaves }),
   account: (content, _route, { account, openLogin, deleteAccount }) =>
     mountAccountPage(content, { account, openLogin, deleteAccount }),
+  goalSettings: (content) => mountGoalSettingsPage(content),
 };
 
 /** route의 화면을 그린다. 돌려받은 함수로 정리한다. */
