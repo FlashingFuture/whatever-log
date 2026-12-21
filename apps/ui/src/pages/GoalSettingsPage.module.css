@@ -1,0 +1,36 @@
+/* 목표 설정: 제목 아래 알림 에이전트 · 목표 알림(목표마다 카드, 넓으면 여러 칸)이 쌓인다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  align-self: stretch;
+  gap: var(--space-3);
+}
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  word-break: keep-all;
+}

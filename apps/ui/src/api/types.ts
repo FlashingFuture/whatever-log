@@ -378,6 +378,13 @@ export interface DailyReportDay {
   report: DailyReport | null;
 }
 
+/** 모든 목표의 알림 규칙과 알림 에이전트 상태(`GET /api/alerts` — 목표 설정 화면). */
+export interface AllAlerts {
+  alerts: GoalAlert[];
+  /** 알림 에이전트가 돌고 있는지. 멈췄으면 알림이 가지 않는다. */
+  notifier_running: boolean;
+}
+
 export interface GoalAlert {
   id: number;
   goal_id: number;

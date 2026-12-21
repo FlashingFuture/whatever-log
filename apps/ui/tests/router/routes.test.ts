@@ -21,6 +21,7 @@ const SAMPLES: Record<RouteName, Route> = {
   goal: { name: "goal", goalId: 12 },
   report: { name: "report", day: "2026-12-08" },
   account: { name: "account" },
+  goalSettings: { name: "goalSettings" },
 };
 
 test("홈·목표 화면·보고서(탭)에는 뒤로 가기가 없고, 프로세스 상세에는 있다", () => {
@@ -49,6 +50,33 @@ test("화면 표: 모든 화면이 자기 주소를 만들고 그 주소로 되�
   for (const route of Object.values(SAMPLES)) {
     assert.deepEqual(parseRoute(routeHref(route)), route, routeHref(route));
   }
+});
+
+test("목표 화면의 구역은 주소에 붙고, 구역이 없는 주소(알림 토스트가 여는 것)는 현황이다", () => {
+  assert.deepEqual(parseRoute("#/goal/12/alerts"), {
+    name: "goal",
+    goalId: 12,
+    part: "alerts",
+  });
+  assert.deepEqual(parseRoute("#/goal/12/links"), {
+    name: "goal",
+    goalId: 12,
+    part: "links",
+  });
+  assert.deepEqual(parseRoute("#/goal/12"), { name: "goal", goalId: 12 });
+  assert.equal(
+    routeHref({ name: "goal", goalId: 12, part: "alerts" }),
+    "#/goal/12/alerts",
+  );
+  // 모르는 구역이나 다른 모양은 목표 주소가 아니다(홈으로).
+  assert.deepEqual(parseRoute("#/goal/12/overview"), HOME);
+  assert.deepEqual(parseRoute("#/goal/12/"), HOME);
+});
+
+test("메뉴에서 여는 설정 화면은 보고서 날짜 주소와 겹치지 않는다", () => {
+  assert.deepEqual(parseRoute("#/settings/goals"), { name: "goalSettings" });
+  assert.equal(navSection({ name: "goalSettings" }), null);
+  assert.equal(hasBack({ name: "goalSettings" }), false);
 });
 
 test("화면 표: 탭은 섹션마다 하나이고, 탭이 여는 화면은 그 탭을 켜고 뒤로 가기가 없다", () => {

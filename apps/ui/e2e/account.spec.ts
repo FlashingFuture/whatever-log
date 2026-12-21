@@ -184,7 +184,8 @@ test.describe("로그인 뒤 메뉴", () => {
     const menu = await openMenu(page);
 
     await expect(menu.getByRole("heading", { name: "계정" })).toBeVisible();
-    await expect(menu.getByRole("heading", { name: "목표" })).toHaveCount(0);
+    // 목표 묶음에는 목표 설정만 있다(로그인 없이 쓰는 화면).
+    await expect(menu.getByRole("link", { name: "목표 설정" })).toBeVisible();
     await expect(menu.getByRole("button", { name: "목표 동기화" })).toHaveCount(
       0,
     );

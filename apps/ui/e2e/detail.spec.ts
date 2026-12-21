@@ -56,6 +56,19 @@ test.describe("목표 화면", () => {
     expect(new URL(page.url()).hash).toBe("#/");
   });
 
+  test("없는 목표의 구역 주소(지운 목표의 북마크)로 열면 그 목표의 규칙·일정을 묻지 않는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/99/alerts");
+
+    await expect(page.getByText("목표를 찾을 수 없어요")).toBeVisible();
+    await expect(page.getByRole("group", { name: "목표 구역" })).toHaveCount(0);
+    expect(hub.requests).toContain("GET /api/goals");
+    expect(
+      hub.requests.filter((r) => r.startsWith("GET /api/goals/99/")),
+    ).toEqual([]);
+  });
+
   test("연결 구역에서 프로세스를 연결하면 저장하고, 현황 차트에 나타난다", async ({
     page,
   }) => {
@@ -114,6 +127,31 @@ test.describe("목표 화면", () => {
     await expect(page.getByText(/21:30/)).toBeVisible();
   });
 
+  test("구역이 붙은 주소로 열면 그 구역을 열고, 구역을 바꾸면 주소도 바뀐다(기록은 늘지 않는다)", async ({
+    page,
+  }) => {
+    await open(page, "#/goal/1/alerts");
+    const part = (name: string) =>
+      page
+        .getByRole("group", { name: "목표 구역" })
+        .getByRole("button", { name });
+
+    await expect(part("알림")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "알림 추가" })).toBeVisible();
+    const historyLength = await page.evaluate(() => history.length);
+
+    await openPart(page, "연결");
+    expect(new URL(page.url()).hash).toBe("#/goal/1/links");
+    await openPart(page, "현황");
+    expect(new URL(page.url()).hash).toBe("#/goal/1");
+    expect(await page.evaluate(() => history.length)).toBe(historyLength);
+
+    // 새로 고쳐도 보던 구역으로 연다.
+    await openPart(page, "알림");
+    await page.reload();
+    await expect(part("알림")).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("캐러셀로 목표를 넘기면 주소가 바뀌고(기록은 늘지 않는다), 보던 구역은 그대로다", async ({
     page,
   }) => {
@@ -137,7 +175,7 @@ test.describe("목표 화면", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "운동" }),
     ).toBeVisible();
-    expect(new URL(page.url()).hash).toBe("#/goal/2");
+    expect(new URL(page.url()).hash).toBe("#/goal/2/alerts"); // 보던 구역도 주소에 남는다
     await expect(
       page
         .getByRole("group", { name: "목표 구역" })

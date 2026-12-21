@@ -52,6 +52,7 @@ import { createSerialQueue } from "../lib/serialQueue";
 import { maxOf } from "../lib/stats";
 import { syncNotice } from "../lib/syncNotice";
 import { createRouteLink, HOME, replaceRoute } from "../router/router";
+import type { GoalPart } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
 import styles from "./GoalsPage.module.css";
 
@@ -142,21 +143,24 @@ interface Overview {
  *   (브라우저는 연결한 사이트마다 한 칸). 왼쪽 요약 아래에 "오늘의 알림"(오늘 기준)이 있다.
  * - 연결·알림: 다시 그려지는 내용 밖의 구역(`GoalConnections`, `GoalSettings`)이라 옮기는 중·쓰는 중인 것이 갱신에 지워지지 않는다.
  *
- * 고른 목표는 주소에 남긴다(`replaceRoute` — 기록은 늘리지 않는다). 캐러셀·모달·탭은 15초마다 다시 그려지는 내용 밖에 둔다. 돌려주는 함수로 화면을 정리한다.
+ * 고른 목표와 구역은 주소에 남긴다(`replaceRoute` — 기록은 늘리지 않는다. 구역은 `#/goal/<id>/alerts`처럼 — 목표 설정 화면이 그리로 보낸다). 캐러셀·모달·탭은 15초마다 다시 그려지는 내용 밖에 둔다. 돌려주는 함수로 화면을 정리한다.
  */
 export function mountGoalsPage(
   root: HTMLElement,
   initialGoalId: number | null,
-  options: { account: AccountStore },
+  options: { account: AccountStore; part?: GoalPart },
 ): () => void {
   // 고른 목표(null = 목표 전체)와 그 목표의 구역. 목표를 넘겨도 구역은 그대로다(목표마다 알림을 견주어 보기 쉽게) — 목표 전체를 지나도
   // 기억해 두고(목표 전체에는 구역이 없다), 다음 목표에서 다시 연다.
   let selectedId = initialGoalId;
-  let part: Part = "overview";
+  let part: Part = options.part ?? "overview";
   // 가장 최근에 받은 목표 목록(종료된 목표 포함). 고치기·지우기 단추가 넘길 목표를 여기서 찾는다.
   let goals: Goal[] = [];
   // 고른 목표가 목록에 없다(주소의 목표가 없거나 그새 지워졌다) — 도구·탭·구역을 감추고 찾을 수 없다고 알린다.
   let missing = false;
+  // 목표 목록을 한 번이라도 받았는지(또는 받지 못했는지). 그 전에는 고른 목표가 있는지 몰라 구역을 붙이지 않는다 — 지운 목표의 구역 주소
+  // (`#/goal/999/alerts`)로 열었을 때 없는 목표의 규칙·일정을 묻지 않게.
+  let goalsSettled = false;
   // 가장 최근에 시작한 조회의 번호. 구간을 빠르게 넘기면 조회가 겹치는데, PeriodView는 늦게 온 응답의 **화면**만 버린다 —
   // 캐러셀·제목·도구는 여기서 따로 지켜야 한다. 화면을 떠난 뒤에는 아무것도 바꾸지 않게 해제할 때도 올린다.
   let latestLoad = 0;
@@ -340,7 +344,7 @@ export function mountGoalsPage(
   function mountPart(): void {
     partView?.destroy();
     partView = null;
-    const goalId = selectedId;
+    const goalId = goalsSettled ? selectedId : null;
     if (goalId !== null && !missing && part === "links") {
       partView = createGoalConnections({
         goalId,
@@ -368,17 +372,27 @@ export function mountGoalsPage(
     selectedId = id;
     part = nextPart;
     missing = id !== null && selectedGoal() === undefined;
-    replaceRoute(
-      id === null ? { name: "goals" } : { name: "goal", goalId: id },
-    );
+    keepInAddress();
     renderChrome();
     mountPart();
     // 앞 목표·구역으로 시작한 조회가 늦게 와 새 목표 아래에 그려지지 않게 버리고 다시 부른다.
     view.reload();
   }
 
+  /** 고른 목표와 구역을 주소에 남긴다(새로 고침하거나 돌아오면 이 구역으로 연다). 목표 전체에는 구역이 없다. */
+  function keepInAddress(): void {
+    replaceRoute(
+      selectedId === null
+        ? { name: "goals" }
+        : part === "overview"
+          ? { name: "goal", goalId: selectedId }
+          : { name: "goal", goalId: selectedId, part },
+    );
+  }
+
   function showPart(next: Part): void {
     part = next;
+    keepInAddress();
     renderTabs();
     mountPart();
     view.reload();
@@ -388,11 +402,16 @@ export function mountGoalsPage(
   function applyGoals(next: Goal[]): void {
     goals = next;
     const wasMissing = missing;
+    const first = !goalsSettled;
+    goalsSettled = true;
     missing = selectedId !== null && selectedGoal() === undefined;
     renderChrome();
-    if (missing !== wasMissing) {
-      // 구역을 떼거나 붙이고, 내용 자리에 "찾을 수 없어요"를 보이거나 거둔다.
+    if (first || missing !== wasMissing) {
+      // 처음 받았으면 구역을 붙이고(구역이 붙은 주소로 열었을 때), 목표가 사라지거나 돌아왔으면 구역을 떼거나 붙인다.
       mountPart();
+    }
+    if (missing !== wasMissing) {
+      // 내용 자리에 "찾을 수 없어요"를 보이거나 거둔다.
       view.reload();
     }
   }
@@ -549,14 +568,19 @@ export function mountGoalsPage(
       const showsOverview = goalId === null || part === "overview" || missing;
       if (!showsOverview) {
         // 연결·알림 구역을 보는 중: 내용 자리는 바로 비우고(현황이 구역 위에 잠깐 남지 않게), 목록은 따로 받아 위쪽만 맞춘다.
-        // 목록을 못 받으면 위쪽을 그대로 둔다(구역이 스스로 실패를 알린다).
+        // 목록을 못 받으면 위쪽을 그대로 둔다. 구역이 아직 붙지 않았으면 붙인다 — 구역이 스스로 실패를 알린다.
         fetchGoals().then(
           (next) => {
             if (loadId === latestLoad) {
               applyGoals(next);
             }
           },
-          () => {},
+          () => {
+            if (loadId === latestLoad && !goalsSettled) {
+              goalsSettled = true;
+              mountPart();
+            }
+          },
         );
         return document.createElement("div");
       }

@@ -61,20 +61,27 @@ if (app) {
   });
   const navBar = createNavBar(account, {
     onBack: goBack,
-    // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀"). 목표 설정·보고서 설정은 그 화면을 만들 때(#3 5단계) 더한다.
+    // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀"). 보고서 설정은 그 화면을 만들 때(#3 5단계) 더한다.
     menuGroups: () => [
       {
         title: "목표",
-        items:
-          account.getState().phase === "signedIn"
+        items: [
+          ...(account.getState().phase === "signedIn"
             ? [
                 {
                   kind: "action",
                   label: "목표 동기화",
                   onSelect: () => void syncDialog.open({ afterLogin: false }),
-                },
+                } as const,
               ]
-            : [],
+            : []),
+          {
+            kind: "link",
+            label: "목표 설정",
+            route: { name: "goalSettings" },
+            current: currentRoute().name === "goalSettings",
+          },
+        ],
       },
       {
         title: "보고서",
