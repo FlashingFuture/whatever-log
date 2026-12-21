@@ -19,7 +19,9 @@ export type Route =
   // 계정 관리(메뉴에서 연다).
   | { name: "account" }
   // 목표 설정: 모든 목표의 알림 규칙과 알림 에이전트(메뉴에서 연다).
-  | { name: "goalSettings" };
+  | { name: "goalSettings" }
+  // 보고서 설정: 하루 보고서 알림과 보고서 메일(메뉴에서 연다).
+  | { name: "reportSettings" };
 
 /** 목표 화면에서 주소에 남는 구역(현황은 주소에 적지 않는다). */
 export type GoalPart = "links" | "alerts";
@@ -40,7 +42,7 @@ export interface RouteSpec<N extends RouteName> {
    * 앱 안의 기록이 없어도 보인다 — 그때 누르면 홈으로 간다(router의 goBack).
    */
   back: boolean;
-  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서·계정 관리·목표 설정)은 null — 켜지는 탭이 없다. */
+  /** 이 화면에서 켜지는 탭(하위 화면은 들어온 탭). 메뉴에서 여는 화면(보고서·계정 관리·목표 설정·보고서 설정)은 null — 켜지는 탭이 없다. */
   section: NavSection | null;
 }
 
@@ -57,6 +59,7 @@ const REPORT_PREFIX = "#/report/";
 const ACCOUNT_ROOT = "#/account";
 // 설정 화면은 보고서 날짜 주소(`#/report/<날짜>`)와 겹치지 않게 `settings/` 아래에 둔다.
 const GOAL_SETTINGS_ROOT = "#/settings/goals";
+const REPORT_SETTINGS_ROOT = "#/settings/report";
 const REPORT_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** `YYYY-MM-DD`이고 달력에 있는 날인지(2월 30일 같은 날은 아니다). */
@@ -153,6 +156,13 @@ const ROUTES: { [N in RouteName]: RouteSpec<N> } = {
     parse: (hash) =>
       hash === GOAL_SETTINGS_ROOT ? { name: "goalSettings" } : null,
     href: () => GOAL_SETTINGS_ROOT,
+    back: false,
+    section: null,
+  },
+  reportSettings: {
+    parse: (hash) =>
+      hash === REPORT_SETTINGS_ROOT ? { name: "reportSettings" } : null,
+    href: () => REPORT_SETTINGS_ROOT,
     back: false,
     section: null,
   },

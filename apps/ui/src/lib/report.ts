@@ -178,13 +178,3 @@ export function formatReportMinutes(minutes: number): string {
   }
   return rest === 0 ? `${hours}시간` : `${hours}시간 ${rest}분`;
 }
-
-/** 홈 알림 카드의 보고서 알림 한 줄: "매일 09:00에 어제 보고서를 알려요" / "꺼져 있어요". */
-export function reportSettingText(settings: {
-  enabled: boolean;
-  send_time: string;
-}): string {
-  return settings.enabled
-    ? `매일 ${settings.send_time}에 어제 보고서가 준비됐다고 알려요.`
-    : "꺼져 있어요. 보고서는 보고서 탭에서 언제든 볼 수 있어요.";
-}

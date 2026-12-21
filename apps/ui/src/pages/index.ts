@@ -12,6 +12,7 @@ import { mountGoalsPage } from "./GoalsPage";
 import { mountHomePage } from "./HomePage";
 import { mountProcessPage } from "./ProcessPage";
 import { mountReportPage } from "./ReportPage";
+import { mountReportSettingsPage } from "./ReportSettingsPage";
 
 /** 앱 전체가 하나씩 들고 있는 것 중 화면이 쓰는 것. */
 export interface PageContext {
@@ -43,6 +44,8 @@ const PAGES: { [N in RouteName]: MountPage<N> } = {
   account: (content, _route, { account, openLogin, deleteAccount }) =>
     mountAccountPage(content, { account, openLogin, deleteAccount }),
   goalSettings: (content) => mountGoalSettingsPage(content),
+  reportSettings: (content, _route, { account }) =>
+    mountReportSettingsPage(content, { account }),
 };
 
 /** route의 화면을 그린다. 돌려받은 함수로 정리한다. */

@@ -21,8 +21,8 @@ export interface FormKit {
     control: HTMLElement,
     options?: { errorsOf?: readonly string[] },
   ) => HTMLElement;
-  /** 저장·취소 버튼 줄. */
-  actions: (submitLabel: string, onCancel: () => void) => HTMLElement;
+  /** 저장·취소 버튼 줄. 화면에 그대로 놓인 폼(설정 화면)은 닫을 것이 없어 onCancel 없이 저장 버튼만 둔다. */
+  actions: (submitLabel: string, onCancel?: () => void) => HTMLElement;
   /** 저장 요청을 보낸다: 버튼을 잠그고, 실패하면 칸별 오류를 보여 주고 다시 누를 수 있게 되돌린다. */
   submit: (save: () => Promise<void>) => void;
 }
@@ -130,7 +130,10 @@ export function createForm(name: string): FormKit {
       submitButton = submit;
       const row = document.createElement("div");
       row.className = styles.actions;
-      row.append(createButton({ label: "취소", onClick: onCancel }), submit);
+      if (onCancel) {
+        row.append(createButton({ label: "취소", onClick: onCancel }));
+      }
+      row.append(submit);
       return row;
     },
     submit(save) {

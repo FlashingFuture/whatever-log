@@ -73,6 +73,29 @@ export interface AccountRow {
   syncEnabled: boolean;
 }
 
+/** 보고서 메일 구독 한 줄(hub의 MailSubscriptionView). */
+export interface MailRow {
+  goal_id: number | null;
+  goal_name: string | null;
+  frequency: "daily" | "weekly" | "monthly";
+  weekday: number | null;
+  day_of_month: number | null;
+  send_time: string;
+  timezone: string;
+  status: "active" | "paused" | "ended";
+  ended_reason: string | null;
+  updated_at: string;
+}
+
+/** 오류 응답(hub의 `{error: {code, message}}`). answer·write가 던지면 그 상태 코드로 답한다. */
+class HubFailure {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly message: string,
+  ) {}
+}
+
 /** 가짜 hub의 상태. 시험이 필요한 만큼만 바꾼다. */
 export interface HubState {
   account: AccountRow;
@@ -87,6 +110,8 @@ export interface HubState {
   launchable: string[];
   /** 하루 보고서 알림 설정(앱 전체). */
   reportSettings: { enabled: boolean; send_time: string };
+  /** 서버의 보고서 메일 구독(`/api/mail/subscription`). 로그인하지 않았으면 hub처럼 409로 답한다. */
+  mail: { subscription: MailRow | null; dailyAvailable: boolean };
   reports: Record<string, ReportRow>;
   /** 보고서를 새로 볼 수 있는 날의 범위(지난 60일 ~ 어제). */
   reportWindow: { first_day: string; last_day: string };
@@ -132,6 +157,7 @@ export function defaultState(): HubState {
     },
     launchable: ["Code.exe", "chrome.exe"],
     reportSettings: { enabled: true, send_time: "09:00" },
+    mail: { subscription: null, dailyAvailable: true },
     reports: {
       "2026-12-07": {
         goals: [
@@ -153,6 +179,88 @@ export function defaultState(): HubState {
     syncState: "off",
     down: false,
   };
+}
+
+/** 로그인하지 않았으면 hub처럼 409(invalid_request)로 거절한다 — 보고서 메일은 로그인한 계정의 것이다. */
+function requireSignIn(state: HubState): void {
+  if (!state.account.signedIn) {
+    throw new HubFailure(409, "invalid_request", "로그인하지 않았어요.");
+  }
+}
+
+function mailState(state: HubState) {
+  requireSignIn(state);
+  return {
+    subscription: state.mail.subscription,
+    daily_available: state.mail.dailyAvailable,
+    email: state.account.email,
+    session: "session-1",
+  };
+}
+
+/** 보고서 메일의 쓰기(신청·옮기기, 켜고 끄기, 그만 받기, 시험 메일). 아니면 null. */
+function writeMail(
+  state: HubState,
+  method: string,
+  path: string,
+  body: unknown,
+): { result: unknown } | null {
+  if (path === "/api/mail/subscription" && method === "PUT") {
+    requireSignIn(state);
+    const input = body as Omit<MailRow, "goal_name" | "status"> & {
+      goal_id: number;
+      replace: boolean;
+    };
+    const current = state.mail.subscription;
+    if (
+      current !== null &&
+      current.status !== "ended" &&
+      current.goal_id !== input.goal_id &&
+      !input.replace
+    ) {
+      throw new HubFailure(
+        409,
+        "subscription_exists",
+        "다른 목표의 보고서를 받고 있어요.",
+      );
+    }
+    const subscription: MailRow = {
+      goal_id: input.goal_id,
+      goal_name:
+        state.goals.find((goal) => goal.id === input.goal_id)?.name ?? null,
+      frequency: input.frequency,
+      weekday: input.weekday,
+      day_of_month: input.day_of_month,
+      send_time: input.send_time,
+      timezone: input.timezone,
+      status: current?.status === "paused" ? "paused" : "active",
+      ended_reason: null,
+      updated_at: "2026-12-08T03:00:00Z",
+    };
+    state.mail.subscription = subscription;
+    return {
+      result: { subscription, created: current === null, welcome: "sent" },
+    };
+  }
+  if (path === "/api/mail/subscription/status" && method === "POST") {
+    requireSignIn(state);
+    const current = state.mail.subscription;
+    if (current === null) {
+      throw new HubFailure(404, "not_found", "신청한 보고서가 없어요.");
+    }
+    current.status = (body as { status: "active" | "paused" }).status;
+    return { result: { subscription: current } };
+  }
+  if (path === "/api/mail/subscription" && method === "DELETE") {
+    requireSignIn(state);
+    state.mail.subscription = null;
+    return { result: undefined };
+  }
+  if (path === "/api/mail/test" && method === "POST") {
+    requireSignIn(state);
+    return { result: { to: "u***@example.com", mode: "live" } };
+  }
+  return null;
 }
 
 function reportSettings(state: HubState) {
@@ -380,9 +488,12 @@ function answer(state: HubState, url: URL): unknown | undefined {
         ...new Set(state.alerts.map((alert) => alert.goal_id)),
       ],
       notifier_running: state.notifierRunning,
-      daily_report: reportSettings(state),
     };
   }
+  if (path === "/api/daily-report/settings") return reportSettings(state);
+  if (path === "/api/mail/subscription") return mailState(state);
+  if (/^\/api\/goals\/\d+\/report-schedule$/.test(path))
+    return { schedule: null };
   const report = /^\/api\/daily-reports\/([^/]+)$/.exec(path);
   if (report) return dailyReport(state, decodeURIComponent(report[1]));
   if (path === "/api/processes/launchable")
@@ -415,6 +526,20 @@ function cors(route: Route): Record<string, string> {
     : {};
 }
 
+/** answer·write가 던진 HubFailure를 hub의 오류 응답으로 답한다(다른 예외는 시험의 실수라 그대로 던진다). */
+async function fail(route: Route, error: unknown): Promise<void> {
+  if (!(error instanceof HubFailure)) {
+    throw error;
+  }
+  await route.fulfill({
+    status: error.status,
+    headers: { ...cors(route), "content-type": "application/json" },
+    body: JSON.stringify({
+      error: { code: error.code, message: error.message },
+    }),
+  });
+}
+
 /** 가짜 hub를 페이지에 붙인다. 돌려준 상태를 시험 중에 바꾸면 다음 요청부터 그 값으로 답한다. 받은 요청(메서드 + 경로)도 기록한다. */
 export async function installFakeHub(
   page: Page,
@@ -443,13 +568,19 @@ export async function installFakeHub(
       return;
     }
     if (request.method() !== "GET") {
-      const written = write(
-        state,
-        request.method(),
-        url.pathname,
-        request.postDataJSON(),
-      );
       bodies.push(request.postDataJSON());
+      let written: unknown;
+      try {
+        written = write(
+          state,
+          request.method(),
+          url.pathname,
+          request.postDataJSON(),
+        );
+      } catch (error) {
+        await fail(route, error);
+        return;
+      }
       if (written === undefined) {
         await route.fulfill({ status: 204, headers: cors(route) });
       } else {
@@ -461,7 +592,13 @@ export async function installFakeHub(
       }
       return;
     }
-    const body = answer(state, url);
+    let body: unknown;
+    try {
+      body = answer(state, url);
+    } catch (error) {
+      await fail(route, error);
+      return;
+    }
     if (body === undefined) {
       await route.fulfill({
         status: 404,
@@ -488,6 +625,8 @@ function write(
   path: string,
   body: unknown,
 ): unknown | undefined {
+  const mail = writeMail(state, method, path, body);
+  if (mail !== null) return mail.result;
   const goal = /^\/api\/goals\/(\d+)$/.exec(path);
   if (method === "PUT" && goal) {
     const row = state.goals.find((item) => item.id === Number(goal[1]));

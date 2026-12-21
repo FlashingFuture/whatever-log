@@ -134,7 +134,7 @@ test.describe("로그인", () => {
     await page.keyboard.press("Escape");
 
     const menu = await openMenu(page);
-    const report = menu.getByRole("link", { name: "보고서" });
+    const report = menu.getByRole("link", { name: "보고서", exact: true });
     await report.focus();
     const polls = hub.requests.filter((r) => r === "GET /api/account").length;
     await page.clock.runFor(LOGIN_POLL_MS * 2);

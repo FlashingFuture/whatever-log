@@ -322,8 +322,6 @@ export interface TodayAlerts {
   goals_with_rules: number[];
   /** 알림 에이전트가 돌고 있는지(멈췄으면 알림이 가지 않는다). */
   notifier_running: boolean;
-  /** 하루 보고서 알림 설정(앱 전체에 하나) — 같은 카드에서 보이고 바꾼다. */
-  daily_report: DailyReportSettings;
 }
 
 /** 하루 보고서 알림 설정(앱 전체). is_default면 한 번도 정하지 않은 기본값(켜짐, 09:00)이다. */

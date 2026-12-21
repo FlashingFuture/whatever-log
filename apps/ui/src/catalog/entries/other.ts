@@ -1,16 +1,22 @@
 // 구간·보고서·동기화 컴포넌트(components/period, report, sync)의 모습들.
 
-import type { SyncStatus } from "../../api";
+import type { DailyReportSettingsInput, SyncStatus } from "../../api";
 import { createCalendarPicker } from "../../components/period/CalendarPicker";
 import { createPeriodListPicker } from "../../components/period/PeriodListPicker";
 import { createPeriodView } from "../../components/period/PeriodView";
 import { createGoalReport } from "../../components/report/GoalReport";
 import { createReportCard } from "../../components/report/ReportCard";
+import { createReportSettingsForm } from "../../components/report/ReportSettingsForm";
 import { createSyncStatusChip } from "../../components/sync/SyncStatusChip";
 import { periodContaining } from "../../lib/period";
-import { NOW, noop, REPORT_GOAL, TODAY } from "../fixtures";
+import { NOW, noop, REPORT_GOAL, REPORT_SETTINGS, TODAY } from "../fixtures";
 import { row, sized, text } from "../parts";
 import type { CatalogEntry } from "../types";
+
+/** 모음 화면의 가짜 저장: 보낸 값을 저장된 설정으로 돌려준다. */
+async function savedSettings(input: DailyReportSettingsInput) {
+  return { ...input, updated_at: null, is_default: false };
+}
 
 function syncChip(status: Partial<SyncStatus>): HTMLElement {
   const full: SyncStatus = {
@@ -191,6 +197,34 @@ export const REPORT_ENTRIES: CatalogEntry[] = [
             now: NOW,
             state: { kind: "failed" },
           }),
+      },
+    ],
+  },
+  {
+    id: "report-settings-form",
+    title: "하루 보고서 알림 폼 (ReportSettingsForm)",
+    states: [
+      {
+        name: "켜짐",
+        render: () =>
+          sized(
+            "28rem",
+            createReportSettingsForm({
+              current: REPORT_SETTINGS,
+              api: { saveDailyReportSettings: savedSettings },
+            }),
+          ),
+      },
+      {
+        name: "꺼짐(시각 칸이 잠긴다)",
+        render: () =>
+          sized(
+            "28rem",
+            createReportSettingsForm({
+              current: { ...REPORT_SETTINGS, enabled: false },
+              api: { saveDailyReportSettings: savedSettings },
+            }),
+          ),
       },
     ],
   },

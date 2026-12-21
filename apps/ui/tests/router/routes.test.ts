@@ -22,6 +22,7 @@ const SAMPLES: Record<RouteName, Route> = {
   report: { name: "report", day: "2026-12-08" },
   account: { name: "account" },
   goalSettings: { name: "goalSettings" },
+  reportSettings: { name: "reportSettings" },
 };
 
 test("홈·목표 화면·보고서(탭)에는 뒤로 가기가 없고, 프로세스 상세에는 있다", () => {
@@ -77,6 +78,10 @@ test("메뉴에서 여는 설정 화면은 보고서 날짜 주소와 겹치지 
   assert.deepEqual(parseRoute("#/settings/goals"), { name: "goalSettings" });
   assert.equal(navSection({ name: "goalSettings" }), null);
   assert.equal(hasBack({ name: "goalSettings" }), false);
+  assert.deepEqual(parseRoute("#/settings/report"), {
+    name: "reportSettings",
+  });
+  assert.equal(navSection({ name: "reportSettings" }), null);
 });
 
 test("화면 표: 탭은 섹션마다 하나이고, 탭이 여는 화면은 그 탭을 켜고 뒤로 가기가 없다", () => {

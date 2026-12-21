@@ -10,7 +10,11 @@ import {
 } from "../common/Form";
 
 export interface ScheduleFormProps {
-  /** 처음 값(이 목표의 구독, 없으면 이 PC에 저장해 둔 옛 일정, 없으면 기본 — lib/mailSubscription의 initialFields). */
+  /** 고를 수 있는 목표(기간이 끝나지 않은 이 PC의 목표). 보고서는 사용자당 한 목표만 받는다. */
+  goals: readonly { id: number; name: string }[];
+  /** 처음 고른 목표(지금 구독의 목표, 없으면 lib/mailSubscription의 initialGoalId). */
+  goalId: number;
+  /** 처음 값(지금 구독, 없으면 이 PC에 저장해 둔 옛 일정, 없으면 기본 — lib/mailSubscription의 initialFields). */
   initial: ScheduleFieldsLike;
   /** 매일을 고를 수 있는가(무료 요금제의 매일 구독자 상한). 못 고르면 매일을 꺼 두고 이유를 보인다. */
   allowDaily: boolean;
@@ -19,7 +23,11 @@ export interface ScheduleFormProps {
   /** 이 PC의 시간대. timezone과 다르면 "이 PC의 시간대로 바꾸기"를 보인다(기본은 바꾸지 않음). */
   localTimezone: string;
   submitLabel: string;
-  onSubmit: (fields: MailScheduleFields, timezone: string) => Promise<void>;
+  onSubmit: (
+    fields: MailScheduleFields,
+    timezone: string,
+    goalId: number,
+  ) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -30,12 +38,17 @@ const DAYS_OF_MONTH = Array.from({ length: 28 }, (_, index) => ({
 }));
 
 /**
- * 보고서 메일 일정 폼: 주기(매일·매주·매달), 요일(매주일 때) 또는 일자(매달일 때), 보낼 시각. 고른 주기에 맞지 않는 칸은 숨기고 보내지도 않는다.
+ * 보고서 메일 일정 폼: 받을 목표, 주기(매일·매주·매달), 요일(매주일 때) 또는 일자(매달일 때), 보낼 시각. 고른 주기에 맞지 않는 칸은 숨기고 보내지도 않는다.
  * 켜고 끄기는 폼 밖(구역의 버튼)에서 한다. 값의 규칙은 서버가 검증한다.
  */
 export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
   const kit = createForm("schedule-form");
   const initial = props.initial;
+
+  const goal = createSelect(
+    props.goals.map((item) => ({ value: String(item.id), label: item.name })),
+    String(props.goalId),
+  );
 
   const frequency = createSelect(
     [
@@ -92,6 +105,10 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
   switchHint.hidden = !differs;
 
   kit.form.append(
+    kit.field("goal_id", "목표", goal),
+    createFormHint(
+      "보고서는 한 목표만 받을 수 있어요. 목표는 서버와 동기화한 것이어야 해요.",
+    ),
     kit.field("frequency", "주기", frequency),
     weekdayField,
     dayField,
@@ -115,6 +132,7 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
         differs && switchZone.input.checked
           ? props.localTimezone
           : props.timezone,
+        Number(goal.value),
       ),
     );
   });

@@ -208,12 +208,12 @@ def test_writes_need_the_ui_origin(server) -> None:
 
 
 def _today_settings(server) -> dict:
-    status, body = _get(server, "/api/alerts/today")
+    status, body = _get(server, "/api/daily-report/settings")
     assert status == 200
-    return body["daily_report"]
+    return body
 
 
-def test_the_home_card_gets_the_default_setting(server) -> None:
+def test_the_settings_screen_gets_the_default_setting(server) -> None:
     assert _today_settings(server) == {"enabled": True, "send_time": "09:00", "updated_at": None, "is_default": True}
 
 

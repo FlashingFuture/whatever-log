@@ -61,7 +61,7 @@ if (app) {
   });
   const navBar = createNavBar(account, {
     onBack: goBack,
-    // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀"). 보고서 설정은 그 화면을 만들 때(#3 5단계) 더한다.
+    // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀").
     menuGroups: () => [
       {
         title: "목표",
@@ -91,6 +91,12 @@ if (app) {
             label: "보고서",
             route: { name: "report", day: null },
             current: currentRoute().name === "report",
+          },
+          {
+            kind: "link",
+            label: "보고서 설정",
+            route: { name: "reportSettings" },
+            current: currentRoute().name === "reportSettings",
           },
         ],
       },

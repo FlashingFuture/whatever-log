@@ -6,9 +6,11 @@ import {
   describeSubscription,
   endedReasonText,
   initialFields,
+  initialGoalId,
+  liveSubscription,
+  movesSubscription,
   type SubscriptionLike,
   savedText,
-  sectionKind,
 } from "../../src/lib/mailSubscription.ts";
 
 function sub(over: Partial<SubscriptionLike> = {}): SubscriptionLike {
@@ -26,17 +28,30 @@ function sub(over: Partial<SubscriptionLike> = {}): SubscriptionLike {
   };
 }
 
-test("이 목표의 구독이면 mine, 다른 목표의 살아 있는 구독이면 other, 없거나 다른 목표의 구독이 끝났으면 none", () => {
-  assert.equal(sectionKind(null, 1), "none");
-  assert.equal(sectionKind(sub(), 1), "mine");
+test("살아 있는 구독은 켜짐·꺼짐뿐이다(끝난 구독은 없는 것과 같다)", () => {
+  assert.equal(liveSubscription(null), null);
+  assert.equal(liveSubscription(sub())?.goal_id, 1);
+  assert.equal(liveSubscription(sub({ status: "paused" }))?.goal_id, 1);
   assert.equal(
-    sectionKind(sub({ status: "ended", ended_reason: "goal_deleted" }), 1),
-    "mine",
+    liveSubscription(sub({ status: "ended", ended_reason: "goal_deleted" })),
+    null,
   );
-  assert.equal(sectionKind(sub({ goal_id: 2 }), 1), "other");
-  assert.equal(sectionKind(sub({ goal_id: null }), 1), "other"); // 다른 PC에서 신청한 목표
-  assert.equal(sectionKind(sub({ goal_id: 2, status: "paused" }), 1), "other");
-  assert.equal(sectionKind(sub({ goal_id: 2, status: "ended" }), 1), "none");
+});
+
+test("처음 고를 목표: 지금 구독의 목표 → 옛 일정이 있는 목표 → 첫 목표", () => {
+  assert.equal(initialGoalId([1, 2, 3], { goal_id: 2 }, [3]), 2);
+  // 구독의 목표가 이 PC에 없으면(다른 PC의 목표·끝난 목표) 다음 규칙으로
+  assert.equal(initialGoalId([1, 2, 3], { goal_id: null }, [3]), 3);
+  assert.equal(initialGoalId([1, 2, 3], { goal_id: 9 }, []), 1);
+  assert.equal(initialGoalId([1, 2], null, [9, 2]), 2);
+  assert.equal(initialGoalId([], null, []), null);
+});
+
+test("다른 목표(다른 PC의 목표 포함)를 받고 있을 때만 옮긴다", () => {
+  assert.equal(movesSubscription(null, 1), false);
+  assert.equal(movesSubscription({ goal_id: 1 }, 1), false);
+  assert.equal(movesSubscription({ goal_id: 2 }, 1), true);
+  assert.equal(movesSubscription({ goal_id: null }, 1), true);
 });
 
 test("구독 한 줄은 일정과 상태, 시간대가 이 PC와 다를 때만 시간대를 붙인다", () => {

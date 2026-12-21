@@ -282,7 +282,6 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
               onOpenGoal: noop,
               onAddAlert: noop,
               launchable: LAUNCHABLE,
-              onEditReportSettings: noop,
             }),
           ),
       },
@@ -296,7 +295,6 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
               goalId: null,
               onOpenGoal: noop,
               onAddAlert: noop,
-              onEditReportSettings: noop,
             }),
           ),
       },
@@ -331,6 +329,8 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
           sized(
             "28rem",
             createScheduleForm({
+              goals: GOALS,
+              goalId: 1,
               initial: {
                 frequency: "weekly",
                 weekday: 0,

@@ -4,7 +4,6 @@
 import type { SyncPlan, UpdateState } from "../../api";
 import { createDeleteAccountDialog } from "../../components/account/DeleteAccountDialog";
 import { createButton } from "../../components/common/Button";
-import { createReportSettingsDialog } from "../../components/goals/ReportSettingsDialog";
 import { createSyncDialog } from "../../components/sync/SyncDialog";
 import {
   createUpdateNotice,
@@ -129,7 +128,7 @@ export const APP_ENTRIES: CatalogEntry[] = [
   },
   {
     id: "dialogs",
-    title: "창 (SyncDialog, DeleteAccountDialog, ReportSettingsDialog)",
+    title: "창 (SyncDialog, DeleteAccountDialog)",
     interactive: true,
     states: [
       {
@@ -156,17 +155,6 @@ export const APP_ENTRIES: CatalogEntry[] = [
             // 지우기를 눌러도 답하지 않는다(모음 화면에서는 "지우는 중…"에 머문다).
             api: { deleteAccount: () => new Promise(noop) },
           });
-          const reportSettings = createReportSettingsDialog({
-            onSaved: noop,
-            onClose: noop,
-            api: {
-              saveDailyReportSettings: async (input) => ({
-                ...input,
-                updated_at: null,
-                is_default: false,
-              }),
-            },
-          });
           return row(
             opener(
               "open-sync",
@@ -175,14 +163,6 @@ export const APP_ENTRIES: CatalogEntry[] = [
             ),
             opener("open-delete-account", "계정 삭제", () =>
               deleteAccount.open("user@example.com", "catalog"),
-            ),
-            opener("open-report-settings", "하루 보고서 알림", () =>
-              reportSettings.open({
-                enabled: true,
-                send_time: "09:00",
-                updated_at: null,
-                is_default: true,
-              }),
             ),
           );
         },
