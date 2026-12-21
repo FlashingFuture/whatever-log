@@ -21,6 +21,7 @@ function snapshot(over: Partial<AccountSnapshot> = {}): AccountSnapshot {
     email: null,
     login: { state: "idle", message: null },
     providers: [GOOGLE],
+    provider: null,
     sync_enabled: false,
     session: null,
     deletion_uncertain: false,
@@ -40,7 +41,19 @@ test("처음 상태는 loading이다", () => {
 test("스냅샷은 단계로 옮겨진다", () => {
   const cases: [AccountSnapshot, Partial<AccountState>][] = [
     [snapshot(), { phase: "signedOut", error: null, providers: [GOOGLE] }],
-    [SIGNED_IN, { phase: "signedIn", email: "a@example.com" }],
+    [
+      SIGNED_IN,
+      { phase: "signedIn", email: "a@example.com", providerLabel: null },
+    ],
+    // 로그인 방식은 버튼과 같은 이름으로(계정 관리 화면). 목록에 없는 방식이면 모른다.
+    [
+      snapshot({ signed_in: true, email: "a@example.com", provider: "google" }),
+      { phase: "signedIn", providerLabel: "Google" },
+    ],
+    [
+      snapshot({ signed_in: true, email: "a@example.com", provider: "kakao" }),
+      { phase: "signedIn", providerLabel: null },
+    ],
     [PENDING, { phase: "signingIn" }],
     [
       snapshot({

@@ -40,7 +40,7 @@ class FakePort:
         return (ProviderInfo("google", "Google"),)
 
     def current(self) -> Identity | None:
-        return Identity(self.email) if self.email else None
+        return Identity(self.email, provider="google") if self.email else None
 
     def sign_in(self, provider_id, *, cancelled) -> None:
         self.calls.append(f"sign_in:{provider_id}")
@@ -77,6 +77,7 @@ def test_signed_out_snapshot_lists_the_providers() -> None:
         "email": None,
         "login": {"state": "idle", "message": None},
         "providers": [{"id": "google", "label": "Google"}],
+        "provider": None,
         "session": None,
     }
 
@@ -89,6 +90,7 @@ def test_a_successful_login_ends_signed_in() -> None:
 
     snapshot = service.snapshot()
     assert snapshot["signed_in"] is True and snapshot["email"] == "a@example.com"
+    assert snapshot["provider"] == "google"  # 계정 관리 화면의 "로그인 방식"
     assert snapshot["login"] == {"state": "idle", "message": None}
 
 
@@ -334,6 +336,7 @@ def test_get_account_returns_the_state_without_any_token(account_server) -> None
         "email",
         "login",
         "providers",
+        "provider",
         "sync_enabled",
         "session",
         "deletion_uncertain",

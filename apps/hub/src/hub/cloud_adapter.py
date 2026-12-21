@@ -89,9 +89,9 @@ class _CloudBackend:
         return tuple(ProviderInfo(item.id, item.label) for item in self._cloud.PROVIDERS.values())
 
     def current(self) -> Identity | None:
-        """유효한 세션이 있으면 그 이메일."""
+        """유효한 세션이 있으면 그 이메일·세션 키·로그인 방식."""
         session = self._account.session()
-        return Identity(session.email, session_key(session.token)) if session else None
+        return Identity(session.email, session_key(session.token), session.provider) if session else None
 
     def sign_in(self, provider_id: str, *, cancelled: Callable[[], bool]) -> None:
         """시스템 브라우저로 로그인하고 세션을 저장한다."""

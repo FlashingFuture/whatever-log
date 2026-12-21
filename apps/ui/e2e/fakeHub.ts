@@ -94,6 +94,8 @@ export interface HubState {
   notifierRunning: boolean;
   /** 동기화 상태(`/api/sync/status`): off(켜지 않음) / error(마지막 시도가 서버에 닿지 못함). */
   syncState: "off" | "error";
+  /** 동기화가 마지막으로 성공한 때(`/api/sync/status`의 last_success_at). 없으면 null. */
+  syncLastSuccessAt?: string | null;
   /** true면 모든 요청이 연결 실패로 끝난다(hub가 꺼진 상태). */
   down: boolean;
 }
@@ -256,6 +258,7 @@ function account(state: HubState) {
       message: row.login === "failed" ? "로그인하지 못했어요." : null,
     },
     providers: [{ id: "google", label: "Google" }],
+    provider: row.signedIn ? "google" : null,
     sync_enabled: row.signedIn && row.syncEnabled,
     session: row.signedIn ? "session-1" : null,
     deletion_uncertain: false,
@@ -390,7 +393,7 @@ function answer(state: HubState, url: URL): unknown | undefined {
       state: state.syncState,
       result: state.syncState === "error" ? "unreachable" : null,
       last_attempt_at: null,
-      last_success_at: null,
+      last_success_at: state.syncLastSuccessAt ?? null,
       problems: 0,
       interval_seconds: null,
     };

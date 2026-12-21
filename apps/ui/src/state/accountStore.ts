@@ -27,6 +27,8 @@ export interface AccountState {
   phase: AccountPhase;
   email: string | null;
   providers: readonly LoginProvider[];
+  /** 로그인한 방식의 이름(예: "Google" — providers에서 찾는다). 로그인하지 않았거나 모르면 null. */
+  providerLabel: string | null;
   /** 사용자에게 보여 줄 오류 문장(로그인 실패, 로그아웃 실패 등). 없으면 null. */
   error: string | null;
   /** phase가 unavailable일 때만 의미가 있다. */
@@ -45,6 +47,7 @@ export const INITIAL_STATE: AccountState = {
   phase: "loading",
   email: null,
   providers: [],
+  providerLabel: null,
   error: null,
   reason: null,
   busy: false,
@@ -85,6 +88,9 @@ function fromSnapshot(snapshot: AccountSnapshot): AccountState {
       ...base,
       phase: "signedIn",
       email: snapshot.email,
+      providerLabel:
+        snapshot.providers.find((item) => item.id === snapshot.provider)
+          ?.label ?? null,
       syncEnabled: snapshot.sync_enabled,
       session: snapshot.session,
       deletionUncertain: snapshot.deletion_uncertain,

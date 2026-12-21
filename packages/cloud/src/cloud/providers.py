@@ -5,7 +5,7 @@
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cloud.config import CloudConfig
 from cloud.google_login import sign_in_with_google
@@ -38,11 +38,11 @@ def sign_in(
     cancelled: Callable[[], bool] = lambda: False,
     opener: Opener | None = None,
 ) -> Session:
-    """고른 방식으로 로그인해 Session을 돌려준다. 모르는 방식이면 KeyError."""
+    """고른 방식으로 로그인해 Session을 돌려준다(어느 방식인지 `provider`에 적는다). 모르는 방식이면 KeyError."""
     provider = PROVIDERS[provider_id]
     options: dict[str, object] = {"show_url": show_url, "cancelled": cancelled}
     if open_browser is not None:
         options["open_browser"] = open_browser
     if opener is not None:
         options["opener"] = opener
-    return provider.sign_in(config, **options)
+    return replace(provider.sign_in(config, **options), provider=provider.id)

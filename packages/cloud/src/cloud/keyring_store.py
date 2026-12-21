@@ -12,6 +12,9 @@ SERVICE_NAME = "whatever.log"
 USERNAME = "session"
 
 
+# provider 칸이 생기기 전에 저장된 세션의 로그인 방식. 그때는 Google 하나뿐이었다.
+_PROVIDER_BEFORE_FIELD = "google"
+
 _INSECURE_MARKERS = ("plaintext", "uncrypted", "keyrings.alt", "backends.null")
 
 
@@ -51,12 +54,18 @@ class KeyringTokenStore:
             token = data["token"]
             expires_at = data.get("expires_at")
             email = data.get("email")
+            provider = data["provider"] if "provider" in data else _PROVIDER_BEFORE_FIELD
             if not isinstance(token, str) or not token:
                 return None
             expiry = datetime.fromisoformat(expires_at) if expires_at else None
             if expiry is not None and expiry.tzinfo is None:
                 return None  # 시간대 없는 시각은 UTC 시계와 비교할 수 없다 — 깨진 항목으로 본다
-            return Session(token=token, expires_at=expiry, email=email if isinstance(email, str) else None)
+            return Session(
+                token=token,
+                expires_at=expiry,
+                email=email if isinstance(email, str) else None,
+                provider=provider if isinstance(provider, str) else None,
+            )
         except (ValueError, KeyError, TypeError, AttributeError):
             return None
 
@@ -68,6 +77,7 @@ class KeyringTokenStore:
                 "token": session.token,
                 "expires_at": session.expires_at.isoformat() if session.expires_at else None,
                 "email": session.email,
+                "provider": session.provider,
             }
         )
         keyring.set_password(self._service, self._username, value)

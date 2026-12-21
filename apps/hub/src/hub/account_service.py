@@ -100,6 +100,8 @@ class Identity:
 
     email: str | None
     session: str | None = None
+    # 어느 로그인 방식(ProviderInfo.id)으로 로그인했는지. 모르면 None.
+    provider: str | None = None
 
 
 class CloudPort(Protocol):
@@ -222,6 +224,7 @@ class AccountService:
                 "session": None,
                 "login": {"state": "idle", "message": None},
                 "providers": [],
+                "provider": None,
             }
         identity = port.current()
         with self._lock:
@@ -233,6 +236,8 @@ class AccountService:
             "session": identity.session if identity else None,
             "login": login,
             "providers": [{"id": item.id, "label": item.label} for item in port.providers()],
+            # 지금 로그인의 방식(계정 관리 화면) — 위 providers의 id 중 하나다.
+            "provider": identity.provider if identity else None,
         }
 
     def start_login(self, provider_id: str) -> None:

@@ -1,0 +1,45 @@
+/* 계정 관리: 제목 아래 구역들이 한 줄로 쌓인다(계정 정보 · 서버에 올리는 것 · 계정 삭제). 글이 길어 너비를 줄여 읽기 쉽게 한다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 40rem;
+}
+.title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.sectionTitle {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+.facts dt {
+  color: var(--color-text-muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.text {
+  margin: 0;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  word-break: keep-all;
+}

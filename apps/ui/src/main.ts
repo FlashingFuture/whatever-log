@@ -61,8 +61,6 @@ if (app) {
   });
   const navBar = createNavBar(account, {
     onBack: goBack,
-    onDeleteAccount: (email, session) =>
-      deleteAccountDialog.open(email, session),
     // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀"). 목표 설정·보고서 설정은 그 화면을 만들 때(#3 5단계) 더한다.
     menuGroups: () => [
       {
@@ -120,6 +118,9 @@ if (app) {
     destroyPage = mountPage(content, currentRoute(), {
       account,
       reflectionSaves,
+      openLogin: () => navBar.openLogin(),
+      deleteAccount: (email, session) =>
+        deleteAccountDialog.open(email, session),
     });
     // 뒤로 가기로 돌아온 화면은 떠날 때의 위치로, 새로 들어간 화면은 맨 위로.
     cancelScrollRestore = restoreScroll(kind === "pop" ? savedScroll() : 0);

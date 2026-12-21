@@ -1,5 +1,4 @@
-import { openExternalLink } from "../../api";
-import { PRIVACY_DOC_URL } from "../../lib/links";
+import { currentRoute } from "../../router/router";
 import type { AccountState, AccountStore } from "../../state/accountStore";
 import { createButton } from "../common/Button";
 import type { MenuGroup, MenuItem } from "../common/MenuPanel";
@@ -9,15 +8,11 @@ import {
   type SyncStatusChip,
 } from "../sync/SyncStatusChip";
 import styles from "./AccountMenu.module.css";
-
-/**
- * 로그인 안내 문구. 서버로 무엇이 가고 무엇이 가지 않는지를 로그인 전에 보여 준다.
- * 실제로 나가는 값의 전체 목록은 docs/data-handling.md이고, 이 문구는 그 요약이다.
- */
-const PRIVACY_SUMMARY =
-  "로그인해도 목표 달성률(목표 이름·목표 시간·달성 시간)만 서버로 전달됩니다. 어떤 프로그램·사이트를 썼는지 같은 실제 사용 기록은 이 PC 밖으로 나가지 않습니다.";
-const PRIVACY_FOOTNOTE =
-  "계정을 구분하려고 이메일 주소가 서버에 저장됩니다. 로그인하지 않아도 기록과 목표는 그대로 사용할 수 있습니다.";
+import {
+  createPrivacyLink,
+  PRIVACY_FOOTNOTE,
+  PRIVACY_SUMMARY,
+} from "./PrivacyNote";
 
 const UNAVAILABLE_TEXT: Record<"hub" | "cloud", string> = {
   hub: "로그인 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해요.",
@@ -29,6 +24,8 @@ export interface AccountMenu {
   element: HTMLElement;
   /** 햄버거 메뉴의 "계정" 묶음 — 메뉴를 그릴 때마다 지금 로그인 상태로 만든다. */
   group: () => MenuGroup;
+  /** 로그인 팝업을 연다(메뉴의 "로그인"과 같다 — 계정 관리 화면의 로그인 단추가 쓴다). */
+  openLogin: () => void;
   /** 동기화 상태 칩을 지금 다시 읽는다(동기화를 막 켜거나 적용한 직후). */
   refreshSyncStatus: () => Promise<void>;
   destroy: () => void;
@@ -43,8 +40,6 @@ export interface AccountMenuOptions {
    * (`DevicesDialog`)과 hub API는 나중에 쓸 수 있게 남겨 두었다(1.0.0 #7).
    */
   onOpenDevices?: () => void;
-  /** "계정 삭제"를 눌렀다(지울 로그인의 이메일과 세션 키) — 확인 창을 연다. */
-  onDeleteAccount?: (email: string | null, session: string | null) => void;
   /** 상태 칩을 바꿀 수 있다(테스트·미리보기). */
   statusChip?: SyncStatusChip;
 }
@@ -52,24 +47,6 @@ export interface AccountMenuOptions {
 /** 로그인 방식 버튼의 글자. 방식을 늘려도 "계정으로"는 어떤 이름 뒤에서든 자연스럽다. */
 function providerLabel(label: string): string {
   return `${label} 계정으로 계속하기`;
-}
-
-function createPrivacyLink(): HTMLAnchorElement {
-  const link = document.createElement("a");
-  link.className = styles.link;
-  link.href = PRIVACY_DOC_URL;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "자세히 알아보기";
-  link.addEventListener("click", (event) => {
-    // 네이티브 창에서는 링크가 기본 브라우저로 열리지 않을 수 있어 hub에 열어 달라고 한다.
-    // hub에 닿지 못하면 그냥 브라우저의 기본 동작(새 탭)에 맡긴다.
-    event.preventDefault();
-    openExternalLink("privacy").catch(() => {
-      window.open(PRIVACY_DOC_URL, "_blank", "noopener,noreferrer");
-    });
-  });
-  return link;
 }
 
 function createError(message: string): HTMLElement {
@@ -142,7 +119,7 @@ function renderPanel(
  *
  * - 확인 전: "확인하는 중" / 쓸 수 없을 때: 그 이유(글)
  * - 로그인 전·로그인 중: "로그인"("로그인 중…") → 로그인 팝업(안내 + 로그인 방식 버튼 + 자세히 알아보기, 또는 브라우저에서 마쳐 달라는 안내 + 취소)
- * - 로그인 후: 이메일(글), (기기 관리), 로그아웃, 계정 삭제
+ * - 로그인 후: 계정 관리(화면 — 이메일·로그인 방식·계정 삭제), (기기 관리), 로그아웃
  *
  * 로그인 팝업의 내용은 한 번만 만들어 두고 상태가 바뀔 때 내용만 갱신한다 — 열린 채로 로그인이 진행되기 때문이다. 로그인이 끝나면 닫는다.
  */
@@ -194,10 +171,14 @@ export function createAccountMenu(
         });
         break;
       case "signedIn": {
-        const { email, session } = state;
         const openDevices = options.onOpenDevices;
         items.push(
-          { kind: "note", text: email ?? "로그인됨" },
+          {
+            kind: "link",
+            label: "계정 관리",
+            route: { name: "account" },
+            current: currentRoute().name === "account",
+          },
           ...(openDevices
             ? [
                 {
@@ -212,12 +193,6 @@ export function createAccountMenu(
             label: "로그아웃",
             disabled: state.busy,
             onSelect: () => void store.logout(),
-          },
-          {
-            kind: "action",
-            label: "계정 삭제",
-            tone: "danger",
-            onSelect: () => options.onDeleteAccount?.(email, session),
           },
         );
         break;
@@ -235,7 +210,7 @@ export function createAccountMenu(
     logoutError.textContent = signedIn ? (state.error ?? "") : "";
     uncertainNotice.textContent =
       signedIn && state.deletionUncertain
-        ? "계정 삭제 결과를 확인하지 못했어요. 메뉴의 계정 삭제를 다시 눌러 확인해 주세요."
+        ? "계정 삭제 결과를 확인하지 못했어요. 계정 관리의 계정 삭제를 다시 눌러 확인해 주세요."
         : "";
 
     if (state.phase === "signedOut" || state.phase === "signingIn") {
@@ -258,6 +233,7 @@ export function createAccountMenu(
   return {
     element,
     group,
+    openLogin,
     refreshSyncStatus: () => statusChip.refresh(),
     destroy() {
       unsubscribe();
