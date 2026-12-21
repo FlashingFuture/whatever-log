@@ -7,6 +7,8 @@ export interface GoalAlertGroup<G, A> {
   alerts: A[];
   /** 규칙이 있어도 알림이 가지 않는 까닭(기간이 아직 시작하지 않았거나 끝났다). 없으면 null. */
   note: string | null;
+  /** 기간이 끝난 목표인가 — 새 알림을 만들어도 울리지 않는다. */
+  ended: boolean;
 }
 
 /**
@@ -38,5 +40,5 @@ export function alertGroups<
   return [
     ...groups.filter((group) => !group.ended),
     ...groups.filter((group) => group.ended),
-  ].map(({ goal, alerts: rules, note }) => ({ goal, alerts: rules, note }));
+  ];
 }

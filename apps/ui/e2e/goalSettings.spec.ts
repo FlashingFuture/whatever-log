@@ -99,6 +99,36 @@ test("'알림 고치기'는 그 목표의 목표 화면을 알림 구역으로 �
   ).toBeVisible();
 });
 
+test("기간이 끝난 목표는 알림이 가지 않는다고 알리고, 새 알림을 만들러 보내지 않는다", async ({
+  page,
+}) => {
+  const state = withRules();
+  state.goals.push({
+    id: 3,
+    name: "가을 독서",
+    processes: [],
+    start_date: "2026-09-01",
+    end_date: "2026-11-30",
+  });
+  state.goals[0] = {
+    ...state.goals[0],
+    start_date: "2026-09-01",
+    end_date: "2026-11-30",
+  };
+  await open(page, state);
+
+  const study = page.getByRole("article", { name: "공부 알림" });
+  await expect(study).toContainText("기간이 끝난 목표라 알림이 가지 않아요.");
+  // 규칙이 있으면 보러 가는 길만, 없으면 길이 없다(만들어도 울리지 않는다).
+  await expect(study.getByRole("link")).toHaveText("알림 보기");
+  await expect(
+    page.getByRole("article", { name: "가을 독서 알림" }).getByRole("link"),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("article", { name: "운동 알림" }).getByRole("link"),
+  ).toHaveText("알림 만들기");
+});
+
 test("알림 에이전트가 멈추면 다음 갱신에 그렇다고 알린다", async ({ page }) => {
   const hub = await open(page, withRules());
   const agent = page.getByRole("region", { name: "알림 에이전트" });

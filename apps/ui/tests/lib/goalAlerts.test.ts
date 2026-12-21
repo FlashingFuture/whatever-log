@@ -50,11 +50,11 @@ test("기간 밖의 목표는 알림이 가지 않는다고 알리고, 끝난 �
   );
 
   assert.deepEqual(
-    groups.map((group) => [group.goal.id, group.note]),
+    groups.map((group) => [group.goal.id, group.note, group.ended]),
     [
-      [2, "기간이 시작되면 알려요."],
-      [3, null],
-      [1, "기간이 끝난 목표라 알림이 가지 않아요."],
+      [2, "기간이 시작되면 알려요.", false],
+      [3, null, false],
+      [1, "기간이 끝난 목표라 알림이 가지 않아요.", true],
     ],
   );
 });

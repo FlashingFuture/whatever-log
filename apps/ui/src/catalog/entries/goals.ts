@@ -58,6 +58,7 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
                 rule(3, { enabled: false }),
               ],
               note: null,
+              ended: false,
             }),
           ),
       },
@@ -70,6 +71,7 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
               goal: { id: 2, name: "운동" },
               alerts: [],
               note: null,
+              ended: false,
             }),
           ),
       },
@@ -85,6 +87,20 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
               },
               alerts: [rule(4)],
               note: "기간이 끝난 목표라 알림이 가지 않아요.",
+              ended: true,
+            }),
+          ),
+      },
+      {
+        name: "기간이 끝난 목표 · 규칙 없음(링크 없음)",
+        render: () =>
+          sized(
+            "20rem",
+            createGoalAlertsSummary({
+              goal: { id: 4, name: "가을 독서" },
+              alerts: [],
+              note: "기간이 끝난 목표라 알림이 가지 않아요.",
+              ended: true,
             }),
           ),
       },

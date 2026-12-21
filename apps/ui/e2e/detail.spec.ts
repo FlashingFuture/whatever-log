@@ -56,6 +56,19 @@ test.describe("목표 화면", () => {
     expect(new URL(page.url()).hash).toBe("#/");
   });
 
+  test("없는 목표의 구역 주소(지운 목표의 북마크)로 열면 그 목표의 규칙·일정을 묻지 않는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/99/alerts");
+
+    await expect(page.getByText("목표를 찾을 수 없어요")).toBeVisible();
+    await expect(page.getByRole("group", { name: "목표 구역" })).toHaveCount(0);
+    expect(hub.requests).toContain("GET /api/goals");
+    expect(
+      hub.requests.filter((r) => r.startsWith("GET /api/goals/99/")),
+    ).toEqual([]);
+  });
+
   test("연결 구역에서 프로세스를 연결하면 저장하고, 현황 차트에 나타난다", async ({
     page,
   }) => {
