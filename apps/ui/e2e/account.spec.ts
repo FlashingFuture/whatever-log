@@ -263,6 +263,32 @@ test.describe("계정 관리", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
+  test("화면을 연 채로 두면 마지막 동기화의 흘러간 시간이 늘고, 그사이 동기화가 성공하면 창으로 돌아올 때 바뀐다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.syncLastSuccessAt = "2026-12-08T02:55:00Z"; // NOW의 5분 전
+    const hub = await open(page, state);
+    await openAccountPage(page);
+    const info = page.getByRole("region", { name: "계정 정보" });
+    const remove = page.getByRole("button", { name: "계정 삭제" });
+    await expect(info).toContainText("마지막 동기화 5분 전");
+    await remove.focus();
+
+    // 상태가 같아도 시간은 흐른다(30초마다 다시 묻는다).
+    await page.clock.runFor(10 * 60_000);
+    await expect(info).toContainText("마지막 동기화 15분 전");
+
+    // 그사이 동기화가 성공했다 — 창으로 돌아오면(계정 상태를 다시 읽으면) 바로 보인다.
+    hub.state.syncLastSuccessAt = new Date(
+      await page.evaluate(() => Date.now()),
+    ).toISOString();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(info).toContainText("마지막 동기화 방금");
+    // 줄만 고쳐 쓰고 화면은 다시 그리지 않는다 — 포커스가 남는다.
+    await expect(remove).toBeFocused();
+  });
+
   test("로그인 전이면 로그인 단추가 메뉴의 로그인 팝업을 연다", async ({
     page,
   }) => {

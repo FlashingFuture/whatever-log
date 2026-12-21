@@ -18,6 +18,9 @@ export interface AccountPageOptions {
   deleteAccount: (email: string | null, session: string | null) => void;
 }
 
+// 목표 동기화 줄을 다시 묻는 간격(상단 막대의 동기화 칩이 정상일 때 묻는 간격과 같다).
+const SYNC_REFRESH_MS = 30_000;
+
 const UNAVAILABLE_TEXT: Record<"hub" | "cloud", string> = {
   hub: "로그인 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해요.",
   cloud: "이 설치에서는 로그인 기능을 쓸 수 없어요.",
@@ -41,15 +44,20 @@ function section(title: string, ...children: Node[]): HTMLElement {
   return box;
 }
 
-/** 이름·값 줄들(이메일, 로그인 방식, 목표 동기화). */
-function facts(rows: [string, string][]): HTMLDListElement {
+/** 이름·값 줄들(이메일, 로그인 방식, 목표 동기화). 값이 따로 갱신되는 줄(목표 동기화)은 그 요소를 준다. */
+function facts(rows: [string, string | Node][]): HTMLDListElement {
   const list = document.createElement("dl");
   list.className = styles.facts;
   for (const [name, value] of rows) {
     const term = document.createElement("dt");
     term.textContent = name;
     const detail = document.createElement("dd");
-    detail.textContent = value; // 이메일은 서버가 준 값이라 textContent로만 넣는다
+    // 이메일은 서버가 준 값이라 글자로만 넣는다
+    if (typeof value === "string") {
+      detail.textContent = value;
+    } else {
+      detail.append(value);
+    }
     list.append(term, detail);
   }
   return list;
@@ -68,7 +76,8 @@ function privacySection(): HTMLElement {
 /**
  * 계정 관리 화면(`#/account`, 메뉴에서 연다): 로그인한 계정의 기본 정보(이메일·로그인 방식·목표 동기화), 서버에 올리는 것의 안내, 계정 삭제.
  * 로그인 상태는 앱 전체의 저장소(AccountStore)를 보고 그리기만 한다 — 로그아웃·계정 삭제로 상태가 바뀌면 그 자리에서 다시 그린다.
- * 로그인 전이면 로그인 단추(메뉴의 로그인과 같은 팝업)를 보인다. 목표 동기화의 마지막 때는 그릴 때 hub에 한 번 묻는다(자세한 상태는 상단 막대의 칩).
+ * 로그인 전이면 로그인 단추(메뉴의 로그인과 같은 팝업)를 보인다. 목표 동기화의 마지막 때는 로그인 상태가 올 때마다(창으로 돌아올 때, 동기화를 켜거나
+ * 적용한 뒤)와 30초마다 hub에 다시 묻고, 그 줄만 고쳐 쓴다("5분 전"이 흘러가게 — 화면을 다시 그리지 않아 포커스가 남는다). 자세한 상태는 상단 막대의 칩.
  */
 export function mountAccountPage(
   root: HTMLElement,
@@ -87,6 +96,8 @@ export function mountAccountPage(
 
   // 동기화의 마지막 때. undefined는 아직 모름(묻는 중이거나 읽지 못함) — 그때는 "켜짐"만 보인다.
   let lastSuccessAt: string | null | undefined;
+  // "목표 동기화" 줄의 값. 화면을 다시 그려도 같은 요소를 다시 붙이고, 글자만 고쳐 쓴다.
+  const syncValue = document.createElement("span");
   // 마지막으로 그린 상태의 열쇠. 창으로 돌아올 때마다 같은 상태가 다시 오는데, 그때마다 다시 그리면 포커스가 사라진다.
   let drawnKey = "";
   let destroyed = false;
@@ -100,9 +111,16 @@ export function mountAccountPage(
       state.providerLabel,
       state.syncEnabled,
       state.session,
-      // JSON은 undefined(모름)를 null(동기화된 적 없음)로 적는다 — 둘을 가르게 따로 적는다.
-      lastSuccessAt === undefined ? "unknown" : lastSuccessAt,
     ]);
+  }
+
+  /** "목표 동기화" 줄을 지금 시각으로 다시 쓴다. */
+  function updateSyncLine(): void {
+    syncValue.textContent = syncLine(
+      account.getState().syncEnabled,
+      lastSuccessAt,
+      new Date(),
+    );
   }
 
   async function loadSync(): Promise<void> {
@@ -117,7 +135,7 @@ export function mountAccountPage(
       return;
     }
     lastSuccessAt = last;
-    render(account.getState());
+    updateSyncLine();
   }
 
   function signedInView(state: AccountState): Node[] {
@@ -132,10 +150,7 @@ export function mountAccountPage(
         facts([
           ["이메일", state.email ?? "알 수 없음"],
           ["로그인 방식", state.providerLabel ?? "알 수 없음"],
-          [
-            "목표 동기화",
-            syncLine(state.syncEnabled, lastSuccessAt, new Date()),
-          ],
+          ["목표 동기화", syncValue],
         ]),
       ),
       privacySection(),
@@ -197,6 +212,7 @@ export function mountAccountPage(
         return;
       case "signedIn":
         body.replaceChildren(...signedInView(state));
+        updateSyncLine();
         return;
     }
   }
@@ -204,19 +220,28 @@ export function mountAccountPage(
   let wasSignedIn = false;
   function onState(state: AccountState): void {
     const signedIn = state.phase === "signedIn";
-    // 로그인했을 때(화면을 열 때 포함)만 동기화의 마지막 때를 묻는다.
     if (signedIn && !wasSignedIn) {
-      lastSuccessAt = undefined;
-      void loadSync();
+      lastSuccessAt = undefined; // 다른 로그인의 시각을 보이지 않는다
     }
     wasSignedIn = signedIn;
     render(state);
+    // 로그인한 동안 상태가 올 때마다 다시 묻는다 — 창으로 돌아올 때, 동기화를 켜거나 적용한 뒤(account.refresh)에도 온다.
+    if (signedIn) {
+      void loadSync();
+    }
   }
 
   onState(account.getState());
   const unsubscribe = account.subscribe(onState);
+  // 화면을 연 채로 두어도 다음 동기화의 성공과 흘러간 시간이 보이게 한다(동기화 칩이 정상일 때 묻는 간격과 같다).
+  const timer = window.setInterval(() => {
+    if (account.getState().phase === "signedIn") {
+      void loadSync();
+    }
+  }, SYNC_REFRESH_MS);
   return () => {
     destroyed = true;
     unsubscribe();
+    window.clearInterval(timer);
   };
 }
