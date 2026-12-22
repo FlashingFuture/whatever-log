@@ -112,6 +112,11 @@ export interface HubState {
   reportSettings: { enabled: boolean; send_time: string };
   /** 서버의 보고서 메일 구독(`/api/mail/subscription`). 로그인하지 않았으면 hub처럼 409로 답한다. */
   mail: { subscription: MailRow | null; dailyAvailable: boolean };
+  /** 서버 구독 전에 이 PC에 저장해 둔 옛 보고서 일정(목표 id → 일정, `/api/goals/<id>/report-schedule`). 신청하면 hub처럼 그 목표의 것을 지운다. */
+  legacySchedules?: Record<
+    number,
+    Pick<MailRow, "frequency" | "weekday" | "day_of_month" | "send_time">
+  >;
   reports: Record<string, ReportRow>;
   /** 보고서를 새로 볼 수 있는 날의 범위(지난 60일 ~ 어제). */
   reportWindow: { first_day: string; last_day: string };
@@ -233,11 +238,13 @@ function writeMail(
       day_of_month: input.day_of_month,
       send_time: input.send_time,
       timezone: input.timezone,
-      status: current?.status === "paused" ? "paused" : "active",
+      // 서버처럼 신청·수정은 늘 켠다(꺼 둔 구독을 고쳐도 다시 켜진다 — apps/server의 mail/subscriptions.ts).
+      status: "active",
       ended_reason: null,
       updated_at: "2026-12-08T03:00:00Z",
     };
     state.mail.subscription = subscription;
+    delete state.legacySchedules?.[input.goal_id];
     return {
       result: { subscription, created: current === null, welcome: "sent" },
     };
@@ -452,9 +459,6 @@ function answer(state: HubState, url: URL): unknown | undefined {
       alerts: state.rules.filter((row) => row.goal_id === goalId).map(rule),
     };
   }
-  if (/^\/api\/goals\/\d+\/report-schedule$/.test(path)) {
-    return { schedule: null };
-  }
   const series = /^\/api\/processes\/([^/]+)\/usage$/.exec(path);
   if (series) {
     return processSeries(state, decodeURIComponent(series[1]), url);
@@ -492,8 +496,22 @@ function answer(state: HubState, url: URL): unknown | undefined {
   }
   if (path === "/api/daily-report/settings") return reportSettings(state);
   if (path === "/api/mail/subscription") return mailState(state);
-  if (/^\/api\/goals\/\d+\/report-schedule$/.test(path))
-    return { schedule: null };
+  const legacy = /^\/api\/goals\/(\d+)\/report-schedule$/.exec(path);
+  if (legacy) {
+    const goalId = Number(legacy[1]);
+    const schedule = state.legacySchedules?.[goalId];
+    return {
+      schedule: schedule
+        ? {
+            ...schedule,
+            goal_id: goalId,
+            enabled: true,
+            created_at: "2026-11-01T00:00:00Z",
+            updated_at: "2026-11-01T00:00:00Z",
+          }
+        : null,
+    };
+  }
   const report = /^\/api\/daily-reports\/([^/]+)$/.exec(path);
   if (report) return dailyReport(state, decodeURIComponent(report[1]));
   if (path === "/api/processes/launchable")

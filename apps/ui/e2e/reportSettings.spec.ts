@@ -88,6 +88,49 @@ test.describe("하루 보고서 알림", () => {
     expect(hub.bodies).toEqual([{ enabled: false, send_time: "09:00" }]);
   });
 
+  test("저장에 실패한 뒤 다시 저장하면 지난 오류를 지운다", async ({
+    page,
+  }) => {
+    const hub = await open(page);
+    const daily = page.getByRole("region", { name: "하루 보고서 알림" });
+    await daily.getByLabel("받을 시각").fill("21:30");
+    hub.state.down = true;
+    await daily.getByRole("button", { name: "저장" }).click();
+    await expect(daily.getByRole("alert")).toBeVisible();
+
+    hub.state.down = false;
+    await daily.getByRole("button", { name: "저장" }).click();
+    await expect(daily.getByRole("status")).toHaveText("저장했어요.");
+    await expect(daily.getByRole("alert")).toBeHidden();
+  });
+
+  test("저장하는 동안 값을 고치면 '저장했어요.'를 보이지 않는다", async ({
+    page,
+  }) => {
+    const hub = await open(page);
+    // 저장 요청을 붙잡아 두었다가 값을 고친 뒤에 보낸다(나중에 붙인 route가 먼저 받는다).
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/daily-report/settings", async (route) => {
+      if (route.request().method() === "PUT") {
+        await held;
+      }
+      await route.fallback();
+    });
+    const daily = page.getByRole("region", { name: "하루 보고서 알림" });
+    await daily.getByLabel("받을 시각").fill("21:30");
+    await daily.getByRole("button", { name: "저장" }).click();
+    await expect(daily.getByRole("button", { name: "저장 중…" })).toBeVisible();
+    await daily.getByLabel("받을 시각").fill("22:00");
+    release();
+
+    await expect(daily.getByRole("button", { name: "저장" })).toBeEnabled();
+    expect(hub.state.reportSettings.send_time).toBe("21:30");
+    await expect(daily.getByText("저장했어요.")).toBeHidden();
+  });
+
   test("hub에 닿지 못하면 다시 시도할 수 있다", async ({ page }) => {
     const state = defaultState();
     state.down = true;
@@ -136,6 +179,87 @@ test.describe("보고서 메일", () => {
       email: "user@example.com",
       session: "session-1",
     });
+  });
+
+  test("새로 신청할 때 목표를 바꾸면 그 목표의 옛 일정으로 채우고, 일정을 고친 뒤에는 덮지 않는다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.legacySchedules = {
+      1: {
+        frequency: "monthly",
+        weekday: null,
+        day_of_month: 15,
+        send_time: "07:30",
+      },
+      2: {
+        frequency: "weekly",
+        weekday: 2,
+        day_of_month: null,
+        send_time: "20:00",
+      },
+    };
+    const hub = await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await mail.getByRole("button", { name: "보고서 받기" }).click();
+    const dialog = page.getByRole("dialog", { name: "보고서 메일" });
+    await expect(dialog.getByLabel("주기")).toHaveValue("monthly");
+    await expect(dialog.getByLabel("일자")).toHaveValue("15");
+    await expect(dialog.getByLabel("보낼 시각")).toHaveValue("07:30");
+
+    await dialog.getByLabel("목표").selectOption({ label: "운동" });
+    await expect(dialog.getByLabel("주기")).toHaveValue("weekly");
+    await expect(dialog.getByLabel("요일")).toHaveValue("2");
+    await expect(dialog.getByLabel("보낼 시각")).toHaveValue("20:00");
+
+    // 일정을 고친 뒤에는 목표를 바꿔도 고친 값이 남는다.
+    await dialog.getByLabel("보낼 시각").fill("06:00");
+    await dialog.getByLabel("목표").selectOption({ label: "공부" });
+    await expect(dialog.getByLabel("주기")).toHaveValue("weekly");
+    await expect(dialog.getByLabel("보낼 시각")).toHaveValue("06:00");
+    await dialog.getByRole("button", { name: "신청" }).click();
+
+    await expect(dialog).toBeHidden();
+    expect(hub.bodies.at(-1)).toMatchObject({
+      goal_id: 1,
+      frequency: "weekly",
+      weekday: 2,
+      send_time: "06:00",
+    });
+  });
+
+  test("꺼 둔 구독을 고치면 서버처럼 다시 켜진다", async ({ page }) => {
+    const state = signedIn();
+    state.mail.subscription = subscription({ status: "paused" });
+    await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await expect(mail.getByRole("listitem")).toContainText("꺼짐");
+
+    await mail.getByRole("button", { name: "보고서 메일 수정" }).click();
+    const dialog = page.getByRole("dialog", { name: "보고서 메일" });
+    await dialog.getByLabel("보낼 시각").fill("10:00");
+    await dialog.getByRole("button", { name: "저장" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(mail.getByRole("listitem")).toContainText("10:00 · 켜짐");
+  });
+
+  test("이 PC에 고를 목표가 없으면 수정 단추 대신 까닭을 보이고, 끄기·그만 받기는 남긴다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.goals = [];
+    state.mail.subscription = subscription({ goal_id: null, goal_name: null });
+    await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await expect(mail.getByRole("listitem")).toContainText("다른 PC의 목표");
+    await expect(
+      mail.getByRole("button", { name: "보고서 메일 수정" }),
+    ).toHaveCount(0);
+    await expect(mail).toContainText("일정을 고칠 수 없어요");
+    await expect(mail.getByRole("button", { name: "끄기" })).toBeVisible();
+    await expect(
+      mail.getByRole("button", { name: "보고서 그만 받기" }),
+    ).toBeVisible();
   });
 
   test("다른 목표를 받고 있으면 고른 목표로 옮긴다", async ({ page }) => {

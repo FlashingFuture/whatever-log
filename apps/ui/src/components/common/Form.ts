@@ -57,7 +57,8 @@ export function createForm(name: string): FormKit {
   let submitButton: HTMLButtonElement | null = null;
   let submitLabel = "";
 
-  function showErrors(errors: readonly FieldError[], fallback: string): void {
+  /** 앞서 보인 오류(맨 위 문장·칸별 문장·aria-invalid)를 모두 지운다. */
+  function clearErrors(): void {
     for (const slot of new Set(slots.values())) {
       slot.hidden = true;
       slot.textContent = "";
@@ -66,6 +67,10 @@ export function createForm(name: string): FormKit {
       control.removeAttribute("aria-invalid");
     }
     banner.hidden = true;
+  }
+
+  function showErrors(errors: readonly FieldError[], fallback: string): void {
+    clearErrors();
     const unplaced: string[] = [];
     for (const error of errors) {
       const slot = slots.get(error.field);
@@ -137,6 +142,8 @@ export function createForm(name: string): FormKit {
       return row;
     },
     submit(save) {
+      // 다시 보내면 지난 실패의 오류부터 지운다 — 화면에 그대로 남는 폼(설정 화면)은 성공해도 사라지지 않아, 지우지 않으면 오류와 성공이 함께 보인다.
+      clearErrors();
       const button = submitButton;
       if (button) {
         button.disabled = true;
@@ -151,7 +158,7 @@ export function createForm(name: string): FormKit {
           );
         })
         .finally(() => {
-          // 성공하면 장면이 바뀌어 이 폼은 사라진다 — 실패했을 때만 다시 눌러 볼 수 있게 되돌린다.
+          // 모달의 폼은 성공하면 장면이 바뀌어 사라지고, 화면에 남는 폼은 다시 저장할 수 있게 되돌린다.
           if (button) {
             button.disabled = false;
             button.textContent = submitLabel;

@@ -16,6 +16,11 @@ export interface ScheduleFormProps {
   goalId: number;
   /** 처음 값(지금 구독, 없으면 이 PC에 저장해 둔 옛 일정, 없으면 기본 — lib/mailSubscription의 initialFields). */
   initial: ScheduleFieldsLike;
+  /**
+   * 목표를 바꿨을 때 일정 칸에 채울 값(새로 신청할 때 — 그 목표의 옛 일정, 없으면 기본). 일정 칸을 이미 고쳤으면 채우지 않는다(입력을 지우지 않게).
+   * 지금 구독을 고칠 때는 주지 않는다 — 목표를 옮겨도 구독의 일정은 그대로다.
+   */
+  fieldsForGoal?: (goalId: number) => ScheduleFieldsLike;
   /** 매일을 고를 수 있는가(무료 요금제의 매일 구독자 상한). 못 고르면 매일을 꺼 두고 이유를 보인다. */
   allowDaily: boolean;
   /** 보낼 시각의 시간대: 고칠 때는 지금 구독의 시간대, 새로 신청하면 이 PC의 시간대. */
@@ -50,6 +55,11 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
     String(props.goalId),
   );
 
+  // 매일을 못 고르면 매주로 연다.
+  const frequencyOf = (fields: ScheduleFieldsLike): string =>
+    !props.allowDaily && fields.frequency === "daily"
+      ? "weekly"
+      : fields.frequency;
   const frequency = createSelect(
     [
       {
@@ -59,9 +69,7 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
       { value: "weekly", label: "매주" },
       { value: "monthly", label: "매달" },
     ],
-    !props.allowDaily && initial.frequency === "daily"
-      ? "weekly"
-      : initial.frequency,
+    frequencyOf(initial),
   );
   const daily = frequency.querySelector<HTMLOptionElement>(
     'option[value="daily"]',
@@ -89,6 +97,28 @@ export function createScheduleForm(props: ScheduleFormProps): HTMLElement {
   }
   frequency.addEventListener("change", syncVisibleFields);
   syncVisibleFields();
+
+  // 일정 칸을 사용자가 고쳤는가. 고쳤으면 목표를 바꿔도 그 목표의 일정으로 덮지 않는다.
+  let scheduleEdited = false;
+  for (const control of [frequency, weekday, dayOfMonth, sendTime]) {
+    control.addEventListener("input", () => {
+      scheduleEdited = true;
+    });
+  }
+  const fieldsForGoal = props.fieldsForGoal;
+  if (fieldsForGoal) {
+    goal.addEventListener("change", () => {
+      if (scheduleEdited) {
+        return;
+      }
+      const fields = fieldsForGoal(Number(goal.value));
+      frequency.value = frequencyOf(fields);
+      weekday.value = String(fields.weekday ?? 0);
+      dayOfMonth.value = String(fields.day_of_month ?? 1);
+      sendTime.value = fields.send_time;
+      syncVisibleFields();
+    });
+  }
 
   const zone = createFormHint();
   const differs = props.timezone !== props.localTimezone;

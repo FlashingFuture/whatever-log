@@ -66,13 +66,17 @@ export function createReportSettingsForm(
   kit.form.addEventListener("submit", (event) => {
     event.preventDefault();
     clearSaved();
+    const sent = { enabled: enabled.input.checked, send_time: sendTime.value };
     kit.submit(async () => {
-      await api.saveDailyReportSettings({
-        enabled: enabled.input.checked,
-        send_time: sendTime.value,
-      });
-      saved.textContent = "저장했어요.";
-      saved.hidden = false;
+      await api.saveDailyReportSettings(sent);
+      // 저장하는 동안 값을 고쳤으면 알리지 않는다 — 화면의 값은 아직 저장되지 않았다.
+      if (
+        enabled.input.checked === sent.enabled &&
+        sendTime.value === sent.send_time
+      ) {
+        saved.textContent = "저장했어요.";
+        saved.hidden = false;
+      }
     });
   });
   return kit.form;

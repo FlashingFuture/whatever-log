@@ -264,12 +264,19 @@ export function createReportMailSettings(): ReportMailSettings {
     label.textContent = `${live.goal_name ?? "다른 PC의 목표"} · ${describeSubscription(live, localZone())}`;
     const actions = document.createElement("span");
     actions.className = styles.actions;
+    // 수정 폼은 받을 목표를 골라야 한다 — 이 PC에 고를 목표가 없으면(다른 PC에서 신청했고 여기엔 목표가 없다) 단추 대신 까닭을 적는다.
+    // 켜고 끄기·그만 받기는 목표를 고르지 않으니 그대로 둔다.
+    const editable = loaded.goals.length > 0;
+    if (editable) {
+      actions.append(
+        createIconButton({
+          icon: "pencil",
+          label: "보고서 메일 수정",
+          onClick: () => showForm(loaded, state),
+        }),
+      );
+    }
     actions.append(
-      createIconButton({
-        icon: "pencil",
-        label: "보고서 메일 수정",
-        onClick: () => showForm(loaded, state),
-      }),
       createButton({
         label: live.status === "active" ? "끄기" : "켜기",
         onClick: (button) =>
@@ -302,6 +309,16 @@ export function createReportMailSettings(): ReportMailSettings {
           notice = `${sent.to}로 시험 메일을 보냈어요.`;
         }),
     });
+    if (!editable) {
+      return [
+        list,
+        paragraph(
+          "이 PC에는 받을 수 있는 목표가 없어 일정을 고칠 수 없어요. 목표를 만들고 서버와 동기화하면 고칠 수 있어요. 끄기·그만 받기는 여기서 할 수 있어요.",
+          styles.hint,
+        ),
+        test,
+      ];
+    }
     return [list, test];
   }
 
@@ -337,6 +354,11 @@ export function createReportMailSettings(): ReportMailSettings {
         goals: loaded.goals,
         goalId,
         initial: initialFields(live, loaded.legacy.get(goalId) ?? null),
+        // 새로 신청할 때만: 목표를 바꾸면 그 목표의 옛 일정으로 채운다(그 일정은 신청하면 지워지므로, 다른 목표의 일정으로 저장되면 잃는다).
+        fieldsForGoal:
+          live === null
+            ? (id) => initialFields(null, loaded.legacy.get(id) ?? null)
+            : undefined,
         allowDaily: canChooseDaily(state.daily_available, live),
         timezone: live !== null ? live.timezone : localZone(),
         localTimezone: localZone(),
