@@ -39,7 +39,7 @@
   `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
   없음)·`not_ready`(00:05 전)·`out_of_range`(범위 밖 — 이미 쓴 보고서는 범위와 상관없이 보인다)로 200에 싣고, 날짜가 틀리면 400, 기록 DB를 못 읽으면 503.
 
-- **`GET /api/period-reports?start&end`**(31일까지)는 그 구간의 하루 보고서를 목표마다 더한다(`reports.period_report`). 없는 날은 위처럼 작성하므로 이것도 쓸 수 있는 GET이다.
+- **`GET /api/period-reports?start&end`**(31일까지)는 그 구간의 하루 보고서를 목표마다 더한다(`reports.period_report`). 없는 날은 위처럼 작성하므로 이것도 쓸 수 있는 GET이다(한 번에 31일까지 — 다른 프로그램이 이 주소를 부를 수 있게 하면 다시 본다).
   오늘과 그 뒤는 세지 않고, 00:05 전이면 어제를 빼고 `waiting`을 싣는다. 틀린 구간은 400, 기록 DB를 못 읽으면 503.
 
 각 묶음의 규칙은 [goals.md](goals.md), [account-and-sync.md](account-and-sync.md), [install-and-run.md](install-and-run.md)(업데이트)에 있다.

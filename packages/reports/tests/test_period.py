@@ -180,3 +180,16 @@ def test_the_last_days_name_and_streak_are_shown_and_goals_keep_the_last_days_or
 def test_a_backwards_or_too_long_period_is_refused(store, recorder_db, start, end) -> None:
     with pytest.raises(ValueError):
         _period(store, recorder_db, start=start, end=end)
+
+
+def test_the_rate_counts_only_the_days_with_a_target(store, recorder_db) -> None:
+    """평일만 하루 60분인 목표 — 주말 시간은 "이 PC"에만 들어가고 %를 부풀리지 않는다."""
+    _goal(store, weekdays=[0, 1, 2, 3, 4], target=60)
+    weekdays = [(MONDAY + timedelta(days=offset), "Code.exe", 60, 9) for offset in range(5)]
+    weekend = [(MONDAY + timedelta(days=offset), "Code.exe", 60, 9) for offset in (5, 6)]
+    _record(recorder_db, weekdays + weekend)
+
+    (card,) = _period(store, recorder_db).goals
+
+    assert (card.minutes, card.target_day_minutes, card.target_minutes) == (420, 300, 300)
+    assert (card.met_days, card.target_days) == (5, 5)

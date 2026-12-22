@@ -13,6 +13,8 @@ from recorder.sampling import TickSample
 from recorder.storage import open_db, save_tick
 
 from hub.__main__ import _Handler
+from hub.report_service import period_response
+from reports import PeriodGoal, PeriodReport
 
 ORIGIN = "http://127.0.0.1:5173"
 ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
@@ -300,3 +302,23 @@ def test_a_wrong_period_is_refused(server, query) -> None:
 
     assert status == 400
     assert body["error"]["code"] == "invalid_request"
+
+
+def test_the_period_rate_uses_only_the_days_with_a_target() -> None:
+    """목표 없는 요일의 시간(이 PC 420분 중 120분)은 %에 넣지 않는다 — 140%가 아니라 100%."""
+    goal = PeriodGoal(
+        goal_id=1,
+        goal_name="공부",
+        minutes=420,
+        target_minutes=300,
+        target_day_minutes=300,
+        met_days=5,
+        target_days=5,
+        streak=5,
+        links=(),
+    )
+    report = PeriodReport(start=date(2026, 11, 2), end=date(2026, 11, 8), days=7, counted_days=7, waiting=False, goals=(goal,))
+
+    (card,) = period_response(report)["goals"]
+
+    assert (card["minutes"], card["rate"]) == (420, 100)

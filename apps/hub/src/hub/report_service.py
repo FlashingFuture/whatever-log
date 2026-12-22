@@ -64,7 +64,7 @@ def _period_goal_json(goal: PeriodGoal) -> dict[str, Any]:
         "goal_name": goal.goal_name,
         "minutes": goal.minutes,
         "target_minutes": goal.target_minutes,
-        "rate": floor_rate(goal.minutes, goal.target_minutes),
+        "rate": floor_rate(goal.target_day_minutes, goal.target_minutes),
         "met_days": goal.met_days,
         "target_days": goal.target_days,
         "streak": goal.streak,

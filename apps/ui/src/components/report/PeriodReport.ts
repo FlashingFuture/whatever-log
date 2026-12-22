@@ -133,23 +133,29 @@ export function createPeriodReportSlots(
     end: string,
   ) => Promise<PeriodReport> = fetchPeriodReport,
 ): PeriodReportSlots {
-  const reports = new Map<string, PeriodReport>();
+  // 받는 중인 것도 둔다 — 처음 여는 구간은 hub가 없는 날을 작성해 느릴 수 있어, 그사이의 갱신이 같은 구간을 다시 부르지 않게.
+  const reports = new Map<string, Promise<PeriodReportState>>();
 
   function request(range: ReportRange): Promise<PeriodReportState> {
     const key = `${range.start}/${range.end}`;
-    const cached = reports.get(key);
-    if (cached !== undefined) {
-      return Promise.resolve({ kind: "loaded", report: cached });
+    const known = reports.get(key);
+    if (known !== undefined) {
+      return known;
     }
-    return fetchReport(range.start, range.end).then(
+    const pending = fetchReport(range.start, range.end).then(
       (report): PeriodReportState => {
-        if (!report.waiting) {
-          reports.set(key, report);
+        if (report.waiting) {
+          reports.delete(key);
         }
         return { kind: "loaded", report };
       },
-      (): PeriodReportState => ({ kind: "failed" }),
+      (): PeriodReportState => {
+        reports.delete(key);
+        return { kind: "failed" };
+      },
     );
+    reports.set(key, pending);
+    return pending;
   }
 
   async function place(

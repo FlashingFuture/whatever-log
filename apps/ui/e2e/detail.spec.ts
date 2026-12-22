@@ -411,6 +411,54 @@ test.describe("목표 화면의 보고서", () => {
     expect(new URL(page.url()).hash).toBe("#/report/2026-12-07");
   });
 
+  test("구간 보고서가 늦게 와도 그사이의 갱신은 같은 구간을 다시 묻지 않는다", async ({
+    page,
+  }) => {
+    // 12월 20일 — 이번 달 보고서는 19일 치라 시간 제한(60초)이 15초 갱신보다 길다.
+    await page.clock.install({ time: new Date("2026-12-20T12:00:00+09:00") });
+    const hub = await installFakeHub(page, defaultState());
+    // 처음 여는 긴 구간은 hub가 없는 날을 작성해 느릴 수 있다 — 응답을 붙잡아 둔다.
+    let asked = 0;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "http://127.0.0.1:8787/api/period-reports*",
+      async (route) => {
+        asked += 1;
+        await released;
+        await route.fallback();
+      },
+    );
+    await page.goto("/#/goal/1");
+    await chooseUnit(page, "월");
+    await expect.poll(() => asked).toBe(1);
+    // 늦은 보고서는 잠깐(300ms)만 기다리고 "불러오는 중"으로 둔다.
+    await page.clock.runFor(300);
+    const report = page.getByRole("region", { name: "보고서" });
+    await expect(report).toContainText("불러오는 중");
+
+    for (const _ of [1, 2, 3]) {
+      const usageCalls = hub.requests.filter(
+        (r) => r === "GET /api/usage",
+      ).length;
+      await page.clock.runFor(15_000);
+      await expect
+        .poll(() => hub.requests.filter((r) => r === "GET /api/usage").length)
+        .toBeGreaterThan(usageCalls);
+    }
+    expect(asked).toBe(1);
+
+    release();
+    await expect(
+      report.getByRole("heading", {
+        name: "이번 달 보고서 (어제까지) (이 PC)",
+      }),
+    ).toBeVisible();
+    await expect(report).not.toContainText("불러오는 중");
+  });
+
   test("월요일에는 이번 주에 끝난 날이 없어 지난주 보고서를 보이고 그렇다고 적는다", async ({
     page,
   }) => {

@@ -4,7 +4,8 @@
 
 - 볼 날: 구간 안에서 어제까지. 아직 없는 날은 하루 보고서처럼 지금 작성한다(지난 60일 ~ 어제, 다음 날 00:05 뒤 — `write_report`).
   오래돼 작성할 수 없는 날과 아직 쓸 수 없는 날(어제, 00:05 전)은 빠진다 — "N일 중 M일"로 몇 날 치인지 알린다. 들어갈 목표가 없던 날은 센 날이다(더할 것이 없을 뿐).
-- 목표 한 칸: 그 목표가 들어간 날들의 합 — 이 PC 시간, 목표량, %(내림), 달성한 날 / 목표가 있던 날, 연결별 시간. 이름과 연속 달성은 그 목표가 들어간 마지막 날의 것.
+- 목표 한 칸: 그 목표가 들어간 날들의 합 — 이 PC 시간, 목표량, 달성한 날 / 목표가 있던 날, 연결별 시간. %는 목표가 있던 날의 시간만 목표량에 견준다
+  (목표 없는 요일의 시간까지 넣으면 하루도 넘기지 않았는데 100%를 넘는다 — 그 시간은 "이 PC"에만 들어간다). 이름과 연속 달성은 그 목표가 들어간 마지막 날의 것.
 - 순서: 마지막 날의 보고서 순서(목표 목록 순서), 그 앞의 날에만 있던 목표는 뒤에.
 """
 
@@ -28,6 +29,7 @@ class PeriodGoal:
     goal_name: str
     minutes: int
     target_minutes: int
+    target_day_minutes: int  # minutes 중 목표가 있던 날의 시간(%는 이것으로 — target_minutes와 같은 날들이다)
     met_days: int
     target_days: int
     streak: int
@@ -98,6 +100,7 @@ class _Sum:
     streak: int
     minutes: int = 0
     target_minutes: int = 0
+    target_day_minutes: int = 0
     met_days: int = 0
     target_days: int = 0
     links: dict[str, int] = field(default_factory=dict)
@@ -112,7 +115,9 @@ def _combine(reports: list[DailyReport]) -> tuple[PeriodGoal, ...]:
             total.minutes += card.minutes
             total.target_minutes += card.target_minutes
             total.met_days += is_met(card.minutes, card.target_minutes)
-            total.target_days += card.target_minutes > 0
+            if card.target_minutes > 0:
+                total.target_days += 1
+                total.target_day_minutes += card.minutes
             for name, minutes in card.links:
                 total.links[name] = total.links.get(name, 0) + minutes
     return tuple(
@@ -121,6 +126,7 @@ def _combine(reports: list[DailyReport]) -> tuple[PeriodGoal, ...]:
             goal_name=total.name,
             minutes=total.minutes,
             target_minutes=total.target_minutes,
+            target_day_minutes=total.target_day_minutes,
             met_days=total.met_days,
             target_days=total.target_days,
             streak=total.streak,
