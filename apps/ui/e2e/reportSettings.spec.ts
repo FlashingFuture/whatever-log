@@ -42,7 +42,7 @@ function subscription(fields: Partial<MailRow> = {}): MailRow {
     weekday: 0,
     day_of_month: null,
     send_time: "09:00",
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: "Asia/Seoul", // 화면 시험의 시간대(playwright.config) — 시험을 돌리는 PC의 시간대와 상관없이
     status: "active",
     ended_reason: null,
     updated_at: "2026-12-01T00:00:00Z",
