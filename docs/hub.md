@@ -29,7 +29,7 @@
 | 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch`, `POST /api/processes/<이름>/launch-visibility` |
 | 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
 | 알림 | `GET /api/alerts`(모든 규칙·꺼진 것 포함, 에이전트가 도는지 — 목표 설정 화면), `GET /api/alerts/today`, `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
-| 하루 보고서 | `GET·PUT /api/daily-report/settings`(보고서 설정 화면), `GET /api/daily-reports/<날짜>`, `PUT /api/daily-reports/<날짜>/reflection` |
+| 하루 보고서 | `GET·PUT /api/daily-report/settings`(보고서 설정 화면), `GET /api/daily-reports/<날짜>`, `PUT /api/daily-reports/<날짜>/reflection`, `GET /api/period-reports?start&end`(목표 화면 주·월) |
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
 | 동기화 | `GET /api/sync/plan`, `POST /api/sync/apply`, `GET /api/sync/status`, `GET /api/devices`, `DELETE /api/devices/<id>` |
 | 메일 | `GET·PUT·DELETE /api/mail/subscription`, `POST /api/mail/subscription/status`, `POST /api/mail/test` |
@@ -38,6 +38,9 @@
 - **`GET /api/daily-reports/<날짜>`는 없으면 작성한다**(지난 60일 ~ 어제, 오늘 00:05 뒤 — `packages/reports`, 알림 에이전트와 먼저 쓴 쪽이 남는다). 그래서 GET이지만
   `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
   없음)·`not_ready`(00:05 전)·`out_of_range`(범위 밖 — 이미 쓴 보고서는 범위와 상관없이 보인다)로 200에 싣고, 날짜가 틀리면 400, 기록 DB를 못 읽으면 503.
+
+- **`GET /api/period-reports?start&end`**(31일까지)는 그 구간의 하루 보고서를 목표마다 더한다(`reports.period_report`). 없는 날은 위처럼 작성하므로 이것도 쓸 수 있는 GET이다.
+  오늘과 그 뒤는 세지 않고, 00:05 전이면 어제를 빼고 `waiting`을 싣는다. 틀린 구간은 400, 기록 DB를 못 읽으면 503.
 
 각 묶음의 규칙은 [goals.md](goals.md), [account-and-sync.md](account-and-sync.md), [install-and-run.md](install-and-run.md)(업데이트)에 있다.
 

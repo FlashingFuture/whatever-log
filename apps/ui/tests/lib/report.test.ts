@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
+import { periodContaining } from "../../src/lib/period.ts";
 import {
   dayNavigation,
   formatReportMinutes,
   goalScreenReportDay,
+  goalScreenReportRange,
   NOTE_INCOMPLETE,
   NOTE_LOCAL,
+  periodReportNotes,
+  periodReportTitle,
   referenceLines,
   reportDayTitle,
   reportRows,
@@ -163,5 +166,131 @@ test("목표 화면의 보고서 날: 오늘을 보면 어제, 지난 날이면 
       now,
     ),
     null,
+  );
+});
+
+test("주·월 보고서의 구간: 지난 구간은 전체, 지금 구간은 어제까지, 끝난 날이 없으면 지난 구간", () => {
+  const wednesday = new Date(2026, 11, 9, 10, 0); // 12월 9일(수)
+  const thisWeek = periodContaining("week", wednesday);
+  assert.deepEqual(goalScreenReportRange(thisWeek, wednesday), {
+    unit: "week",
+    start: "2026-12-07",
+    end: "2026-12-08",
+    current: true,
+    previous: false,
+  });
+  const lastWeek = periodContaining("week", new Date(2026, 11, 2));
+  assert.deepEqual(goalScreenReportRange(lastWeek, wednesday), {
+    unit: "week",
+    start: "2026-11-30",
+    end: "2026-12-06",
+    current: false,
+    previous: false,
+  });
+  // 월요일에는 이번 주에 끝난 날이 없다 — 지난주 전체.
+  const monday = new Date(2026, 11, 7, 10, 0);
+  assert.deepEqual(goalScreenReportRange(thisWeek, monday), {
+    unit: "week",
+    start: "2026-11-30",
+    end: "2026-12-06",
+    current: false,
+    previous: true,
+  });
+  // 매달 1일에는 지난달 전체(해를 넘는다).
+  const newYear = new Date(2027, 0, 1, 10, 0);
+  assert.deepEqual(
+    goalScreenReportRange(periodContaining("month", newYear), newYear),
+    {
+      unit: "month",
+      start: "2026-12-01",
+      end: "2026-12-31",
+      current: false,
+      previous: true,
+    },
+  );
+  assert.equal(
+    goalScreenReportRange(periodContaining("day", wednesday), wednesday),
+    null,
+  );
+});
+
+test("구간 보고서의 제목과 안내", () => {
+  const now = new Date(2026, 11, 9, 10, 0);
+  const base = {
+    unit: "week" as const,
+    start: "2026-11-30",
+    end: "2026-12-06",
+  };
+  assert.equal(
+    periodReportTitle({ ...base, current: true, previous: false }, now),
+    "이번 주 보고서 (어제까지)",
+  );
+  assert.equal(
+    periodReportTitle({ ...base, current: false, previous: true }, now),
+    "지난주 보고서",
+  );
+  assert.equal(
+    periodReportTitle({ ...base, current: false, previous: false }, now),
+    "11월 30일 ~ 12월 6일 보고서",
+  );
+  const month = {
+    ...base,
+    unit: "month" as const,
+    current: false,
+    previous: true,
+  };
+  assert.equal(periodReportTitle(month, now), "지난달 보고서");
+
+  assert.deepEqual(
+    periodReportNotes(month, { days: 31, counted_days: 31, waiting: false }),
+    ["이번 달은 아직 끝난 날이 없어 지난달 보고서를 보여요."],
+  );
+  assert.deepEqual(
+    periodReportNotes(
+      { ...base, current: true, previous: false },
+      { days: 2, counted_days: 1, waiting: true },
+    ),
+    ["어제 보고서는 오늘 00:05부터 더해져요."],
+  );
+  assert.deepEqual(
+    periodReportNotes(
+      { ...base, current: false, previous: false },
+      { days: 7, counted_days: 3, waiting: false },
+    ),
+    ["7일 중 3일 치예요. 지난 60일보다 오래된 날은 보고서를 쓰지 않아요."],
+  );
+});
+
+test("구간 보고서 칸에는 달성한 날 줄이 있다", () => {
+  const rows = reportRows({
+    minutes: 130,
+    target_minutes: 300,
+    rate: 43,
+    streak: 2,
+    met_days: 2,
+    target_days: 5,
+    links: [{ name: "Code.exe", minutes: 130 }],
+  });
+  assert.deepEqual(
+    rows.map((row) => `${row.label}: ${row.value}`),
+    [
+      "이 PC: 2시간 10분",
+      "목표: 5시간 (43%)",
+      "달성한 날: 2일 / 5일",
+      "연속 달성: 2일",
+      "연결별: Code.exe 2시간 10분",
+    ],
+  );
+  assert.equal(
+    reportRows({
+      minutes: 0,
+      target_minutes: 0,
+      rate: null,
+      streak: 0,
+      met_days: 0,
+      target_days: 0,
+      links: [],
+    })[1].value,
+    "목표 없는 날만 있어요",
   );
 });

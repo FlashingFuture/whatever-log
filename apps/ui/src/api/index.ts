@@ -51,6 +51,7 @@ export {
 export {
   fetchDailyReport,
   fetchDailyReportSettings,
+  fetchPeriodReport,
   saveDailyReportSettings,
   saveReflection,
 } from "./reports";
@@ -90,6 +91,8 @@ export type {
   MailSubscriptionSaved,
   MailSubscriptionState,
   MailSubscriptionView,
+  PeriodReport,
+  PeriodReportGoal,
   ProcessSeries,
   ProcessTime,
   ProcessUsage,

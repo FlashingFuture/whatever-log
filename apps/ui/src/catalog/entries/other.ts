@@ -1,17 +1,67 @@
 // 구간·보고서·동기화 컴포넌트(components/period, report, sync)의 모습들.
 
-import type { DailyReportSettingsInput, SyncStatus } from "../../api";
+import type {
+  DailyReportSettingsInput,
+  PeriodReport,
+  SyncStatus,
+} from "../../api";
 import { createCalendarPicker } from "../../components/period/CalendarPicker";
 import { createPeriodListPicker } from "../../components/period/PeriodListPicker";
 import { createPeriodView } from "../../components/period/PeriodView";
 import { createGoalReport } from "../../components/report/GoalReport";
+import { createPeriodReport } from "../../components/report/PeriodReport";
 import { createReportCard } from "../../components/report/ReportCard";
 import { createReportSettingsForm } from "../../components/report/ReportSettingsForm";
 import { createSyncStatusChip } from "../../components/sync/SyncStatusChip";
 import { periodContaining } from "../../lib/period";
+import type { ReportRange } from "../../lib/report";
 import { NOW, noop, REPORT_GOAL, REPORT_SETTINGS, TODAY } from "../fixtures";
 import { row, sized, text } from "../parts";
 import type { CatalogEntry } from "../types";
+
+/** 이번 주(어제까지) 구간 — 12월 7일(월)~8일(화). */
+const THIS_WEEK: ReportRange = {
+  unit: "week",
+  start: "2026-12-07",
+  end: "2026-12-08",
+  current: true,
+  previous: false,
+};
+
+const PERIOD_REPORT: PeriodReport = {
+  start: "2026-12-07",
+  end: "2026-12-08",
+  days: 2,
+  counted_days: 2,
+  waiting: false,
+  goals: [
+    {
+      goal_id: 1,
+      goal_name: "공부",
+      minutes: 222,
+      target_minutes: 240,
+      rate: 92,
+      met_days: 1,
+      target_days: 2,
+      streak: 1,
+      links: [
+        { name: "Code.exe", minutes: 180 },
+        { name: "docs.python.org", minutes: 42 },
+      ],
+    },
+    {
+      goal_id: 2,
+      goal_name: "운동",
+      minutes: 0,
+      target_minutes: 0,
+      rate: null,
+      met_days: 0,
+      target_days: 0,
+      streak: 0,
+      links: [],
+    },
+  ],
+};
 
 /** 모음 화면의 가짜 저장: 보낸 값을 저장된 설정으로 돌려준다. */
 async function savedSettings(input: DailyReportSettingsInput) {
@@ -193,6 +243,80 @@ export const REPORT_ENTRIES: CatalogEntry[] = [
         render: () =>
           createGoalReport({
             day: "2026-12-05",
+            goalId: null,
+            now: NOW,
+            state: { kind: "failed" },
+          }),
+      },
+    ],
+  },
+  {
+    id: "period-report",
+    title: "구간 보고서 자리 — 목표 화면 주·월 (PeriodReport)",
+    states: [
+      {
+        name: "이번 주(어제까지) · 목표 전체",
+        wide: true,
+        render: () =>
+          createPeriodReport({
+            range: THIS_WEEK,
+            goalId: null,
+            now: NOW,
+            state: { kind: "loaded", report: PERIOD_REPORT },
+          }),
+      },
+      {
+        name: "지난달 대신 · 빠진 날 있음",
+        wide: true,
+        render: () =>
+          createPeriodReport({
+            range: {
+              unit: "month",
+              start: "2026-11-01",
+              end: "2026-11-30",
+              current: false,
+              previous: true,
+            },
+            goalId: 1,
+            now: NOW,
+            state: {
+              kind: "loaded",
+              report: {
+                ...PERIOD_REPORT,
+                start: "2026-11-01",
+                end: "2026-11-30",
+                days: 30,
+                counted_days: 21,
+              },
+            },
+          }),
+      },
+      {
+        name: "어제를 기다리는 중",
+        wide: true,
+        render: () =>
+          createPeriodReport({
+            range: THIS_WEEK,
+            goalId: null,
+            now: NOW,
+            state: {
+              kind: "loaded",
+              report: {
+                ...PERIOD_REPORT,
+                days: 1,
+                counted_days: 0,
+                waiting: true,
+                goals: [],
+              },
+            },
+          }),
+      },
+      {
+        name: "받지 못함",
+        wide: true,
+        render: () =>
+          createPeriodReport({
+            range: THIS_WEEK,
             goalId: null,
             now: NOW,
             state: { kind: "failed" },

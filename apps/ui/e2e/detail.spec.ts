@@ -365,6 +365,77 @@ test.describe("목표 화면", () => {
 test.describe("목표 화면의 보고서", () => {
   const YESTERDAY = "GET /api/daily-reports/2026-12-07";
 
+  /** 구간 이동의 라벨을 눌러 조회 단위를 바꾼다. */
+  async function chooseUnit(page: Page, unit: "일" | "주" | "월") {
+    // 구간 라벨(지금 보는 날짜) — 누르면 구간 선택 팝업이 열린다.
+    await page.getByRole("button", { name: /^2026년 12월/ }).click();
+    await page
+      .getByRole("dialog", { name: "구간 선택" })
+      .getByRole("group", { name: "조회 단위" })
+      .getByRole("button", { name: unit })
+      .click();
+  }
+
+  test("주 구간이면 이번 주 어제까지의 구간 보고서를 보이고, 15초 갱신마다 다시 묻지 않는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await chooseUnit(page, "주");
+    const report = page.getByRole("region", { name: "보고서" });
+
+    await expect(
+      report.getByRole("heading", {
+        name: "이번 주 보고서 (어제까지) (이 PC)",
+      }),
+    ).toBeVisible();
+    const card = report.getByRole("article", { name: "공부 보고서" });
+    await expect(card).toContainText("1시간 42분"); // 12월 7일(월) 하루치
+    await expect(card).toContainText("0일 / 1일");
+    expect(hub.requests).toContain("GET /api/period-reports");
+
+    const asked = hub.requests.filter(
+      (r) => r === "GET /api/period-reports",
+    ).length;
+    const usageCalls = hub.requests.filter(
+      (r) => r === "GET /api/usage",
+    ).length;
+    await page.clock.runFor(15_000);
+    await expect
+      .poll(() => hub.requests.filter((r) => r === "GET /api/usage").length)
+      .toBeGreaterThan(usageCalls);
+    expect(
+      hub.requests.filter((r) => r === "GET /api/period-reports"),
+    ).toHaveLength(asked);
+
+    await report.getByRole("link", { name: "하루씩 보기" }).click();
+    expect(new URL(page.url()).hash).toBe("#/report/2026-12-07");
+  });
+
+  test("월요일에는 이번 주에 끝난 날이 없어 지난주 보고서를 보이고 그렇다고 적는다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.reportWindow = { first_day: "2026-10-08", last_day: "2026-12-06" };
+    state.reports = {
+      "2026-12-05": state.reports["2026-12-07"],
+    };
+    await page.clock.install({ time: new Date("2026-12-07T12:00:00+09:00") });
+    await installFakeHub(page, state);
+    await page.goto("/#/goal/1");
+    await chooseUnit(page, "주");
+    const report = page.getByRole("region", { name: "보고서" });
+
+    await expect(
+      report.getByRole("heading", { name: "지난주 보고서 (이 PC)" }),
+    ).toBeVisible();
+    await expect(report).toContainText(
+      "이번 주는 아직 끝난 날이 없어 지난주 보고서를 보여요.",
+    );
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toBeVisible();
+  });
+
   test("오늘을 보면 오른쪽 아래에 어제 보고서(이 PC)가 있고, 15초 갱신마다 다시 묻지 않으며, 보고서 화면으로 간다", async ({
     page,
   }) => {

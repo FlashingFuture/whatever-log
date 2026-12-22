@@ -1,9 +1,10 @@
-import type { DailyReportGoal } from "../../api";
+import type { DailyReportGoal, PeriodReportGoal } from "../../api";
 import { reportRows } from "../../lib/report";
 import styles from "./ReportCard.module.css";
 
 export interface ReportCardProps {
-  goal: DailyReportGoal;
+  /** 하루 보고서의 칸, 또는 구간 보고서의 칸(달성한 날 줄이 더 붙는다). */
+  goal: DailyReportGoal | PeriodReportGoal;
   /** 보고서 밖의 참고 값: 그날 모든 기기 합계(분). 모르면 없다. */
   total?: number;
   /** 목표 이름 제목의 단계. 보고서 화면에서는 h2, 다른 화면의 "보고서" 구역 안이면 h3(기본 2). */
@@ -11,7 +12,7 @@ export interface ReportCardProps {
 }
 
 /**
- * 하루 보고서의 목표 한 칸: 그날의 이름과 지표 표(이 PC 시간, 목표·%, 연속 달성, 연결별 시간). 모두 작성한 그대로라 바뀌지 않는다.
+ * 보고서의 목표 한 칸(하루·구간): 그 이름과 지표 표(이 PC 시간, 목표·%, 연속 달성, 연결별 시간). 모두 작성한 그대로라 바뀌지 않는다.
  * 모든 기기 합계는 보고서의 일부가 아니라 화면을 열 때 읽은 참고 값으로 표의 마지막 줄에 붙인다.
  */
 export function createReportCard(props: ReportCardProps): HTMLElement {

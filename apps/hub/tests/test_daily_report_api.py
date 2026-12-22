@@ -235,3 +235,68 @@ def test_a_bad_setting_is_refused_with_the_field(server, body, field) -> None:
 def test_unknown_setting_fields_are_refused(server) -> None:
     status, _ = _put(server, "/api/daily-report/settings", {"enabled": True, "send_time": "09:00", "goal_id": 1})
     assert status == 400
+
+
+# --- 구간(주·월) 보고서: /api/period-reports ---
+
+
+def test_a_period_report_adds_up_the_days_and_writes_missing_ones(server) -> None:
+    """지난 일주일(어제까지): 어제만 10분 — 없던 날은 지금 작성하고 합친다."""
+    start = TODAY - timedelta(days=7)
+    status, body = _get(server, f"/api/period-reports?start={start}&end={YESTERDAY}")
+
+    assert status == 200
+    assert (body["start"], body["end"], body["days"], body["counted_days"], body["waiting"]) == (
+        start.isoformat(),
+        YESTERDAY.isoformat(),
+        7,
+        7,
+        False,
+    )
+    (goal,) = body["goals"]
+    assert goal == {
+        "goal_id": server["goal_id"],
+        "goal_name": "공부",
+        "minutes": 10,
+        "target_minutes": 70,
+        "rate": 14,
+        "met_days": 1,
+        "target_days": 7,
+        "streak": 1,
+        "links": [{"name": "Code.exe", "minutes": 10}],
+    }
+    with GoalStore(server["goals_db"]) as store:
+        assert store.daily_report(start) is not None  # 작성해 남겼다
+
+
+def test_the_current_period_stops_at_yesterday(server) -> None:
+    """오늘이 든 구간은 어제까지만 센다(오늘 보고서는 내일 생긴다)."""
+    status, body = _get(server, f"/api/period-reports?start={YESTERDAY}&end={TODAY + timedelta(days=3)}")
+
+    assert status == 200
+    assert (body["days"], body["counted_days"]) == (1, 1)
+
+
+def test_a_period_with_no_finished_day_is_empty(server) -> None:
+    status, body = _get(server, f"/api/period-reports?start={TODAY}&end={TODAY + timedelta(days=6)}")
+
+    assert status == 200
+    assert (body["days"], body["counted_days"], body["goals"]) == (0, 0, [])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "",
+        f"start={YESTERDAY}",
+        f"start={YESTERDAY}&end={YESTERDAY - timedelta(days=1)}",  # 거꾸로
+        f"start={YESTERDAY - timedelta(days=31)}&end={YESTERDAY}",  # 32일
+        f"start=2030-02-30&end={YESTERDAY}",  # 없는 날
+        f"start={YESTERDAY}&start={YESTERDAY}&end={YESTERDAY}",  # 두 번
+    ],
+)
+def test_a_wrong_period_is_refused(server, query) -> None:
+    status, body = _get(server, f"/api/period-reports?{query}")
+
+    assert status == 400
+    assert body["error"]["code"] == "invalid_request"

@@ -97,7 +97,9 @@ from hub.report_service import (
     REPORT_NOT_READY,
     REPORT_OUT_OF_RANGE,
     REPORT_READY,
+    parse_period,
     parse_report_day,
+    period_response,
     reflection_value,
     report_response,
     settings_fields,
@@ -117,7 +119,7 @@ from hub.process_launch import (
     start_site,
 )
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
-from reports import ReportNotReadyError, write_report
+from reports import ReportNotReadyError, period_report, write_report
 from supervision import heartbeat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -400,6 +402,8 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("GET", _exact("/api/daily-report/settings"), lambda h, m, q: h._get_report_settings()),
     _Route("PUT", _exact("/api/daily-report/settings"), lambda h, m, q: h._write_report_settings()),
     _Route("GET", _DAILY_REPORT_PATH, lambda h, m, q: h._get_daily_report(m[1])),
+    # 구간(주·월) 보고서: 구간 안의 하루 보고서를 합친다(저장하지 않는다 — packages/reports)
+    _Route("GET", _exact("/api/period-reports"), lambda h, m, q: h._get_period_report(q)),
     _Route("PUT", _REFLECTION_PATH, lambda h, m, q: h._write_reflection(m[1])),
     # 계정(로그인·로그아웃·삭제)
     _Route("GET", _exact("/api/account"), lambda h, m, q: h._send_account(200)),
@@ -1402,6 +1406,22 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_unavailable("목표 DB·집계 DB", error)
             return
         self._send_json(200, report_response(day, status, report, today=today))
+
+    def _get_period_report(self, raw_query: str) -> None:
+        """GET /api/period-reports?start=YYYY-MM-DD&end=YYYY-MM-DD — 구간(양끝 포함, 31일까지) 안 하루 보고서들을 합친 지표.
+        아직 없는 날은 하루 보고서 API처럼 **지금 작성한다**(지난 60일 ~ 어제). 서버를 부르지 않는다."""
+        try:
+            start, end = parse_period(parse_qs(raw_query))
+        except BadRequest as error:
+            self._send_bad_request(error)
+            return
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                report = period_report(store, self.db_path, start, end, now=self.local_now())
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB·집계 DB", error)
+            return
+        self._send_json(200, period_response(report))
 
     def _write_reflection(self, raw_day: str) -> None:
         """PUT /api/daily-reports/<날짜>/reflection — 그날 보고서의 회고를 쓰거나 고치거나 지운다(`{"reflection": 글 또는 null}`).
