@@ -24,6 +24,19 @@ export async function launchProcess(name: string): Promise<void> {
   );
 }
 
+/**
+ * 목표에 연결한 사이트를 그 브라우저로 열어 달라고 hub에 요청한다(브라우저 이름과 도메인만 보낸다 — hub가 `https://<도메인>/`을 연다).
+ * 연결하지 않은 사이트이거나 브라우저를 띄울 수 없으면 ApiError(404), 띄우지 못하면 ApiError(503).
+ */
+export async function openSite(browser: string, domain: string): Promise<void> {
+  await sendJson<void>(
+    "POST",
+    "/api/sites/open",
+    { browser, domain },
+    SHORT_REQUEST_TIMEOUT_MS,
+  );
+}
+
 /** 실행 목록에서 숨기거나(true) 다시 보이게(false) 한다. 실행 단추만 숨긴다 — 기록·목표에는 영향이 없다. 저장하지 못하면 ApiError(503). */
 export async function setLaunchHidden(
   name: string,

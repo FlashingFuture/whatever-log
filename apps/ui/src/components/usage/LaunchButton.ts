@@ -1,4 +1,9 @@
-import { fetchLaunchable, launchProcess, setLaunchHidden } from "../../api";
+import {
+  fetchLaunchable,
+  launchProcess,
+  openSite,
+  setLaunchHidden,
+} from "../../api";
 import { errorText } from "../../lib/errorText";
 import { settleWithin } from "../../lib/settle";
 import { createButton } from "../common/Button";
@@ -28,6 +33,56 @@ export function createLaunchButton(
   process: string,
   options: LaunchButtonOptions = {},
 ): HTMLElement {
+  return createRequestButton(
+    {
+      request: () => launchProcess(process),
+      name: `${process} 실행`,
+      label: "실행",
+      sent: `${process} 실행을 요청했어요.`,
+      failed: "hub에 닿지 못해 실행하지 못했어요.",
+    },
+    options,
+  );
+}
+
+/**
+ * 목표에 연결한 사이트를 그 브라우저로 여는 단추(▶). 브라우저가 실행할 수 있는 것(`fetchLaunchable`)일 때만 쓴다 — hub도 연결한 사이트·실행할 수 있는
+ * 브라우저만 연다. 동작은 실행 단추와 같다(토스트로 알리고, 실패는 단추 옆에 글로).
+ */
+export function createSiteOpenButton(
+  browser: string,
+  domain: string,
+  options: LaunchButtonOptions = {},
+): HTMLElement {
+  return createRequestButton(
+    {
+      request: () => openSite(browser, domain),
+      name: `${domain}을(를) ${browser}로 열기`,
+      label: "열기",
+      sent: `${browser}로 ${domain}을(를) 열었어요.`,
+      failed: "hub에 닿지 못해 사이트를 열지 못했어요.",
+    },
+    options,
+  );
+}
+
+interface RequestButtonText {
+  request: () => Promise<void>;
+  /** 단추의 이름(아이콘 단추의 aria-label, 글자 단추의 title). */
+  name: string;
+  /** 글자 단추의 글. */
+  label: string;
+  /** 요청을 보냈을 때의 토스트. */
+  sent: string;
+  /** hub가 사유를 주지 않은 실패의 문장. */
+  failed: string;
+}
+
+/** 누르면 hub에 요청 하나를 보내는 단추(실행·사이트 열기): 보내는 동안 잠그고, 보내면 토스트, 실패는 단추 옆에 글로 남긴다. */
+function createRequestButton(
+  text: RequestButtonText,
+  options: LaunchButtonOptions,
+): HTMLElement {
   const root = document.createElement("span");
   root.className = options.compact
     ? `${styles.launch} ${styles.compact}`
@@ -40,13 +95,10 @@ export function createLaunchButton(
     button.disabled = true;
     problem.textContent = "";
     try {
-      await launchProcess(process);
-      showToast(`${process} 실행을 요청했어요.`);
+      await text.request();
+      showToast(text.sent);
     } catch (error) {
-      problem.textContent = errorText(
-        error,
-        "hub에 닿지 못해 실행하지 못했어요.",
-      );
+      problem.textContent = errorText(error, text.failed);
     } finally {
       button.disabled = false;
     }
@@ -54,15 +106,15 @@ export function createLaunchButton(
   const button = options.compact
     ? createIconButton({
         icon: "play",
-        label: `${process} 실행`,
+        label: text.name,
         onClick: (pressed) => void launch(pressed),
       })
     : createButton({
-        label: "실행",
+        label: text.label,
         onClick: (pressed) => void launch(pressed),
       });
   if (!options.compact) {
-    button.title = `${process} 실행`;
+    button.title = text.name;
   }
   if (options.focusKey !== undefined) {
     button.dataset.focusKey = options.focusKey;
