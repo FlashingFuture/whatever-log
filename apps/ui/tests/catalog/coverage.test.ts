@@ -32,6 +32,8 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "hub에 목표 목록을 묻는 모달 — 안의 목표 목록은 모음에 있다",
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
+  "report/ReportMailSettings":
+    "hub에 보고서 메일 구독과 목표를 묻는 구역 — 안의 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
   "report/ReflectionEditor":
     "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",

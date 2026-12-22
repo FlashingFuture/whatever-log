@@ -10,7 +10,6 @@ import {
   referenceLines,
   reportDayTitle,
   reportRows,
-  reportSettingText,
   shiftDay,
   yesterdayOf,
 } from "../../src/lib/report.ts";
@@ -139,17 +138,6 @@ test("이 PC만이면 한 줄로 알리고, 합계를 모르면 아무것도 보
     assert.equal(unknown.totals.size, 0);
     assert.equal(unknown.note, null);
   }
-});
-
-test("홈 카드의 보고서 알림 한 줄", () => {
-  assert.equal(
-    reportSettingText({ enabled: true, send_time: "09:00" }),
-    "매일 09:00에 어제 보고서가 준비됐다고 알려요.",
-  );
-  assert.match(
-    reportSettingText({ enabled: false, send_time: "09:00" }),
-    /^꺼져 있어요/,
-  );
 });
 
 test("목표 화면의 보고서 날: 오늘을 보면 어제, 지난 날이면 그날, 주·월이면 없다", () => {

@@ -1,0 +1,67 @@
+import { fetchDailyReportSettings } from "../api";
+import { createLiveContent } from "../components/common/LiveContent";
+import { createReportMailSettings } from "../components/report/ReportMailSettings";
+import { createReportSettingsForm } from "../components/report/ReportSettingsForm";
+import type { AccountStore } from "../state/accountStore";
+import styles from "./ReportSettingsPage.module.css";
+
+export interface ReportSettingsPageOptions {
+  /** 로그인 상태(보고서 메일은 로그인한 계정의 구독이라, 로그인·로그아웃하면 다시 불러온다). */
+  account: AccountStore;
+}
+
+function section(title: string, ...children: Node[]): HTMLElement {
+  const box = document.createElement("section");
+  box.className = styles.section;
+  box.setAttribute("aria-label", title);
+  const heading = document.createElement("h2");
+  heading.className = styles.sectionTitle;
+  heading.textContent = title;
+  box.append(heading, ...children);
+  return box;
+}
+
+/**
+ * 보고서 설정 화면(`#/settings/report`, 메뉴에서 연다): 하루 보고서 알림(이 PC의 알림 — 켜짐과 받을 시각)과 보고서 메일(서버의 구독 — 받을 목표와 일정).
+ * 둘 다 이 화면에서 바로 고친다(docs/ui.md "보고서 설정"). 저절로 다시 불러오지 않는다 — 고치는 폼이 화면에 있어서, 입력하는 동안 다시 그리면 안 된다.
+ */
+export function mountReportSettingsPage(
+  root: HTMLElement,
+  options: ReportSettingsPageOptions,
+): () => void {
+  const head = document.createElement("div");
+  head.className = styles.head;
+  const title = document.createElement("h1");
+  title.className = styles.title;
+  title.textContent = "보고서 설정";
+  head.append(title);
+
+  const daily = createLiveContent(async () =>
+    createReportSettingsForm({ current: await fetchDailyReportSettings() }),
+  );
+  const mail = createReportMailSettings();
+
+  const page = document.createElement("div");
+  page.className = styles.page;
+  page.append(
+    head,
+    section("하루 보고서 알림", daily.element),
+    section("보고서 메일", mail.element),
+  );
+  root.replaceChildren(page);
+  daily.load();
+
+  let signedIn = options.account.getState().phase === "signedIn";
+  const unsubscribe = options.account.subscribe((state) => {
+    const now = state.phase === "signedIn";
+    if (now !== signedIn) {
+      signedIn = now;
+      mail.reload();
+    }
+  });
+  return () => {
+    unsubscribe();
+    daily.destroy();
+    mail.destroy();
+  };
+}

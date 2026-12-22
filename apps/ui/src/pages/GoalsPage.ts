@@ -20,7 +20,6 @@ import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalConnections } from "../components/goals/GoalConnections";
 import { createGoalManager } from "../components/goals/GoalManager";
 import { createGoalSettings } from "../components/goals/GoalSettings";
-import { createReportSettingsDialog } from "../components/goals/ReportSettingsDialog";
 import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
 import { createReportSlots } from "../components/report/ReportSlots";
@@ -202,17 +201,6 @@ export function mountGoalsPage(
     openPartFromList = nextPart;
     manager.open();
   };
-
-  // 하루 보고서 알림 설정 창. 카드(15초마다 다시 그려진다) 밖에 두고, 닫히면 지금 있는 카드의 "설정"으로 포커스를 돌려준다.
-  // 그새 카드가 빠졌으면(갱신 중 알림 조회 실패) 요약에 늘 있는 관리 링크로.
-  const reportSettings = createReportSettingsDialog({
-    onSaved: () => view.refresh(),
-    onClose: () =>
-      (
-        root.querySelector<HTMLElement>('[data-focus-key="report-settings"]') ??
-        root.querySelector<HTMLElement>('[data-focus-key="goal-manage"]')
-      )?.focus(),
-  });
 
   const carousel = createGoalCarousel({
     onSelect: (id) => select(id, part),
@@ -432,10 +420,9 @@ export function mountGoalsPage(
     if (data.todayAlerts === null || data.goals.length === 0) {
       return [];
     }
-    const todayAlerts = data.todayAlerts;
     return [
       createTodayAlerts({
-        data: todayAlerts,
+        data: data.todayAlerts,
         goalId,
         onOpenGoal: (id) => select(id, "alerts"),
         launchable: data.launchable,
@@ -444,8 +431,6 @@ export function mountGoalsPage(
           goalId === null
             ? openManager("today-alert-add", "alerts")
             : showPart("alerts"),
-        onEditReportSettings: () =>
-          reportSettings.open(todayAlerts.daily_report),
       }),
     ];
   }
@@ -643,6 +628,5 @@ export function mountGoalsPage(
     view.destroy();
     carousel.destroy();
     manager.destroy();
-    reportSettings.destroy();
   };
 }

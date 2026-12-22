@@ -32,6 +32,11 @@ export function saveReflection(
   );
 }
 
+/** 하루 보고서 알림 설정(앱 전체에 하나 — 보고서 설정 화면). 정한 적이 없으면 기본(켜짐, 09:00). */
+export function fetchDailyReportSettings(): Promise<DailyReportSettings> {
+  return getJson("/api/daily-report/settings", SHORT_REQUEST_TIMEOUT_MS);
+}
+
 /** 하루 보고서 알림(앱 전체)을 켜고 끄거나 받을 시각을 바꾼다. */
 export function saveDailyReportSettings(
   input: DailyReportSettingsInput,

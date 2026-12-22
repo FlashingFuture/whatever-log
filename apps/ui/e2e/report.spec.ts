@@ -1,4 +1,4 @@
-// 하루 보고서 화면과 상단 막대의 탭·메뉴, 목표 화면 알림 카드의 보고서 알림 설정(docs/ui.md). hub는 가짜(fakeHub.ts)다.
+// 하루 보고서 화면과 상단 막대의 탭·메뉴(docs/ui.md). hub는 가짜(fakeHub.ts)다.
 
 import { expect, type Page, test } from "@playwright/test";
 
@@ -22,7 +22,7 @@ async function openReportFromMenu(page: Page) {
   await page.getByRole("button", { name: "메뉴" }).click();
   await page
     .getByRole("dialog", { name: "메뉴" })
-    .getByRole("link", { name: "보고서" })
+    .getByRole("link", { name: "보고서", exact: true })
     .click();
 }
 
@@ -54,7 +54,7 @@ test.describe("상단 막대와 메뉴", () => {
     await expect(
       page
         .getByRole("dialog", { name: "메뉴" })
-        .getByRole("link", { name: "보고서" }),
+        .getByRole("link", { name: "보고서", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "메뉴" })).toBeFocused();
@@ -74,7 +74,7 @@ test.describe("상단 막대와 메뉴", () => {
     await page.getByRole("button", { name: "메뉴" }).click();
     const link = page
       .getByRole("dialog", { name: "메뉴" })
-      .getByRole("link", { name: "보고서" });
+      .getByRole("link", { name: "보고서", exact: true });
     await link.focus();
     await page.keyboard.press("Enter");
 
@@ -292,47 +292,5 @@ test.describe("보고서 화면", () => {
     await expect(
       page.getByRole("article", { name: "공부 보고서" }),
     ).toBeVisible();
-  });
-});
-
-test.describe("목표 화면 '오늘의 알림' 카드의 보고서 알림 설정", () => {
-  test("받을 시각을 바꾸면 저장하고, 닫은 뒤 '설정'으로 포커스가 돌아온다", async ({
-    page,
-  }) => {
-    const hub = await open(page, "#/goals");
-    const card = page.getByRole("region", { name: "오늘의 알림" });
-    await expect(card).toContainText(
-      "매일 09:00에 어제 보고서가 준비됐다고 알려요.",
-    );
-
-    await card.getByRole("button", { name: "하루 보고서 알림 설정" }).click();
-    const dialog = page.getByRole("dialog", { name: "하루 보고서 알림" });
-    await dialog.getByLabel("받을 시각").fill("21:30");
-    await dialog.getByRole("button", { name: "저장" }).click();
-
-    await expect(dialog).toBeHidden();
-    expect(hub.bodies).toEqual([{ enabled: true, send_time: "21:30" }]);
-    await expect(card).toContainText(
-      "매일 21:30에 어제 보고서가 준비됐다고 알려요.",
-    );
-    await expect(
-      page.getByRole("button", { name: "하루 보고서 알림 설정" }),
-    ).toBeFocused();
-  });
-
-  test("끄면 받을 시각은 잠기고, 카드는 꺼졌다고 알린다", async ({ page }) => {
-    const hub = await open(page, "#/goals");
-    await page.getByRole("button", { name: "하루 보고서 알림 설정" }).click();
-    const dialog = page.getByRole("dialog", { name: "하루 보고서 알림" });
-
-    await dialog.getByRole("checkbox").uncheck();
-    await expect(dialog.getByLabel("받을 시각")).toBeDisabled();
-    await dialog.getByRole("button", { name: "저장" }).click();
-
-    await expect(dialog).toBeHidden();
-    expect(hub.bodies).toEqual([{ enabled: false, send_time: "09:00" }]);
-    await expect(
-      page.getByRole("region", { name: "오늘의 알림" }),
-    ).toContainText("꺼져 있어요");
   });
 });

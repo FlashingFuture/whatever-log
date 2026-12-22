@@ -1,4 +1,4 @@
-// 보고서 메일 구역의 순수 로직: 어떤 모습을 보일지, 상태·끝난 이유·확인 메일 결과의 문장, 폼의 처음 값. DOM·hub를 모른다(lib 층).
+// 보고서 메일(보고서 설정 화면)의 순수 로직: 살아 있는 구독·처음 고를 목표·옮기는지, 상태·끝난 이유·확인 메일 결과의 문장, 폼의 처음 값. DOM·hub를 모른다(lib 층).
 
 import { describeSchedule } from "./goalSettings.ts";
 
@@ -21,21 +21,39 @@ export interface ScheduleFieldsLike {
   send_time: string;
 }
 
-/**
- * 이 목표 화면에서 보일 모습:
- * - `none`: 신청한 구독이 없다(또는 다른 목표의 구독이 끝났다 — 끝난 구독은 새로 신청하면 바뀐다).
- * - `mine`: 이 목표의 구독(켜짐·꺼짐·끝남).
- * - `other`: 다른 목표의 살아 있는 구독 — 보고서는 한 목표만 받으므로 "이 목표로 옮기기"를 보인다.
- */
-export type SectionKind = "none" | "mine" | "other";
+/** 살아 있는(켜짐·꺼짐) 구독. 없거나 끝났으면 null — 끝난 구독은 새로 신청하면 바뀐다. */
+export function liveSubscription<S extends SubscriptionLike>(
+  subscription: S | null,
+): S | null {
+  return subscription !== null && subscription.status !== "ended"
+    ? subscription
+    : null;
+}
 
-export function sectionKind(
-  subscription: SubscriptionLike | null,
+/**
+ * 신청 폼에서 처음 고를 목표: 지금 구독의 목표 → 이 PC에 옛 일정을 저장해 둔 첫 목표(그 일정이 폼의 처음 값이 된다) → 첫 목표.
+ * 고를 목표가 없으면 null.
+ */
+export function initialGoalId(
+  goalIds: readonly number[],
+  live: { goal_id: number | null } | null,
+  legacyGoalIds: readonly number[],
+): number | null {
+  if (live?.goal_id != null && goalIds.includes(live.goal_id)) {
+    return live.goal_id;
+  }
+  return legacyGoalIds.find((id) => goalIds.includes(id)) ?? goalIds[0] ?? null;
+}
+
+/**
+ * 신청을 보낼 때 다른 목표의 구독을 옮기는가: 살아 있는 구독이 다른 목표(다른 PC의 목표 포함)일 때. 폼에서 목표를 고른 것이 곧 옮기겠다는 뜻이다
+ * (보고서는 한 목표만 받는다 — 폼에 적어 둔다).
+ */
+export function movesSubscription(
+  live: { goal_id: number | null } | null,
   goalId: number,
-): SectionKind {
-  if (subscription === null) return "none";
-  if (subscription.goal_id === goalId) return "mine";
-  return subscription.status === "ended" ? "none" : "other";
+): boolean {
+  return live !== null && live.goal_id !== goalId;
 }
 
 const ENDED: Record<string, string> = {
@@ -88,7 +106,7 @@ export function savedText(created: boolean, welcome: string): string {
   }
 }
 
-/** 신청 폼의 처음 값: 이 목표의 구독 → 이 PC에 저장해 둔 옛 일정 → 기본(매주 월요일 09:00). */
+/** 신청 폼의 처음 값: 지금 구독 → 이 PC에 저장해 둔 옛 일정 → 기본(매주 월요일 09:00). */
 export function initialFields(
   mine: ScheduleFieldsLike | null,
   legacy: ScheduleFieldsLike | null,
@@ -110,7 +128,7 @@ export function initialFields(
   };
 }
 
-/** 매일을 고를 수 있는가: 상한이 남았거나, 이미 이 목표를 매일 받고 있다(시각만 바꾸는 것은 막지 않는다). */
+/** 매일을 고를 수 있는가: 상한이 남았거나, 이미 매일 받고 있다(시각만 바꾸는 것은 막지 않는다). */
 export function canChooseDaily(
   dailyAvailable: boolean,
   mine: SubscriptionLike | null,

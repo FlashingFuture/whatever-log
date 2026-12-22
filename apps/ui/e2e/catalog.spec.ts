@@ -55,7 +55,7 @@ test("모달과 팝업의 모양이 기준 스크린샷과 같다", async ({ pag
     .toHaveScreenshot("modal.png");
 });
 
-test("창(동기화·계정 삭제·하루 보고서 알림)의 모양이 기준과 같고 접근성 검사에 걸리지 않는다", async ({
+test("창(동기화·계정 삭제)의 모양이 기준과 같고 접근성 검사에 걸리지 않는다", async ({
   page,
 }) => {
   test.slow(); // 창마다 열고 찍고 axe를 돌린다

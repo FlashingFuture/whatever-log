@@ -49,6 +49,7 @@ export {
 } from "./mail";
 export {
   fetchDailyReport,
+  fetchDailyReportSettings,
   saveDailyReportSettings,
   saveReflection,
 } from "./reports";

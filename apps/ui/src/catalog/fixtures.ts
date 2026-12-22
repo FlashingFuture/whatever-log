@@ -155,7 +155,7 @@ export const SERIES: ProcessSeries = {
   }),
 };
 
-const REPORT_SETTINGS = {
+export const REPORT_SETTINGS = {
   enabled: true,
   send_time: "09:00",
   updated_at: null,
@@ -200,14 +200,12 @@ export const ALERTS: TodayAlerts = {
   ],
   goals_with_rules: [1, 2],
   notifier_running: true,
-  daily_report: REPORT_SETTINGS,
 };
 
 export const NO_ALERTS: TodayAlerts = {
   alerts: [],
   goals_with_rules: [],
   notifier_running: true,
-  daily_report: { ...REPORT_SETTINGS, enabled: false },
 };
 
 export const REPORT_GOAL: DailyReportGoal = {

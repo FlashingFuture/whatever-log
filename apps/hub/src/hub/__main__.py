@@ -391,6 +391,7 @@ _ROUTES: tuple[_Route, ...] = (
     _Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
     _Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
     # 하루 보고서: 앱 전체의 알림 설정, 그날의 보고서(없으면 작성), 회고
+    _Route("GET", _exact("/api/daily-report/settings"), lambda h, m, q: h._get_report_settings()),
     _Route("PUT", _exact("/api/daily-report/settings"), lambda h, m, q: h._write_report_settings()),
     _Route("GET", _DAILY_REPORT_PATH, lambda h, m, q: h._get_daily_report(m[1])),
     _Route("PUT", _REFLECTION_PATH, lambda h, m, q: h._write_reflection(m[1])),
@@ -1165,7 +1166,6 @@ class _Handler(BaseHTTPRequestHandler):
                 alerts = store.list_alerts()
                 goals = store.list_goals()
                 fired = store.fired_alert_ids(now.date())
-                report_settings = store.report_settings()
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -1190,8 +1190,6 @@ class _Handler(BaseHTTPRequestHandler):
         payload = today_alerts_payload(
             states, goals_with_rules=[alert.goal_id for alert in alerts], notifier_running=self._notifier_running()
         )
-        # 같은 카드에 하루 보고서 알림 설정(앱 전체)도 보인다 — 카드가 설정을 따로 묻지 않게 함께 준다.
-        payload["daily_report"] = settings_json(report_settings)
         self._send_json(200, payload)
 
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
@@ -1299,6 +1297,16 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_unavailable("목표 DB", error)
             return
         self._send_empty(204)
+
+    def _get_report_settings(self) -> None:
+        """GET /api/daily-report/settings — 하루 보고서 알림 설정(앱 전체에 하나, 정한 적이 없으면 기본 — 보고서 설정 화면)."""
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                settings = store.report_settings()
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        self._send_json(200, settings_json(settings))
 
     def _write_report_settings(self) -> None:
         """PUT /api/daily-report/settings — 하루 보고서 알림을 켜고 끄거나 받을 시각을 바꾼다(앱 전체에 하나, 아무 시각이나)."""
