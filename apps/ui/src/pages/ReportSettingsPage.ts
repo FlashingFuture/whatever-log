@@ -2,11 +2,11 @@ import { fetchDailyReportSettings } from "../api";
 import { createLiveContent } from "../components/common/LiveContent";
 import { createReportMailSettings } from "../components/report/ReportMailSettings";
 import { createReportSettingsForm } from "../components/report/ReportSettingsForm";
-import type { AccountStore } from "../state/accountStore";
+import type { AccountState, AccountStore } from "../state/accountStore";
 import styles from "./ReportSettingsPage.module.css";
 
 export interface ReportSettingsPageOptions {
-  /** 로그인 상태(보고서 메일은 로그인한 계정의 구독이라, 로그인·로그아웃하면 다시 불러온다). */
+  /** 로그인 상태(보고서 메일은 로그인한 계정의 구독이라, 로그인·로그아웃하거나 계정이 바뀌면 다시 불러온다). */
   account: AccountStore;
 }
 
@@ -51,11 +51,17 @@ export function mountReportSettingsPage(
   root.replaceChildren(page);
   daily.load();
 
-  let signedIn = options.account.getState().phase === "signedIn";
+  // 구독은 로그인한 계정의 것이다 — 로그인·로그아웃뿐 아니라 다른 계정으로 바뀐 것(다른 창에서 다시 로그인)도 다시 불러온다.
+  // 같은 로그인의 갱신(창으로 돌아올 때마다)에는 다시 그리지 않는다(열린 폼·결과 문장을 지우지 않게).
+  const loginOf = (state: AccountState): string =>
+    state.phase === "signedIn"
+      ? `signedIn:${state.email ?? ""}:${state.session ?? ""}`
+      : "signedOut";
+  let login = loginOf(options.account.getState());
   const unsubscribe = options.account.subscribe((state) => {
-    const now = state.phase === "signedIn";
-    if (now !== signedIn) {
-      signedIn = now;
+    const now = loginOf(state);
+    if (now !== login) {
+      login = now;
       mail.reload();
     }
   });

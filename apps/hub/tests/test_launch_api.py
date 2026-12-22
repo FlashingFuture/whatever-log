@@ -310,3 +310,17 @@ def test_a_failed_open_is_reported(sites, monkeypatch) -> None:
 def test_the_site_url_always_starts_with_https() -> None:
     """브라우저가 주소를 명령줄 옵션으로 읽지 않게 늘 https://로 시작한다."""
     assert process_launch.site_url("-x.example") == "https://-x.example/"
+
+
+@pytest.mark.parametrize(
+    ("domain", "url"),
+    [
+        ("docs.python.org", "https://docs.python.org/"),
+        ("localhost:3000", "https://localhost:3000/"),  # 포트가 붙은 호스트는 그대로
+        ("127.0.0.1", "https://127.0.0.1/"),
+        ("::1", "https://[::1]/"),  # IPv6는 대괄호로
+        ("fe80::1", "https://[fe80::1]/"),
+    ],
+)
+def test_the_site_url_is_a_valid_address(domain, url) -> None:
+    assert process_launch.site_url(domain) == url

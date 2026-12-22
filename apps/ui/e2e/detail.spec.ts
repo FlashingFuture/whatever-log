@@ -82,6 +82,11 @@ test.describe("목표 화면", () => {
     await expect(
       page.getByRole("link", { name: /docs\.python\.org \(chrome\.exe\)/ }),
     ).toBeVisible();
+    // 실행 가능 목록이 늦게 오면 단추가 모두 빠진 채 그려진다 — 프로세스의 ▶가 생긴 뒤(목록을 받은 뒤)에 사이트 ▶가 없는지 본다.
+    await expectLaunchButton(
+      page,
+      page.getByRole("button", { name: "Code.exe 실행" }),
+    );
     await expect(page.getByRole("button", { name: /로 열기$/ })).toHaveCount(0);
   });
 

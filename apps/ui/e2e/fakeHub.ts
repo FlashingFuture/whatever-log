@@ -71,6 +71,8 @@ export interface AccountRow {
   email: string | null;
   login: "idle" | "pending" | "failed";
   syncEnabled: boolean;
+  /** 로그인 세션 키(없으면 session-1). 다른 창에서 다시 로그인한 것을 흉내 낼 때 바꾼다. */
+  session?: string;
 }
 
 /** 보고서 메일 구독 한 줄(hub의 MailSubscriptionView). */
@@ -113,6 +115,8 @@ export interface HubState {
   /** 서버의 보고서 메일 구독(`/api/mail/subscription`). 로그인하지 않았으면 hub처럼 409로 답한다. */
   mail: { subscription: MailRow | null; dailyAvailable: boolean };
   /** 서버 구독 전에 이 PC에 저장해 둔 옛 보고서 일정(목표 id → 일정, `/api/goals/<id>/report-schedule`). 신청하면 hub처럼 그 목표의 것을 지운다. */
+  /** 옛 일정을 물으면 실패(503)하는 목표 id들(일시적인 실패를 흉내 낸다). */
+  legacyFailing?: number[];
   legacySchedules?: Record<
     number,
     Pick<MailRow, "frequency" | "weekday" | "day_of_month" | "send_time">
@@ -199,7 +203,7 @@ function mailState(state: HubState) {
     subscription: state.mail.subscription,
     daily_available: state.mail.dailyAvailable,
     email: state.account.email,
-    session: "session-1",
+    session: state.account.session ?? "session-1",
   };
 }
 
@@ -375,7 +379,7 @@ function account(state: HubState) {
     providers: [{ id: "google", label: "Google" }],
     provider: row.signedIn ? "google" : null,
     sync_enabled: row.signedIn && row.syncEnabled,
-    session: row.signedIn ? "session-1" : null,
+    session: row.signedIn ? (row.session ?? "session-1") : null,
     deletion_uncertain: false,
   };
 }
@@ -499,6 +503,9 @@ function answer(state: HubState, url: URL): unknown | undefined {
   const legacy = /^\/api\/goals\/(\d+)\/report-schedule$/.exec(path);
   if (legacy) {
     const goalId = Number(legacy[1]);
+    if (state.legacyFailing?.includes(goalId)) {
+      throw new HubFailure(503, "unavailable", "목표 DB를 읽지 못했습니다.");
+    }
     const schedule = state.legacySchedules?.[goalId];
     return {
       schedule: schedule
