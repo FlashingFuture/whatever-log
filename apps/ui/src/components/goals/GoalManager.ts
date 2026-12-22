@@ -8,13 +8,12 @@ import {
 } from "../../api";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import type { SerialQueue } from "../../lib/serialQueue";
-import { createButton } from "../common/Button";
+import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
 import { createGoalForm } from "./GoalForm";
 import { createGoalList } from "./GoalList";
-import styles from "./GoalManager.module.css";
 
 export interface GoalManager {
   /** "목표 프로세스 관리" 모달을 목록 화면으로 연다(종료된 목표까지 모두 보인다). */
@@ -47,15 +46,6 @@ export interface GoalManagerProps {
 
 function message(error: unknown): string {
   return errorText(error, HUB_UNREACHABLE_TEXT);
-}
-
-function paragraph(text: string, className?: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.textContent = text;
-  if (className) {
-    element.className = className;
-  }
-  return element;
 }
 
 /**
@@ -190,43 +180,23 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
 
   function showDelete(goal: Goal, back: Back): void {
     const id = ++sceneId;
-    const content = document.createElement("div");
-    content.className = styles.confirm;
-    const question = paragraph("정말 삭제하시겠습니까?");
-    const detail = paragraph(
-      `"${goal.name}" 목표와 프로세스 연결이 사라집니다. 기록된 사용 시간은 지워지지 않습니다.`,
-      styles.muted,
-    );
-    const error = paragraph("", styles.error);
-    error.hidden = true;
-    error.setAttribute("role", "alert");
-
-    const remove = createButton({
-      variant: "danger",
-      label: "삭제",
-      onClick: (button) => {
-        button.disabled = true;
-        deleteGoal(goal.id)
-          .then(() => {
-            notifyChange();
-            if (!destroyed) {
-              props.onDeleted?.(goal);
-            }
-            if (id === sceneId) {
-              back();
-            }
-          })
-          .catch((failure: unknown) => {
-            error.hidden = false;
-            error.textContent = message(failure);
-            button.disabled = false;
-          });
+    const content = createConfirmScene({
+      question: "정말 삭제하시겠습니까?",
+      detail: `"${goal.name}" 목표와 프로세스 연결이 사라집니다. 기록된 사용 시간은 지워지지 않습니다.`,
+      onConfirm: async () => {
+        await deleteGoal(goal.id);
+        notifyChange();
+        if (!destroyed) {
+          props.onDeleted?.(goal);
+        }
       },
+      onDone: () => {
+        if (id === sceneId) {
+          back();
+        }
+      },
+      onCancel: back,
     });
-    const actions = document.createElement("div");
-    actions.className = styles.actions;
-    actions.append(createButton({ label: "취소", onClick: back }), remove);
-    content.append(question, detail, error, actions);
     modal.show({
       title: "목표 삭제",
       // 바로 연 것(닫으면 끝)에는 돌아갈 목록이 없어 뒤로 단추를 두지 않는다.

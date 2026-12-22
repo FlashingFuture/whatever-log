@@ -11,6 +11,7 @@ import {
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import { describeAlert } from "../../lib/goalSettings";
 import { createButton } from "../common/Button";
+import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
@@ -227,39 +228,12 @@ export function createGoalSettings(goalId: number): GoalSettings {
     confirmLabel?: string;
     danger?: boolean;
   }): void {
-    const content = document.createElement("div");
-    content.className = styles.confirm;
     const startedScene = scene + 1; // 아래 openScene이 이 장면의 번호를 이 값으로 올린다
-    const error = paragraph("", styles.error);
-    error.hidden = true;
-    error.setAttribute("role", "alert");
-    const remove = createButton({
-      variant: options.danger === false ? "default" : "danger",
-      label: options.confirmLabel ?? "삭제",
-      onClick: (button) => {
-        button.disabled = true;
-        options
-          .onConfirm()
-          .then(() => done(startedScene))
-          .catch((failure: unknown) => {
-            error.hidden = false;
-            error.textContent = message(failure);
-            button.disabled = false;
-          });
-      },
+    const content = createConfirmScene({
+      ...options,
+      onDone: () => done(startedScene),
+      onCancel: () => modal.close(),
     });
-    const actions = document.createElement("div");
-    actions.className = styles.confirmActions;
-    actions.append(
-      createButton({ label: "취소", onClick: () => modal.close() }),
-      remove,
-    );
-    content.append(
-      paragraph(options.question, styles.question),
-      paragraph(options.detail, styles.hint),
-      error,
-      actions,
-    );
     openScene({ title: options.title, content });
   }
 

@@ -9,7 +9,7 @@ import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
 import { showToast } from "../common/Toast";
 import { createGoalList } from "./GoalList";
-import styles from "./GoalManager.module.css";
+import styles from "./ProcessGoalLinker.module.css";
 
 export interface ProcessGoalLinker {
   /** 목표 목록 팝업을 연다. 목표를 누르면 이 프로세스를 그 목표에 연결한다(이미 연결된 목표를 누르면 연결을 해제한다). */
@@ -89,7 +89,6 @@ export function createProcessGoalLinker(
 
     const state = processLinkState(props.process, goals);
     const content = document.createElement("div");
-    content.className = styles.detail;
     content.append(
       paragraph(
         state.kind === "linked"
