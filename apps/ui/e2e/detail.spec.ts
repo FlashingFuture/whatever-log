@@ -3,7 +3,12 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { defaultState, type HubState, installFakeHub } from "./fakeHub.ts";
+import {
+  defaultState,
+  expectLaunchButton,
+  type HubState,
+  installFakeHub,
+} from "./fakeHub.ts";
 
 const NOW = new Date("2026-12-08T12:00:00+09:00");
 
@@ -39,6 +44,50 @@ test.describe("목표 화면", () => {
     await expect(page.getByRole("link", { name: /^chrome\.exe / })).toHaveCount(
       0,
     );
+  });
+
+  test("연결한 사이트 칸의 ▶는 그 사이트를 그 브라우저로 열어 달라고 hub에 요청한다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals[0].sites = [
+      { browser: "chrome.exe", domain: "docs.python.org" },
+    ];
+    const hub = await open(page, "#/goal/1", state);
+    const open_ = page.getByRole("button", {
+      name: "docs.python.org을(를) chrome.exe로 열기",
+    });
+    await expectLaunchButton(page, open_);
+    await open_.click();
+
+    await expect(
+      page.getByText("chrome.exe로 docs.python.org을(를) 열었어요."),
+    ).toBeVisible();
+    expect(hub.requests).toContain("POST /api/sites/open");
+    expect(hub.bodies.at(-1)).toEqual({
+      browser: "chrome.exe",
+      domain: "docs.python.org",
+    });
+  });
+
+  test("브라우저가 실행할 수 없는 것이면 사이트 칸에 ▶가 없다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals[0].sites = [
+      { browser: "chrome.exe", domain: "docs.python.org" },
+    ];
+    state.launchable = ["Code.exe"];
+    await open(page, "#/goal/1", state);
+    await expect(
+      page.getByRole("link", { name: /docs\.python\.org \(chrome\.exe\)/ }),
+    ).toBeVisible();
+    // 실행 가능 목록이 늦게 오면 단추가 모두 빠진 채 그려진다 — 프로세스의 ▶가 생긴 뒤(목록을 받은 뒤)에 사이트 ▶가 없는지 본다.
+    await expectLaunchButton(
+      page,
+      page.getByRole("button", { name: "Code.exe 실행" }),
+    );
+    await expect(page.getByRole("button", { name: /로 열기$/ })).toHaveCount(0);
   });
 
   test("없는 목표 주소는 찾을 수 없다고 알리고 홈으로 가는 길을 준다", async ({

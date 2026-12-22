@@ -53,6 +53,8 @@ interface Loaded {
   goals: MailGoal[];
   /** 이 PC에 저장해 둔 옛 보고서 일정(서버 구독으로 옮기기 전, 목표 id → 일정) — 신청 폼의 처음 값으로만 쓴다. 신청하면 hub가 지운다. */
   legacy: Map<number, ReportSchedule>;
+  /** 옛 일정을 묻지 못한 목표들(일정이 없는 것과 다르다 — 신청 전에 다시 묻는다). */
+  legacyFailed: Set<number>;
 }
 
 function message(error: unknown): string {
@@ -84,20 +86,31 @@ async function loadMail(): Promise<MailLoad> {
   }
 }
 
-/** 옛 일정은 구독이 없을 때 신청 폼의 처음 값으로만 쓴다 — 그때만 목표마다 묻고, 못 받으면 없는 것으로 본다. */
+/**
+ * 옛 일정은 구독이 없을 때 신청 폼의 처음 값으로만 쓴다 — 그때만 목표마다 묻는다. 못 받은 목표는 "없음"과 나눠 둔다: 신청하면 hub가 그 목표의 옛 일정을
+ * 지우므로, 보지 못한 일정을 기본값으로 덮어 잃지 않게 그 목표의 신청은 다시 물어본 뒤에 한다.
+ */
 async function loadLegacy(
   goals: MailGoal[],
-): Promise<Map<number, ReportSchedule>> {
-  const schedules = await Promise.all(
-    goals.map((goal) => fetchReportSchedule(goal.id).catch(() => null)),
+): Promise<Pick<Loaded, "legacy" | "legacyFailed">> {
+  const results = await Promise.all(
+    goals.map((goal) =>
+      fetchReportSchedule(goal.id).then(
+        (schedule) => ({ goalId: goal.id, schedule, failed: false }),
+        () => ({ goalId: goal.id, schedule: null, failed: true }),
+      ),
+    ),
   );
   const legacy = new Map<number, ReportSchedule>();
-  for (const schedule of schedules) {
-    if (schedule !== null) {
-      legacy.set(schedule.goal_id, schedule);
+  const legacyFailed = new Set<number>();
+  for (const result of results) {
+    if (result.failed) {
+      legacyFailed.add(result.goalId);
+    } else if (result.schedule !== null) {
+      legacy.set(result.goalId, result.schedule);
     }
   }
-  return legacy;
+  return { legacy, legacyFailed };
 }
 
 /**
@@ -138,8 +151,10 @@ export function createReportMailSettings(): ReportMailSettings {
       .map((goal) => ({ id: goal.id, name: goal.name }));
     const live = mail.ok ? liveSubscription(mail.state.subscription) : null;
     const legacy =
-      mail.ok && live === null ? await loadLegacy(goals) : new Map();
-    return { mail, goals, legacy };
+      mail.ok && live === null
+        ? await loadLegacy(goals)
+        : { legacy: new Map(), legacyFailed: new Set<number>() };
+    return { mail, goals, ...legacy };
   }
 
   async function reload(): Promise<void> {
@@ -209,6 +224,14 @@ export function createReportMailSettings(): ReportMailSettings {
         body.push(
           paragraph(
             "이 PC에 저장해 둔 일정이 있어요. 신청하면 그 일정으로 서버에 옮겨지고, 이 PC의 일정은 지워져요.",
+            styles.hint,
+          ),
+        );
+      }
+      if (loaded.legacyFailed.size > 0) {
+        body.push(
+          paragraph(
+            "이 PC에 저장해 둔 일정 일부를 불러오지 못했어요. 그 목표로 신청하면 먼저 다시 확인해요.",
             styles.hint,
           ),
         );
@@ -367,6 +390,20 @@ export function createReportMailSettings(): ReportMailSettings {
         onSubmit: async (fields, timezone, chosen) => {
           const startedScene = scene;
           const replace = movesSubscription(live, chosen);
+          if (live === null && loaded.legacyFailed.has(chosen)) {
+            await confirmNoLegacy(chosen);
+          }
+          // 지금 구독의 목표가 이 PC에 없으면(다른 PC의 목표) 폼은 다른 목표를 골라 연다 — 사용자가 목표를 건드리지 않았어도 옮기게 되므로 먼저 묻는다.
+          if (
+            live !== null &&
+            replace &&
+            !loaded.goals.some((goal) => goal.id === live.goal_id)
+          ) {
+            showMove(fields, timezone, chosen, state, {
+              question: `지금은 ${live.goal_name ?? "다른 PC의 목표"}의 보고서를 받고 있어요. 이 목표로 옮길까요?`,
+            });
+            return;
+          }
           try {
             await subscribe(fields, timezone, chosen, replace, state);
           } catch (error) {
@@ -387,6 +424,23 @@ export function createReportMailSettings(): ReportMailSettings {
         },
       }),
     });
+  }
+
+  /**
+   * 옛 일정을 묻지 못했던 목표로 신청하기 전에 다시 묻는다. 그래도 못 받으면 그 오류로, 옛 일정이 있으면 그 일정을 보지 못한 채라 신청하지 않고
+   * 구역을 다시 불러온다(다시 열면 그 일정으로 채워진다). 없으면 그대로 신청한다.
+   */
+  async function confirmNoLegacy(goalId: number): Promise<void> {
+    const schedule = await fetchReportSchedule(goalId);
+    if (schedule === null) {
+      return;
+    }
+    void reload();
+    throw new ApiError(
+      409,
+      "legacy_schedule_unseen",
+      "이 목표에 이 PC에 저장해 둔 일정이 있어요. 창을 닫고 다시 열면 그 일정으로 채워져요.",
+    );
   }
 
   async function subscribe(
@@ -413,10 +467,13 @@ export function createReportMailSettings(): ReportMailSettings {
     timezone: string,
     goalId: number,
     state: MailSubscriptionState,
+    options: { question?: string } = {},
   ): void {
     showConfirm({
       title: "보고서 옮기기",
-      question: "그사이 다른 목표의 보고서를 신청했어요. 이 목표로 옮길까요?",
+      question:
+        options.question ??
+        "그사이 다른 목표의 보고서를 신청했어요. 이 목표로 옮길까요?",
       detail:
         "보고서는 한 목표만 받을 수 있어요. 옮기면 그 목표의 보고서는 더 오지 않아요.",
       confirmLabel: "옮기기",

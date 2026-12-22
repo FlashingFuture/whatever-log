@@ -10,9 +10,11 @@ r"""기록된 프로그램을 화면에서 바로 실행하기(docs/hub.md "화�
 - `Program Files\WindowsApps`: 스토어로 설치한 앱(메모장, 터미널 등)은 exe를 직접 띄우면 열리지 않는다(앱 식별자로 열어야 한다 — 필요해지면 그때 더한다).
 """
 
+import ipaddress
 import json
 import os
 import sqlite3
+import subprocess
 import tempfile
 import threading
 from collections.abc import Callable
@@ -142,3 +144,23 @@ def start_program(exe_path: str) -> None:
 
 
 ProgramStarter = Callable[[str], None]
+
+
+def site_url(domain: str) -> str:
+    """연결한 사이트(기록된 도메인)를 여는 주소. 도메인은 경로 없이 기록되므로(chromium.urls.domain_of) 그 사이트의 첫 화면이다.
+
+    늘 `https://`로 시작한다 — 브라우저가 이 인자를 명령줄 옵션(`--…`)으로 읽을 일이 없다. IPv6 주소(`::1`처럼 기록된다)는 URL 규칙대로 대괄호로 감싼다.
+    """
+    try:
+        ipaddress.IPv6Address(domain)
+    except ValueError:
+        return f"https://{domain}/"
+    return f"https://[{domain}]/"
+
+
+def start_site(exe_path: str, url: str) -> None:
+    """브라우저(기록된 exe)로 주소 하나를 연다. 이미 떠 있는 브라우저면 그 창에 새 탭으로 열린다(크로미움 계열의 동작). 띄우지 못하면 OSError."""
+    subprocess.Popen([exe_path, url], cwd=str(Path(exe_path).parent), close_fds=True)  # noqa: S603  # 기록된 exe와 검사한 주소뿐
+
+
+SiteStarter = Callable[[str, str], None]

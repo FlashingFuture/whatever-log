@@ -59,6 +59,7 @@ from goals import (
     is_valid_process_name,
     local_midnight,
     period_target_minutes,
+    site_key,
 )
 from hub.account_service import (
     AccountService,
@@ -106,11 +107,14 @@ from hub.report_service import (
 from hub.process_launch import (
     HiddenLaunchStore,
     ProgramStarter,
+    SiteStarter,
     is_launchable,
     launchable_names,
     recorded_exe_paths,
+    site_url,
     split_by_hidden,
     start_program,
+    start_site,
 )
 from hub.site_icons import SITE_ICON_TTL_SECONDS, WORK_DIR_PREFIX, SiteIconStore
 from reports import ReportNotReadyError, write_report
@@ -372,6 +376,8 @@ _ROUTES: tuple[_Route, ...] = (
         re.compile(r"/api/processes/(.*)/launch-visibility", re.DOTALL),
         lambda h, m, q: h._set_launch_visibility(unquote(m[1])),
     ),
+    # 목표에 연결한 사이트를 그 브라우저로 열기(브라우저 이름과 도메인만 받는다 — 연결한 것만 연다)
+    _Route("POST", _exact("/api/sites/open"), lambda h, m, q: h._open_site()),
     _Route("GET", _exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
     # 목표와 달성도
     _Route("GET", _exact("/api/goals"), lambda h, m, q: h._get_goals()),
@@ -449,6 +455,8 @@ class _Handler(BaseHTTPRequestHandler):
     link_opener = staticmethod(open_link)
     # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).
     program_starter: ProgramStarter = staticmethod(start_program)
+    # 브라우저로 주소를 여는 함수(테스트가 바꾼다).
+    site_starter: SiteStarter = staticmethod(start_site)
     # 사용자가 실행 목록에서 숨긴 이름들(데이터 폴더의 launch-hidden.json, 테스트가 바꾼다).
     hidden_launch: HiddenLaunchStore = HiddenLaunchStore(data_path(_APP_DIR, "launch-hidden.json"))
     # 새 버전 확인(docs/install-and-run.md 1단계). main()이 이 설치본의 것으로 바꾼다. 기본값은 개발 모양이라 확인하지 않는다.
@@ -1106,6 +1114,47 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_error(503, api_error.UNAVAILABLE, "프로그램을 실행하지 못했습니다.")
             return
         logger.info("화면의 요청으로 프로그램을 띄웠습니다.")
+        self._send_empty(204)
+
+    def _open_site(self) -> None:
+        """POST /api/sites/open {"browser", "domain"} — 목표에 연결한 사이트를 그 브라우저로 연다(`https://<도메인>/`).
+
+        주소도 경로도 받지 않는다. 어느 목표에든 연결한 (브라우저, 도메인)이고 그 브라우저가 실행할 수 있는 것(process_launch.is_launchable)일 때만 열고,
+        아니면 404, 띄우지 못하면 503이다. 쓰기 요청과 같은 보호(허용된 Origin, JSON 본문)를 받는다 — 다른 웹페이지가 이 PC의 브라우저로 아무 주소나 열지 못하게.
+        """
+        body = self._check_account_write(json_body=True)
+        if body is None:
+            return
+        browser, domain = body.get("browser"), body.get("domain")
+        if set(body) != {"browser", "domain"} or not is_valid_process_name(browser) or not is_valid_domain(domain):
+            self._send_error(400, api_error.INVALID_REQUEST, "browser(브라우저 이름)와 domain(도메인) 칸만 보내야 합니다.")
+            return
+        try:
+            with GoalStore(self.goals_db_path) as store:
+                goals = store.list_goals()
+        except (sqlite3.Error, SchemaVersionError) as error:
+            self._send_unavailable("목표 DB", error)
+            return
+        wanted = site_key(browser, domain)
+        if not any(site_key(site.browser, site.domain) == wanted for goal in goals for site in goal.sites):
+            self._send_error(404, api_error.NOT_FOUND, "목표에 연결한 사이트가 아닙니다.")
+            return
+        try:
+            paths = recorded_exe_paths(self.db_path)
+        except sqlite3.Error as error:
+            self._send_unavailable("집계 DB", error)
+            return
+        exe_path = paths.get(browser)
+        if not is_launchable(browser, exe_path):
+            self._send_error(404, api_error.NOT_FOUND, "열 수 없는 브라우저입니다.")
+            return
+        try:
+            self.site_starter(exe_path, site_url(domain))
+        except OSError as error:
+            logger.warning("사이트를 열지 못했습니다: %s", type(error).__name__)
+            self._send_error(503, api_error.UNAVAILABLE, "사이트를 열지 못했습니다.")
+            return
+        logger.info("화면의 요청으로 사이트를 열었습니다.")  # 도메인은 남기지 않는다(로그에 방문 기록을 남기지 않게)
         self._send_empty(204)
 
     def _get_goals(self) -> None:

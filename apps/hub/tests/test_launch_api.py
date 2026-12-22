@@ -1,4 +1,4 @@
-"""화면에서 바로 실행하기 API(/api/processes/launchable, /api/processes/<이름>/launch)."""
+"""화면에서 바로 실행하기 API(/api/processes/launchable, /api/processes/<이름>/launch)와 연결한 사이트 열기(/api/sites/open)."""
 
 import json
 import pathlib
@@ -215,3 +215,112 @@ def test_a_settings_file_that_cannot_be_read_fails_the_change_instead_of_pretend
 
     assert status == 503
     assert _call(server, "GET", "/api/processes/launchable")[1]["hidden"] == ["Game.exe"]
+
+
+# 목표에 연결한 사이트를 그 브라우저로 열기(/api/sites/open)
+
+
+@pytest.fixture
+def sites(server, tmp_path, monkeypatch):
+    """Game.exe를 브라우저 삼아 docs.python.org를 연결한 목표와, 연 주소를 기록만 하는 가짜 여는 함수."""
+    from goals import GoalStore
+
+    with GoalStore(_Handler.goals_db_path) as store:
+        store.create(
+            name="공부",
+            daily_target_minutes=60,
+            weekdays=[0, 1, 2, 3, 4, 5, 6],
+            processes=[],
+            sites=[{"browser": "Game.exe", "domain": "docs.python.org"}],
+        )
+    opened: list[tuple[str, str]] = []
+    monkeypatch.setattr(_Handler, "site_starter", staticmethod(lambda exe, url: opened.append((exe, url))))
+    return {**server, "opened": opened}
+
+
+def test_a_connected_site_opens_in_its_recorded_browser(sites) -> None:
+    status, _ = _call(sites, "POST", "/api/sites/open", body={"browser": "Game.exe", "domain": "docs.python.org"})
+
+    assert status == 204
+    assert sites["opened"] == [(sites["game"], "https://docs.python.org/")]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"browser": "Game.exe", "domain": "evil.example"},  # 연결하지 않은 사이트
+        {"browser": "Gone.exe", "domain": "docs.python.org"},  # 연결하지 않은 브라우저
+    ],
+)
+def test_only_connected_sites_open(sites, body) -> None:
+    status, payload = _call(sites, "POST", "/api/sites/open", body=body)
+
+    assert status == 404
+    assert payload["error"]["code"] == "not_found"
+    assert sites["opened"] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"browser": "Game.exe"},
+        {"browser": "Game.exe", "domain": "docs.python.org", "url": "https://evil.example"},
+        {"browser": "Game.exe", "domain": "docs.python.org/path"},
+        {"browser": "Game.exe", "domain": "Docs.Python.org"},
+        {"browser": "", "domain": "docs.python.org"},
+    ],
+)
+def test_anything_but_a_browser_and_a_recorded_domain_is_rejected(sites, body) -> None:
+    status, payload = _call(sites, "POST", "/api/sites/open", body=body)
+
+    assert status == 400
+    assert payload["error"]["code"] == "invalid_request"
+    assert sites["opened"] == []
+
+
+def test_a_browser_that_cannot_be_started_does_not_open(sites) -> None:
+    """연결은 있어도 브라우저 exe가 지워졌으면 열지 않는다."""
+    pathlib.Path(sites["game"]).unlink()
+
+    status, _ = _call(sites, "POST", "/api/sites/open", body={"browser": "Game.exe", "domain": "docs.python.org"})
+
+    assert status == 404
+    assert sites["opened"] == []
+
+
+def test_a_page_that_is_not_the_ui_cannot_open_sites(sites) -> None:
+    body = {"browser": "Game.exe", "domain": "docs.python.org"}
+    assert _call(sites, "POST", "/api/sites/open", origin="http://evil.example", body=body)[0] == 403
+    assert _call(sites, "POST", "/api/sites/open", origin=None, body=body)[0] == 403
+    assert sites["opened"] == []
+
+
+def test_a_failed_open_is_reported(sites, monkeypatch) -> None:
+    def fail(exe: str, url: str) -> None:
+        raise OSError("gone")
+
+    monkeypatch.setattr(_Handler, "site_starter", staticmethod(fail))
+
+    status, payload = _call(sites, "POST", "/api/sites/open", body={"browser": "Game.exe", "domain": "docs.python.org"})
+
+    assert status == 503
+    assert payload["error"]["message"] == "사이트를 열지 못했습니다."
+
+
+def test_the_site_url_always_starts_with_https() -> None:
+    """브라우저가 주소를 명령줄 옵션으로 읽지 않게 늘 https://로 시작한다."""
+    assert process_launch.site_url("-x.example") == "https://-x.example/"
+
+
+@pytest.mark.parametrize(
+    ("domain", "url"),
+    [
+        ("docs.python.org", "https://docs.python.org/"),
+        ("localhost:3000", "https://localhost:3000/"),  # 포트가 붙은 호스트는 그대로
+        ("127.0.0.1", "https://127.0.0.1/"),
+        ("::1", "https://[::1]/"),  # IPv6는 대괄호로
+        ("fe80::1", "https://[fe80::1]/"),
+    ],
+)
+def test_the_site_url_is_a_valid_address(domain, url) -> None:
+    assert process_launch.site_url(domain) == url

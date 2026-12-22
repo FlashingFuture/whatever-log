@@ -262,6 +262,81 @@ test.describe("보고서 메일", () => {
     ).toBeVisible();
   });
 
+  test("옛 일정을 불러오지 못한 목표는 신청 전에 다시 확인하고, 일정이 있었으면 신청하지 않는다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.legacyFailing = [1];
+    const hub = await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await expect(mail).toContainText("일정 일부를 불러오지 못했어요");
+
+    await mail.getByRole("button", { name: "보고서 받기" }).click();
+    const dialog = page.getByRole("dialog", { name: "보고서 메일" });
+    await expect(dialog.getByLabel("목표")).toHaveValue("1");
+    // 이번에는 읽히고, 옛 일정이 있다 — 보지 못한 일정을 기본값으로 덮지 않게 신청하지 않는다.
+    hub.state.legacyFailing = [];
+    hub.state.legacySchedules = {
+      1: {
+        frequency: "monthly",
+        weekday: null,
+        day_of_month: 15,
+        send_time: "07:30",
+      },
+    };
+    await dialog.getByRole("button", { name: "신청" }).click();
+    await expect(dialog.getByRole("alert").first()).toContainText(
+      "이 PC에 저장해 둔 일정이 있어요",
+    );
+    expect(hub.requests).not.toContain("PUT /api/mail/subscription");
+
+    // 닫고 다시 열면 그 일정으로 채워진다.
+    await page.keyboard.press("Escape");
+    await mail.getByRole("button", { name: "보고서 받기" }).click();
+    await expect(dialog.getByLabel("주기")).toHaveValue("monthly");
+    await expect(dialog.getByLabel("보낼 시각")).toHaveValue("07:30");
+  });
+
+  test("다른 PC의 목표를 받고 있으면 고칠 때 옮길지 먼저 묻는다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.mail.subscription = subscription({ goal_id: null, goal_name: null });
+    const hub = await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await mail.getByRole("button", { name: "보고서 메일 수정" }).click();
+    const dialog = page.getByRole("dialog", { name: "보고서 메일" });
+    await dialog.getByLabel("보낼 시각").fill("10:00");
+    await dialog.getByRole("button", { name: "저장" }).click();
+
+    await expect(dialog).toContainText(
+      "지금은 다른 PC의 목표의 보고서를 받고 있어요. 이 목표로 옮길까요?",
+    );
+    expect(hub.requests).not.toContain("PUT /api/mail/subscription");
+    await dialog.getByRole("button", { name: "옮기기" }).click();
+    await expect(dialog).toBeHidden();
+    expect(hub.bodies.at(-1)).toMatchObject({ goal_id: 1, replace: true });
+  });
+
+  test("다른 창에서 다른 계정으로 바뀌면 그 계정의 구독으로 다시 불러온다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.mail.subscription = subscription();
+    const hub = await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await expect(mail.getByRole("listitem")).toContainText("공부 · ");
+
+    hub.state.account = {
+      ...hub.state.account,
+      email: "other@example.com",
+      session: "session-2",
+    };
+    hub.state.mail.subscription = null;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(mail).toContainText("신청한 보고서 메일이 없어요.");
+  });
+
   test("다른 목표를 받고 있으면 고른 목표로 옮긴다", async ({ page }) => {
     const state = signedIn();
     state.mail.subscription = subscription();
