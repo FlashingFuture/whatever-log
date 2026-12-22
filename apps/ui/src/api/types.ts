@@ -376,6 +376,38 @@ export interface DailyReportDay {
   report: DailyReport | null;
 }
 
+/** 구간 보고서의 목표 한 칸: 구간 안 그 목표가 들어간 날들의 합(이 PC 기록). 이름·연속 달성은 마지막 날의 것. */
+export interface PeriodReportGoal {
+  /** 지금 없는 목표(지운 목표, 같은 id를 먼저 쓰던 옛 목표)의 칸이면 null — 목표 하나를 보는 화면에는 들어가지 않는다. */
+  goal_id: number | null;
+  goal_name: string;
+  minutes: number;
+  /** 목표가 있던 날들의 목표량 합. 모두 목표 없는 요일이면 0. */
+  target_minutes: number;
+  /** 목표 대비 %(내림). target_minutes가 0이면 null. */
+  rate: number | null;
+  /** 달성한 날 수. */
+  met_days: number;
+  /** 목표량이 있던 날 수(목표 없는 요일은 빼고). */
+  target_days: number;
+  /** 구간 마지막 날까지 이어 달성한 날 수. */
+  streak: number;
+  links: { name: string; minutes: number }[];
+}
+
+/**
+ * 구간(주·월) 보고서(`GET /api/period-reports`). 저장하지 않고 하루 보고서를 합친 것이다. days는 구간 안에서 어제까지의 날 수, counted_days는
+ * 그중 보고서로 센 날 수(오래돼 쓸 수 없는 날은 빠진다), waiting은 어제를 아직 쓸 수 없어(00:05 전) 뺐는지.
+ */
+export interface PeriodReport {
+  start: string;
+  end: string;
+  days: number;
+  counted_days: number;
+  waiting: boolean;
+  goals: PeriodReportGoal[];
+}
+
 /** 모든 목표의 알림 규칙과 알림 에이전트 상태(`GET /api/alerts` — 목표 설정 화면). */
 export interface AllAlerts {
   alerts: GoalAlert[];

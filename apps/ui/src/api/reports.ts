@@ -1,8 +1,14 @@
-import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client.ts";
+import {
+  getJson,
+  requestTimeoutMs,
+  SHORT_REQUEST_TIMEOUT_MS,
+  sendJson,
+} from "./client.ts";
 import type {
   DailyReportDay,
   DailyReportSettings,
   DailyReportSettingsInput,
+  PeriodReport,
 } from "./types";
 
 /**
@@ -13,6 +19,21 @@ export function fetchDailyReport(day: string): Promise<DailyReportDay> {
   return getJson(
     `/api/daily-reports/${encodeURIComponent(day)}`,
     SHORT_REQUEST_TIMEOUT_MS,
+  );
+}
+
+/**
+ * 구간(start~end, 양끝 포함, 31일까지)의 보고서 — 구간 안 하루 보고서를 합친 지표. 아직 없는 날은 hub가 지금 작성하므로(최대 31일) 조금 걸릴 수 있다.
+ */
+export function fetchPeriodReport(
+  start: string,
+  end: string,
+): Promise<PeriodReport> {
+  // 없는 날을 쓰려면 그날들의 기록을 훑는다 — 구간이 길면 사용량 조회처럼 기다리는 시간을 늘린다.
+  const spanMs = Date.parse(end) - Date.parse(start) + 24 * 60 * 60 * 1000;
+  return getJson(
+    `/api/period-reports?${new URLSearchParams({ start, end })}`,
+    requestTimeoutMs(spanMs),
   );
 }
 

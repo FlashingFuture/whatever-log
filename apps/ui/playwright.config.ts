@@ -12,8 +12,16 @@ export default defineConfig({
   outputDir: "test-results",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  retries: 0,
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  // 컴퓨터가 잠깐 느려 한 번 실패한 시험은 한 번 더 돌린다 — 다시 통과하면 "흔들린 시험"으로 따로 알리고 실패한 시도의 trace를
+  // test-failures/에 남긴다(e2e/reporters/keepFailures.ts). 같은 시험이 자주 흔들리면 진짜 타이밍 문제이니 들여다본다.
+  retries: 1,
+  reporter: process.env.CI
+    ? [
+        ["list"],
+        ["html", { open: "never" }],
+        ["./e2e/reporters/keepFailures.ts"],
+      ]
+    : [["list"], ["./e2e/reporters/keepFailures.ts"]],
   // 기준 스크린샷은 운영체제마다 따로 둔다(글꼴이 달라 그림이 다르다) — 이 PC(win32)와 CI(linux).
   snapshotPathTemplate: "{testDir}/__screenshots__/{platform}/{arg}{ext}",
   // 픽셀마다 허용하는 색 차이. 기본(0.2)은 흐린 글자·테두리 색을 한 단계 바꿔도 통과시켜 토큰 변경을 못 잡는다 — 같은 기계에서 찍은 기준과

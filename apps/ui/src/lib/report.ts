@@ -2,8 +2,8 @@
 // 지표를 글자로 옮기기, 보고서 밖의 참고 값(모든 기기 합계)만 정한다(docs/goals.md "하루 보고서").
 
 import { formatDayText } from "./goalPeriod.ts";
-import { localDay } from "./goalSelection.ts";
-import type { Period } from "./period.ts";
+import { dayRange, localDay } from "./goalSelection.ts";
+import { isCurrentPeriod, type Period, shiftPeriod } from "./period.ts";
 
 /** 그날에 보고서가 없을 때의 안내(hub의 status마다). 보고서 화면과 목표 화면의 보고서 자리가 같이 쓴다. */
 export const REPORT_STATUS_TEXT: Record<
@@ -19,7 +19,7 @@ export const REPORT_STATUS_TEXT: Record<
 
 /**
  * 목표 화면의 보고서 자리가 보일 날: 일 구간이면 오늘을 보는 중엔 **어제**(오늘 것은 다음 날 00:05에 생긴다), 지난 날을 고르면 그날.
- * 주·월 구간이면 null — 구간 보고서는 아직 없다(docs/versions/1.0.0.md "목표 화면의 보고서").
+ * 주·월 구간이면 null — 그때는 구간 보고서(`goalScreenReportRange`).
  */
 export function goalScreenReportDay(period: Period, now: Date): string | null {
   if (period.unit !== "day") {
@@ -27,6 +27,94 @@ export function goalScreenReportDay(period: Period, now: Date): string | null {
   }
   const day = localDay(period.start);
   return day === localDay(now) ? yesterdayOf(now) : day;
+}
+
+/** 목표 화면의 주·월 보고서가 볼 날들(양끝 포함). current는 지금 구간이라 어제까지, previous는 지금 구간에 끝난 날이 없어 지난 구간을 대신 본다. */
+export interface ReportRange {
+  unit: "week" | "month";
+  start: string;
+  end: string;
+  current: boolean;
+  previous: boolean;
+}
+
+/**
+ * 목표 화면의 보고서 자리가 볼 구간(주·월 — 일이면 null): 지난 구간은 그 구간 전체, 지금 구간은 **어제까지**(오늘 것은 다음 날 생긴다).
+ * 지금 구간에 끝난 날이 없으면(월요일·매달 1일) 지난 구간 전체를 대신 보고 그렇다고 적는다(docs/versions/1.0.0.md "목표 화면의 보고서").
+ */
+export function goalScreenReportRange(
+  period: Period,
+  now: Date,
+): ReportRange | null {
+  if (period.unit === "day") {
+    return null;
+  }
+  const { from, to } = dayRange(period.start, period.end);
+  if (!isCurrentPeriod(period, now)) {
+    return {
+      unit: period.unit,
+      start: from,
+      end: to,
+      current: false,
+      previous: false,
+    };
+  }
+  const yesterday = yesterdayOf(now);
+  if (yesterday < from) {
+    const before = shiftPeriod(period, -1);
+    const range = dayRange(before.start, before.end);
+    return {
+      unit: period.unit,
+      start: range.from,
+      end: range.to,
+      current: false,
+      previous: true,
+    };
+  }
+  return {
+    unit: period.unit,
+    start: from,
+    end: yesterday,
+    current: true,
+    previous: false,
+  };
+}
+
+/** 구간 보고서의 제목: "이번 주 보고서 (어제까지)", "지난달 보고서", 지난 구간은 "12월 1일 ~ 12월 7일 보고서". */
+export function periodReportTitle(range: ReportRange, now: Date): string {
+  const name = range.unit === "week" ? "주" : "달";
+  if (range.current) {
+    return `이번 ${name} 보고서 (어제까지)`;
+  }
+  if (range.previous) {
+    return range.unit === "week" ? "지난주 보고서" : "지난달 보고서";
+  }
+  return `${formatDayText(range.start, now)} ~ ${formatDayText(range.end, now)} 보고서`;
+}
+
+/** 구간 보고서 위의 안내: 지난 구간을 대신 보는 까닭, 몇 날 치인지(빠진 날이 있을 때), 어제가 아직 안 더해졌는지. */
+export function periodReportNotes(
+  range: ReportRange,
+  report: { days: number; counted_days: number; waiting: boolean },
+): string[] {
+  const notes: string[] = [];
+  if (range.previous) {
+    notes.push(
+      range.unit === "week"
+        ? "이번 주는 아직 끝난 날이 없어 지난주 보고서를 보여요."
+        : "이번 달은 아직 끝난 날이 없어 지난달 보고서를 보여요.",
+    );
+  }
+  if (report.waiting) {
+    notes.push("어제 보고서는 오늘 00:05부터 더해져요.");
+  }
+  const missing = report.days - report.counted_days - (report.waiting ? 1 : 0);
+  if (missing > 0) {
+    notes.push(
+      `${report.days}일 중 ${report.counted_days}일 치예요. 지난 60일보다 오래된 날은 보고서를 쓰지 않아요.`,
+    );
+  }
+  return notes;
 }
 
 /** 회고 글자 수의 상한(서버 규칙과 같다 — 넘으면 서버가 거절한다). */
@@ -130,7 +218,7 @@ export interface ReportRow {
 }
 
 /**
- * 보고서 칸 하나의 지표 표: 이 PC 시간, 목표(목표량과 %, 목표 없는 요일이면 그렇다고), 연속 달성, 연결별 시간(시간이 있는 것만), 그리고 알면
+ * 보고서 칸 하나의 지표 표: 이 PC 시간, 목표(목표량과 %, 목표 없는 요일이면 그렇다고), 구간 보고서면 달성한 날, 연속 달성, 연결별 시간(시간이 있는 것만), 그리고 알면
  * 모든 기기 합계(보고서 밖의 참고 값). 문장·단계 이름은 없다 — 값만 보인다.
  */
 export function reportRows(
@@ -140,9 +228,13 @@ export function reportRows(
     rate: number | null;
     streak: number;
     links: readonly { name: string; minutes: number }[];
+    /** 구간 보고서면 달성한 날 / 목표가 있던 날(하루 보고서는 없다). */
+    met_days?: number;
+    target_days?: number;
   },
   total?: number,
 ): ReportRow[] {
+  const period = goal.met_days !== undefined && goal.target_days !== undefined;
   const rows: ReportRow[] = [
     { label: "이 PC", value: formatReportMinutes(goal.minutes) },
     {
@@ -150,10 +242,18 @@ export function reportRows(
       value:
         goal.target_minutes > 0
           ? `${formatReportMinutes(goal.target_minutes)} (${goal.rate ?? 0}%)`
-          : "목표 없는 날",
+          : period
+            ? "목표 없는 날만 있어요"
+            : "목표 없는 날",
     },
-    { label: "연속 달성", value: `${goal.streak}일` },
   ];
+  if (period) {
+    rows.push({
+      label: "달성한 날",
+      value: `${goal.met_days}일 / ${goal.target_days}일`,
+    });
+  }
+  rows.push({ label: "연속 달성", value: `${goal.streak}일` });
   const used = goal.links.filter((link) => link.minutes > 0);
   if (used.length > 0) {
     rows.push({

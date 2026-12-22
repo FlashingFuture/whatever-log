@@ -1,4 +1,4 @@
-"""하루 보고서 API(/api/daily-reports, /api/daily-report/settings)의 HTTP와 무관한 부분 — 날짜 읽기, 열 수 있는 날의 범위, 본문 해석, 응답 만들기.
+"""하루·구간 보고서 API(/api/daily-reports, /api/period-reports, /api/daily-report/settings)의 HTTP와 무관한 부분 — 날짜 읽기, 열 수 있는 날의 범위, 본문 해석, 응답 만들기.
 
 보고서가 무엇이고 언제 쓰는지는 packages/goals(저장·회고 검증)와 packages/reports(작성)가 정한다. 여기는 그것을 화면이 그릴 모양으로 옮긴다
 (docs/goals.md "하루 보고서"). 응답은 지표(분·%·연속 달성)만이고 글로 옮기는 것은 화면이 한다.
@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from goals import REPORT_LOOKBACK_DAYS, DailyReport, ReportGoal, ReportSettings
+from reports import MAX_PERIOD_DAYS, PeriodGoal, PeriodReport
 
 from common import api_error
 from hub.goals_service import BadRequest
@@ -31,6 +32,44 @@ def parse_report_day(text: str) -> date:
         return date.fromisoformat(text)
     except ValueError:
         raise BadRequest(400, api_error.INVALID_REQUEST, "없는 날짜입니다.") from None
+
+
+def parse_period(query: dict[str, list[str]]) -> tuple[date, date]:
+    """구간 보고서의 `start`·`end`(둘 다 `YYYY-MM-DD`, 양끝 포함)를 읽는다. 빠졌거나, 거꾸로이거나, MAX_PERIOD_DAYS보다 길면 BadRequest."""
+    try:
+        (start_text,), (end_text,) = query["start"], query["end"]
+    except (KeyError, ValueError):
+        raise BadRequest(400, api_error.INVALID_REQUEST, "start와 end를 하나씩 보내야 합니다.") from None
+    start, end = parse_report_day(start_text), parse_report_day(end_text)
+    if end < start or (end - start).days + 1 > MAX_PERIOD_DAYS:
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"구간은 1~{MAX_PERIOD_DAYS}일이어야 합니다.")
+    return start, end
+
+
+def period_response(report: PeriodReport) -> dict[str, Any]:
+    """GET /api/period-reports의 응답: 구간, 날 수(어제까지)와 그중 센 날 수, 어제를 아직 쓸 수 없어 뺐는지, 목표별 합친 지표."""
+    return {
+        "start": report.start.isoformat(),
+        "end": report.end.isoformat(),
+        "days": report.days,
+        "counted_days": report.counted_days,
+        "waiting": report.waiting,
+        "goals": [_period_goal_json(goal) for goal in report.goals],
+    }
+
+
+def _period_goal_json(goal: PeriodGoal) -> dict[str, Any]:
+    return {
+        "goal_id": goal.goal_id,
+        "goal_name": goal.goal_name,
+        "minutes": goal.minutes,
+        "target_minutes": goal.target_minutes,
+        "rate": floor_rate(goal.target_day_minutes, goal.target_minutes),
+        "met_days": goal.met_days,
+        "target_days": goal.target_days,
+        "streak": goal.streak,
+        "links": [{"name": name, "minutes": minutes} for name, minutes in goal.links],
+    }
 
 
 def writable_window(today: date) -> tuple[date, date]:

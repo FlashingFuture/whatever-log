@@ -58,10 +58,11 @@ export function createReportSlots(
       state: settled ?? { kind: "loading" },
     });
     if (settled === undefined) {
+      // 자리 자체가 아니라 안을 갈아 끼운다 — 화면이 자리를 붙이기 전에 와도 반영된다(버린 자리는 화면에 없어 상관없다).
       void pending.then((state) => {
-        if (element.isConnected) {
-          element.replaceWith(createGoalReport({ ...props, state }));
-        }
+        element.replaceChildren(
+          ...createGoalReport({ ...props, state }).childNodes,
+        );
       });
     }
     return { element, settled };

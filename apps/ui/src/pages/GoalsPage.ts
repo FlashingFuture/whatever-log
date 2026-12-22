@@ -22,6 +22,7 @@ import { createGoalManager } from "../components/goals/GoalManager";
 import { createGoalSettings } from "../components/goals/GoalSettings";
 import { createTodayAlerts } from "../components/goals/TodayAlerts";
 import { createPeriodView } from "../components/period/PeriodView";
+import { createPeriodReportSlots } from "../components/report/PeriodReport";
 import { createReportSlots } from "../components/report/ReportSlots";
 import { createGoalTargetColumn } from "../components/usage/GoalTargetColumn";
 import { loadLaunchable } from "../components/usage/LaunchButton";
@@ -46,7 +47,7 @@ import {
 import { dayRange } from "../lib/goalSelection";
 import { formatTarget, formatWeekdays } from "../lib/goalText";
 import type { Period } from "../lib/period";
-import { goalScreenReportDay } from "../lib/report";
+import { goalScreenReportDay, goalScreenReportRange } from "../lib/report";
 import { createSerialQueue } from "../lib/serialQueue";
 import { maxOf } from "../lib/stats";
 import { syncNotice } from "../lib/syncNotice";
@@ -124,7 +125,7 @@ async function loadSites(goal: Goal, period: Period): Promise<SiteResult> {
 
 /** 현황을 그리는 데 쓰는, 한 번의 조회로 받은 것. */
 interface Overview {
-  /** 오른쪽 아래 보고서 자리(일 구간일 때만). */
+  /** 오른쪽 아래 보고서 자리(일: 하루 보고서, 주·월: 구간 보고서). */
   report: HTMLElement | null;
   goals: Goal[];
   usage: RangeUsage;
@@ -223,6 +224,8 @@ export function mountGoalsPage(
 
   // 보고서 자리(일 구간): 날마다 한 번만 받아 두고, 늦으면 기다리지 않는다(ReportSlots).
   const reports = createReportSlots();
+  // 보고서 자리(주·월 구간): 구간 안 하루 보고서를 합친 것 — 구간마다 한 번만 받아 둔다(PeriodReport).
+  const periodReports = createPeriodReportSlots();
 
   // 연결·알림 구역이 들어가는 자리(현황일 때는 비어 있다).
   const partSlot = document.createElement("div");
@@ -531,7 +534,7 @@ export function mountGoalsPage(
     );
   }
 
-  /** 차트 아래 보고서 자리(일 구간만). 자리 안의 보고서는 늦게 오면 갈아 끼워지므로, 띄우는 간격은 감싸는 틀에 둔다. */
+  /** 차트 아래 보고서 자리(하루·구간 보고서). 자리 안의 보고서는 늦게 오면 갈아 끼워지므로, 띄우는 간격은 감싸는 틀에 둔다. */
   function reportBelow(report: HTMLElement | null): HTMLElement[] {
     if (report === null) {
       return [];
@@ -570,10 +573,14 @@ export function mountGoalsPage(
         return document.createElement("div");
       }
       const { from, to } = dayRange(period.start, period.end);
-      // 오른쪽 아래 보고서(일 구간만): 현황과 같이 받기 시작하되, 늦으면 기다리지 않는다.
-      const reportDay = goalScreenReportDay(period, new Date());
+      // 오른쪽 아래 보고서(일: 하루 보고서, 주·월: 구간 보고서): 현황과 같이 받기 시작하되, 늦으면 기다리지 않는다.
+      const now = new Date();
+      const reportDay = goalScreenReportDay(period, now);
       const reportRequest =
         reportDay === null ? null : reports.request(reportDay);
+      const reportRange = goalScreenReportRange(period, now);
+      const rangeRequest =
+        reportRange === null ? null : periodReports.request(reportRange);
       const [goalList, usage, progress, totals, todayAlerts, launchable] =
         await Promise.all([
           fetchGoals(),
@@ -592,14 +599,19 @@ export function mountGoalsPage(
       }
       const data: Overview = {
         report:
-          reportDay === null || reportRequest === null
-            ? null
-            : (
+          reportDay !== null && reportRequest !== null
+            ? (
                 await reports.place(reportRequest, {
                   day: reportDay,
                   goalId,
                 })
-              ).element,
+              ).element
+            : reportRange !== null && rangeRequest !== null
+              ? await periodReports.place(rangeRequest, {
+                  range: reportRange,
+                  goalId,
+                })
+              : null,
         goals: goalList,
         usage,
         progress,

@@ -298,6 +298,95 @@ function dailyReport(state: HubState, day: string) {
   };
 }
 
+/** `YYYY-MM-DD`의 다음 날. */
+function nextDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, date + 1));
+  return next.toISOString().slice(0, 10);
+}
+
+/**
+ * 구간 보고서(`/api/period-reports`): 진짜 hub처럼 구간 안 어제(reportWindow.last_day)까지의 하루 보고서를 목표별로 합친다. 보고서가 없는 날도
+ * 볼 수 있는 범위(reportWindow) 안이면 센 날이다(들어갈 목표가 없던 날).
+ */
+function periodReport(state: HubState, url: URL) {
+  const start = url.searchParams.get("start") ?? "";
+  const end = url.searchParams.get("end") ?? "";
+  const { first_day, last_day } = state.reportWindow;
+  let days = 0;
+  let counted = 0;
+  const sums = new Map<
+    number,
+    {
+      goal_id: number;
+      goal_name: string;
+      minutes: number;
+      target_minutes: number;
+      target_day_minutes: number;
+      met_days: number;
+      target_days: number;
+      streak: number;
+      links: Map<string, number>;
+    }
+  >();
+  const reports: ReportRow[] = [];
+  for (let day = start; day <= end && day <= last_day; day = nextDay(day)) {
+    days += 1;
+    if (day >= first_day || state.reports[day]) counted += 1;
+    if (state.reports[day]) reports.push(state.reports[day]);
+  }
+  for (const report of reports.reverse()) {
+    for (const goal of report.goals) {
+      let sum = sums.get(goal.goal_id);
+      if (!sum) {
+        sum = {
+          goal_id: goal.goal_id,
+          goal_name: goal.goal_name,
+          minutes: 0,
+          target_minutes: 0,
+          target_day_minutes: 0,
+          met_days: 0,
+          target_days: 0,
+          streak: goal.streak,
+          links: new Map(),
+        };
+        sums.set(goal.goal_id, sum);
+      }
+      sum.minutes += goal.minutes;
+      sum.target_minutes += goal.target_minutes;
+      sum.met_days += Number(
+        goal.target_minutes > 0 && goal.minutes >= goal.target_minutes,
+      );
+      if (goal.target_minutes > 0) {
+        // %는 hub처럼 목표가 있던 날의 시간만 목표량에 견준다(목표 없는 요일의 시간은 "이 PC"에만).
+        sum.target_days += 1;
+        sum.target_day_minutes += goal.minutes;
+      }
+      for (const link of goal.links) {
+        sum.links.set(
+          link.name,
+          (sum.links.get(link.name) ?? 0) + link.minutes,
+        );
+      }
+    }
+  }
+  return {
+    start,
+    end,
+    days,
+    counted_days: counted,
+    waiting: false,
+    goals: [...sums.values()].map(({ target_day_minutes, ...sum }) => ({
+      ...sum,
+      rate:
+        sum.target_minutes > 0
+          ? Math.floor((target_day_minutes * 100) / sum.target_minutes)
+          : null,
+      links: [...sum.links].map(([name, minutes]) => ({ name, minutes })),
+    })),
+  };
+}
+
 function usage(state: HubState, url: URL) {
   const rows = state.processes.map((row) => {
     const idle = row.idle_seconds ?? 0;
@@ -519,6 +608,7 @@ function answer(state: HubState, url: URL): unknown | undefined {
         : null,
     };
   }
+  if (path === "/api/period-reports") return periodReport(state, url);
   const report = /^\/api\/daily-reports\/([^/]+)$/.exec(path);
   if (report) return dailyReport(state, decodeURIComponent(report[1]));
   if (path === "/api/processes/launchable")
