@@ -7,6 +7,9 @@
 - 목표 한 칸: 그 목표가 들어간 날들의 합 — 이 PC 시간, 목표량, 달성한 날 / 목표가 있던 날, 연결별 시간. %는 목표가 있던 날의 시간만 목표량에 견준다
   (목표 없는 요일의 시간까지 넣으면 하루도 넘기지 않았는데 100%를 넘는다 — 그 시간은 "이 PC"에만 들어간다). 이름과 연속 달성은 그 목표가 들어간 마지막 날의 것.
 - 순서: 마지막 날의 보고서 순서(목표 목록 순서), 그 앞의 날에만 있던 목표는 뒤에.
+- 지운 목표: 목표를 지우면 id가 다시 쓰일 수 있다. 지금 목표의 칸은 그 목표를 만든 날부터만 그 목표로 묶고, 그 앞의 칸(같은 id의 옛 목표)과
+  지금 없는 목표의 칸은 id 없이(`goal_id=None`) 따로 묶는다 — 목표 하나를 보는 화면에 섞이지 않는다. 지운 목표끼리는 id로만 묶는다
+  (같은 id를 받은 두 목표를 한 구간 안에서 모두 지운 경우만 합쳐진다 — 남은 기록으로는 가를 수 없다).
 """
 
 from dataclasses import dataclass, field
@@ -25,7 +28,7 @@ MAX_PERIOD_DAYS = 31
 class PeriodGoal:
     """구간 보고서의 목표 한 칸(지표만)."""
 
-    goal_id: int
+    goal_id: int | None  # 지금 없는 목표(지운 목표, 같은 id의 옛 목표)면 None
     goal_name: str
     minutes: int
     target_minutes: int
@@ -89,7 +92,9 @@ def period_report(
         if report is not None:
             reports.append(report)
         day += timedelta(days=1)
-    return PeriodReport(start=start, end=end, days=days, counted_days=counted, waiting=waiting, goals=_combine(reports))
+    # 지금 목표를 만든 날(이 PC의 날짜) — 그 앞의 같은 id 칸은 지운 옛 목표의 것이다(writer의 연속 달성과 같은 기준).
+    created = {goal.id: datetime.fromisoformat(goal.created_at).astimezone(tz).date() for goal in store.list_goals()}
+    return PeriodReport(start=start, end=end, days=days, counted_days=counted, waiting=waiting, goals=_combine(reports, created))
 
 
 @dataclass
@@ -106,12 +111,13 @@ class _Sum:
     links: dict[str, int] = field(default_factory=dict)
 
 
-def _combine(reports: list[DailyReport]) -> tuple[PeriodGoal, ...]:
-    """날마다의 칸을 목표별로 합친다(reports는 날짜 순)."""
-    sums: dict[int, _Sum] = {}
+def _combine(reports: list[DailyReport], created: dict[int, date]) -> tuple[PeriodGoal, ...]:
+    """날마다의 칸을 목표별로 합친다(reports는 날짜 순, created는 지금 목표마다 만든 날)."""
+    sums: dict[tuple[bool, int], _Sum] = {}  # (지금 목표인지, id)
     for report in reversed(reports):  # 마지막 날부터 — 이름·연속 달성·순서는 마지막 날의 것(dict는 넣은 순서를 지킨다)
         for card in report.goals:
-            total = sums.setdefault(card.goal_id, _Sum(name=card.goal_name, streak=card.streak))
+            current = card.goal_id in created and created[card.goal_id] <= report.day
+            total = sums.setdefault((current, card.goal_id), _Sum(name=card.goal_name, streak=card.streak))
             total.minutes += card.minutes
             total.target_minutes += card.target_minutes
             total.met_days += is_met(card.minutes, card.target_minutes)
@@ -122,7 +128,7 @@ def _combine(reports: list[DailyReport]) -> tuple[PeriodGoal, ...]:
                 total.links[name] = total.links.get(name, 0) + minutes
     return tuple(
         PeriodGoal(
-            goal_id=goal_id,
+            goal_id=goal_id if current else None,
             goal_name=total.name,
             minutes=total.minutes,
             target_minutes=total.target_minutes,
@@ -132,5 +138,5 @@ def _combine(reports: list[DailyReport]) -> tuple[PeriodGoal, ...]:
             streak=total.streak,
             links=tuple(sorted(total.links.items(), key=lambda item: (-item[1], item[0].casefold()))),
         )
-        for goal_id, total in sums.items()
+        for (current, goal_id), total in sums.items()
     )

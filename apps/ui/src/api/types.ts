@@ -378,7 +378,8 @@ export interface DailyReportDay {
 
 /** 구간 보고서의 목표 한 칸: 구간 안 그 목표가 들어간 날들의 합(이 PC 기록). 이름·연속 달성은 마지막 날의 것. */
 export interface PeriodReportGoal {
-  goal_id: number;
+  /** 지금 없는 목표(지운 목표, 같은 id를 먼저 쓰던 옛 목표)의 칸이면 null — 목표 하나를 보는 화면에는 들어가지 않는다. */
+  goal_id: number | null;
   goal_name: string;
   minutes: number;
   /** 목표가 있던 날들의 목표량 합. 모두 목표 없는 요일이면 0. */

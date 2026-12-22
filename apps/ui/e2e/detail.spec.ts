@@ -457,6 +457,104 @@ test.describe("목표 화면의 보고서", () => {
       }),
     ).toBeVisible();
     await expect(report).not.toContainText("불러오는 중");
+    // 실패가 아니라 받은 보고서로 바뀌었다.
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toContainText("1시간 42분");
+  });
+
+  test("지난 구간의 보고서를 받지 못하면 잠시 뒤 다시 받는다", async ({
+    page,
+  }) => {
+    await open(page, "#/goal/1");
+    await chooseUnit(page, "월");
+    await page.keyboard.press("Escape"); // 구간 선택 팝업을 닫는다
+    // 지난달(11월)은 15초 갱신이 없다 — 첫 요청만 실패시킨다.
+    let asked = 0;
+    await page.route(
+      "http://127.0.0.1:8787/api/period-reports?start=2026-11-01*",
+      async (route) => {
+        asked += 1;
+        if (asked === 1) {
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: { code: "unavailable", message: "잠시 쓸 수 없어요" },
+            }),
+          });
+          return;
+        }
+        await route.fallback();
+      },
+    );
+    await page.getByRole("button", { name: "이전", exact: true }).click();
+    const report = page.getByRole("region", { name: "보고서" });
+    await expect(
+      report.getByRole("heading", {
+        name: "11월 1일 ~ 11월 30일 보고서 (이 PC)",
+      }),
+    ).toBeVisible();
+    await expect(report).toContainText("보고서를 불러오지 못했어요");
+    expect(asked).toBe(1);
+
+    await page.clock.runFor(15_000);
+    await expect(report).not.toContainText("보고서를 불러오지 못했어요");
+    await expect(
+      report.getByRole("heading", {
+        name: "11월 1일 ~ 11월 30일 보고서 (이 PC)",
+      }),
+    ).toBeVisible();
+    expect(asked).toBe(2);
+  });
+
+  test("보고서가 자리를 화면에 붙이기 전에(사이트 조회를 기다리는 동안) 와도 보인다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.goals[0].sites = [
+      { browser: "chrome.exe", domain: "docs.python.org" },
+    ];
+    await open(page, "#/goal/1", state);
+    await expect(page.getByRole("region", { name: "보고서" })).toBeVisible();
+
+    // 보고서와 사이트 조회를 붙잡아, 보고서가 먼저 오고 사이트가 나중에 오게 한다.
+    const gates = { report: () => {}, sites: () => {} };
+    const reportGate = new Promise<void>((resolve) => {
+      gates.report = resolve;
+    });
+    const sitesGate = new Promise<void>((resolve) => {
+      gates.sites = resolve;
+    });
+    let reportServed = false;
+    await page.route(
+      "http://127.0.0.1:8787/api/period-reports*",
+      async (route) => {
+        await reportGate;
+        await route.fallback();
+        reportServed = true;
+      },
+    );
+    await page.route("http://127.0.0.1:8787/api/sites*", async (route) => {
+      await sitesGate;
+      await route.fallback();
+    });
+    await chooseUnit(page, "주");
+    await page.keyboard.press("Escape");
+    await page.clock.runFor(300); // 보고서를 300ms 기다리고 "불러오는 중" 자리를 만든다
+    gates.report();
+    await expect.poll(() => reportServed).toBe(true);
+    gates.sites();
+
+    const report = page.getByRole("region", { name: "보고서" });
+    await expect(
+      report.getByRole("heading", {
+        name: "이번 주 보고서 (어제까지) (이 PC)",
+      }),
+    ).toBeVisible();
+    await expect(
+      report.getByRole("article", { name: "공부 보고서" }),
+    ).toContainText("1시간 42분");
   });
 
   test("월요일에는 이번 주에 끝난 날이 없어 지난주 보고서를 보이고 그렇다고 적는다", async ({

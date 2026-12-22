@@ -44,7 +44,8 @@ hub(`http://127.0.0.1:8787`)만 상대한다. 개발할 때는 Vite dev server(5
     현황과 함께 부르되, 짧게 기다려도 안 오면 "불러오는 중"으로 두고 온 뒤에 채운다 — 보고서 때문에 현황이 늦게 뜨지 않게.
     주·월 구간(`PeriodReport`): 그 구간의 하루 보고서를 더한 구간 보고서(`GET /api/period-reports`) — 카드는 같은 `ReportCard`에 "달성한 날"(목표가 있던 날 중 달성한 날)이 붙는다.
     지금 구간이면 어제까지(`lib/report`의 `goalScreenReportRange`), 이번 주·달에 끝난 날이 없으면(월요일·1일) 지난 구간을 보인다. 지난 60일보다 오래돼 보고서가 없는 날은
-    빼고 "N일 중 M일 치"라고 적는다. "하루씩 보기"는 구간 마지막 날의 보고서 화면. 같은 구간은 한 번만 받는다(`PeriodReportSlots` — 받는 중에 갱신해도 다시 부르지 않고, 어제를 기다리는 중·실패는 다시 받는다).
+    빼고 "N일 중 M일 치"라고 적는다. "하루씩 보기"는 구간 마지막 날의 보고서 화면. 같은 구간은 한 번만 받는다(`PeriodReportSlots` — 받는 중에 갱신해도 다시 부르지 않고, 어제를 기다리는 중·실패는 15초 뒤 다시 받는다 — 갱신이 없는 지난 구간도).
+    늦게 온 보고서는 자리 안을 갈아 끼운다(일 구간도 같다 — 화면이 자리를 붙이기 전에 와도 보인다).
   - 연결(`GoalConnections`)·알림(`GoalSettings` — 그 목표의 알림 규칙)은 다시 그려지는 내용 밖의 구역이다. 연결은 누를 때마다 바로 저장한다.
   - 목표를 고치는 저장(연결 구역·수정 폼)은 화면에 하나인 줄(`lib/serialQueue`)에서 하나씩, 저장 직전에 받은 최신 목표를 고쳐 보낸다 — 겹쳐 보내거나 화면이 들고 있던
     낡은 값을 보내 서로의 변경(이름·연결)을 되돌리지 않게.
@@ -156,6 +157,8 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
   - 이 PC: `pnpm --filter ui exec playwright test --project catalog --update-snapshots`
   - CI(linux): 실패한 실행의 `ui-e2e` 결과를 받아(`gh run download <실행 번호> -n ui-e2e`) `<이름>-actual.png`를 `-actual`을 뺀 이름으로
     `linux/`에 넣는다(예: `button-actual.png` → `e2e/__screenshots__/linux/button.png`).
+- 화면 시험은 실패하면 한 번 더 돌린다(`retries: 1` — 컴퓨터가 잠깐 느려 한 번 실패한 것은 검사를 멈추지 않는다). 다시 돌려 통과한 시험은 끝에 "흔들린 시험"으로 따로 알리고,
+  실패한 시도의 trace는 다음 실행이 지우지 않는 `test-failures/<실행 시각>/`에 남긴다(최근 10번, `e2e/reporters/keepFailures.ts`). 같은 시험이 자주 흔들리면 타이밍 문제이니 고친다.
 - 홈·목표 화면·보고서의 상태별 스크린샷(목표 없음·알림·hub 꺼짐)은 `test-results/screens/`에 남긴다(견주지는 않는다 — 개편 전후를 사람이 볼 때 쓴다). CI는 `ui-e2e`로 올린다.
 - 홈(`e2e/home.spec.ts` — 오늘 카드·손볼 것·어제 보고서·많이 쓴 프로세스·갱신), 목표 화면 목표 전체의 갱신·모달·빈 상태(`e2e/goals.spec.ts`),
   목표 화면(목표 하나·보고서 자리 — 일·주·월)·프로세스 상세(`e2e/detail.spec.ts`), 메뉴와 계정 관리의 계정 일(`e2e/account.spec.ts` — 로그인·취소·로그인 직후 동기화 선택·목표 동기화·계정 관리·계정 삭제·로그아웃),

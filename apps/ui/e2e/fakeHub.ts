@@ -322,6 +322,7 @@ function periodReport(state: HubState, url: URL) {
       goal_name: string;
       minutes: number;
       target_minutes: number;
+      target_day_minutes: number;
       met_days: number;
       target_days: number;
       streak: number;
@@ -343,6 +344,7 @@ function periodReport(state: HubState, url: URL) {
           goal_name: goal.goal_name,
           minutes: 0,
           target_minutes: 0,
+          target_day_minutes: 0,
           met_days: 0,
           target_days: 0,
           streak: goal.streak,
@@ -355,7 +357,11 @@ function periodReport(state: HubState, url: URL) {
       sum.met_days += Number(
         goal.target_minutes > 0 && goal.minutes >= goal.target_minutes,
       );
-      sum.target_days += Number(goal.target_minutes > 0);
+      if (goal.target_minutes > 0) {
+        // %는 hub처럼 목표가 있던 날의 시간만 목표량에 견준다(목표 없는 요일의 시간은 "이 PC"에만).
+        sum.target_days += 1;
+        sum.target_day_minutes += goal.minutes;
+      }
       for (const link of goal.links) {
         sum.links.set(
           link.name,
@@ -370,11 +376,11 @@ function periodReport(state: HubState, url: URL) {
     days,
     counted_days: counted,
     waiting: false,
-    goals: [...sums.values()].map((sum) => ({
+    goals: [...sums.values()].map(({ target_day_minutes, ...sum }) => ({
       ...sum,
       rate:
         sum.target_minutes > 0
-          ? Math.floor((sum.minutes * 100) / sum.target_minutes)
+          ? Math.floor((target_day_minutes * 100) / sum.target_minutes)
           : null,
       links: [...sum.links].map(([name, minutes]) => ({ name, minutes })),
     })),

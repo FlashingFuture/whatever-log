@@ -193,3 +193,22 @@ def test_the_rate_counts_only_the_days_with_a_target(store, recorder_db) -> None
 
     assert (card.minutes, card.target_day_minutes, card.target_minutes) == (420, 300, 300)
     assert (card.met_days, card.target_days) == (5, 5)
+
+
+def test_a_new_goal_with_a_reused_id_is_not_mixed_with_the_deleted_one(store, recorder_db, clock) -> None:
+    """지운 목표의 id가 새 목표에 다시 쓰여도 두 목표의 날을 한 칸에 합치지 않는다."""
+    old = _goal(store, processes=("Code.exe",))
+    _record(recorder_db, [(MONDAY, "Code.exe", 10, 9), (MONDAY + timedelta(days=1), "Code.exe", 20, 9)])
+    # 월요일 보고서를 옛 목표로 쓴다(화요일 아침).
+    _period(store, recorder_db, end=MONDAY, now=datetime(2026, 11, 3, 9, 0, tzinfo=KST))
+
+    clock.now = datetime(2026, 11, 3, 10, 0, tzinfo=KST)
+    store.delete(old.id)
+    new = _goal(store, name="독서", processes=("Code.exe",))
+    assert new.id == old.id
+
+    report = _period(store, recorder_db)
+
+    by_id = {card.goal_id: card for card in report.goals}
+    assert (by_id[new.id].goal_name, by_id[new.id].minutes) == ("독서", 20)
+    assert (by_id[None].goal_name, by_id[None].minutes) == ("공부", 10)
