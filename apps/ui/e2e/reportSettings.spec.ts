@@ -411,7 +411,10 @@ test.describe("보고서 메일", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    await page.route("**/api/mail/subscription", async (route) => {
+    // 그만 받기는 주소에 로그인(email·session)을 쿼리로 붙여 보낸다 — glob은 쿼리가 붙은 주소와 맞지 않아 경로로 고른다.
+    const isSubscription = (url: URL) =>
+      url.pathname === "/api/mail/subscription";
+    await page.route(isSubscription, async (route) => {
       if (route.request().method() !== "DELETE") {
         await route.fallback();
         return;
