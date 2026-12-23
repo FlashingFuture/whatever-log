@@ -52,6 +52,8 @@ export function createConfirmScene(props: ConfirmSceneProps): HTMLElement {
           error.hidden = false;
           error.textContent = errorText(failure, HUB_UNREACHABLE_TEXT);
           button.disabled = false;
+          // 잠그는 동안 포커스가 body로 빠졌다 — 키보드로 바로 다시 누를 수 있게 단추로 돌려준다.
+          button.focus();
         });
     },
   });

@@ -434,6 +434,8 @@ test.describe("보고서 메일", () => {
     await confirm.click();
     await expect(dialog.getByRole("alert")).toBeVisible();
     await expect(confirm).toBeEnabled();
+    // 잠그는 동안 빠졌던 포커스가 돌아와, 키보드로 바로 다시 누를 수 있다.
+    await expect(confirm).toBeFocused();
 
     await confirm.click();
     await expect(confirm).toBeDisabled();
