@@ -42,6 +42,9 @@ export function createConfirmScene(props: ConfirmSceneProps): HTMLElement {
     label: props.confirmLabel ?? "삭제",
     onClick: (button) => {
       button.disabled = true;
+      // 다시 누른 요청이 진행 중인데 앞 실패의 사유가 남아 있으면 이번 요청도 실패한 것처럼 보인다.
+      error.hidden = true;
+      error.textContent = "";
       props
         .onConfirm()
         .then(props.onDone)
