@@ -8,6 +8,7 @@ import {
   expectLaunchButton,
   type HubState,
   installFakeHub,
+  setVisibility,
 } from "./fakeHub.ts";
 
 const NOW = new Date("2026-12-08T12:00:00+09:00"); // 어제 = 12월 7일
@@ -237,22 +238,13 @@ test.describe("15초 갱신", () => {
     const usageCalls = () =>
       hub.requests.filter((r) => r === "GET /api/usage").length;
 
-    // 창을 내리거나 다른 탭을 본다(브라우저가 보임을 hidden으로 바꾸고 visibilitychange를 낸다).
-    const setVisibility = (state: "hidden" | "visible") =>
-      page.evaluate((value) => {
-        Object.defineProperty(document, "visibilityState", {
-          configurable: true,
-          get: () => value,
-        });
-        document.dispatchEvent(new Event("visibilitychange"));
-      }, state);
-    await setVisibility("hidden");
+    await setVisibility(page, "hidden");
     const before = usageCalls();
     await page.clock.runFor(REFRESH_MS * 4);
     expect(usageCalls()).toBe(before);
 
     hub.state.goals[0].active_seconds = 5400;
-    await setVisibility("visible");
+    await setVisibility(page, "visible");
     await expect.poll(usageCalls).toBe(before + 1);
     await expect(
       page.getByRole("article", { name: "공부 오늘" }),

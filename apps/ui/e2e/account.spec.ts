@@ -3,7 +3,12 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { defaultState, type HubState, installFakeHub } from "./fakeHub.ts";
+import {
+  defaultState,
+  type HubState,
+  installFakeHub,
+  setVisibility,
+} from "./fakeHub.ts";
 
 const NOW = new Date("2026-12-08T12:00:00+09:00");
 const EMAIL = "me@example.com";
@@ -321,4 +326,26 @@ test.describe("계정 관리", () => {
       0,
     );
   });
+});
+
+test("동기화 칩은 화면이 숨은 동안 묻지 않고, 돌아오면 남은 간격을 기다리지 않고 바로 묻는다", async ({
+  page,
+}) => {
+  const state = signedIn();
+  state.syncState = "error"; // 문제가 있으면 15초마다 묻는다
+  const hub = await open(page, state);
+  await expect(
+    page.getByRole("button", { name: /^동기화 오류/ }),
+  ).toBeVisible();
+  const statusCalls = () =>
+    hub.requests.filter((r) => r === "GET /api/sync/status").length;
+
+  await page.clock.runFor(10_000); // 다음 물음까지 5초 남았다
+  await setVisibility(page, "hidden");
+  const hidden = statusCalls();
+  await page.clock.runFor(60_000);
+  expect(statusCalls()).toBe(hidden);
+
+  await setVisibility(page, "visible");
+  await expect.poll(statusCalls).toBeGreaterThan(hidden);
 });

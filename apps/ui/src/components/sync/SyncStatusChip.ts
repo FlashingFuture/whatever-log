@@ -124,7 +124,13 @@ export function createSyncStatusChip(
   }
 
   const offVisibility = visibility.onVisibilityChange(() => {
-    if (active && visibility.isVisible() && cancelTimer === null) {
+    // 숨으면 걸어 둔 다음 물음을 거둔다 — 숨은 동안 묻지 않고, 돌아오면 남은 타이머를 기다리지 않고 바로 묻는다.
+    if (!visibility.isVisible()) {
+      cancelTimer?.();
+      cancelTimer = null;
+      return;
+    }
+    if (active && cancelTimer === null) {
       void refresh();
     }
   });

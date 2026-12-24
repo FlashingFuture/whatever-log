@@ -11,6 +11,7 @@ export interface RefreshEnv {
   onFocus(callback: () => void): () => void;
   setInterval(callback: () => void, ms: number): number;
   clearInterval(id: number): void;
+  /** 경과 시간을 재는 단조 시계(ms) — 시스템 시각이 바뀌어도 거꾸로 가지 않는다. */
   now(): number;
 }
 
