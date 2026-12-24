@@ -235,12 +235,12 @@ def test_the_summary_target_is_the_sum_over_goals(goals_server) -> None:
 
 def test_dates_that_cannot_be_converted_to_local_time_are_400_not_a_dropped_connection(goals_server, monkeypatch) -> None:
     """Windows는 1970년 이전 같은 먼 날짜를 로컬 시간대로 바꾸다 OSError를 낸다 — 응답 없이 연결이 끊기지 않고 400이어야 한다."""
-    import hub.__main__ as hub_main
+    import hub.routes.goals as goal_routes
 
     def broken(start, end):
         raise OSError(22, "Invalid argument")
 
-    monkeypatch.setattr(hub_main, "days_between", broken)
+    monkeypatch.setattr(goal_routes, "days_between", broken)
     query = urllib.parse.urlencode({"start": "1969-12-30T00:00:00+00:00", "end": "1969-12-31T00:00:00+00:00"})
 
     status, payload, _ = _call(goals_server, "GET", f"/api/goals/progress?{query}", origin=None)

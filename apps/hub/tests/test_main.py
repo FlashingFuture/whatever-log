@@ -17,7 +17,8 @@ from supervision.lock import acquire_lock
 
 import hub.__main__ as hub_main
 from common.exit_codes import EXIT_ALREADY_RUNNING
-from hub.__main__ import _Handler, _lock_path_for_port, is_trusted_page, main
+from hub.__main__ import _Handler, _lock_path_for_port, main
+from hub.http_base import is_trusted_page
 from hub.icons import IconStore
 
 # fixture가 넣는 틱 시각. 두 틱이 15초 간격이라 chrome.exe가 active 15초가 된다.
