@@ -8,13 +8,14 @@ import {
   type GoalAlert,
   updateAlert,
 } from "../../api";
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import { describeAlert } from "../../lib/goalSettings";
 import { createButton } from "../common/Button";
 import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import { createAlertForm } from "./AlertForm";
 import styles from "./GoalSettings.module.css";
 
@@ -23,17 +24,6 @@ export interface GoalSettings {
   /** 서버에서 다시 불러와 다시 그린다(연결 프로세스가 바뀐 뒤 등). */
   reload: () => void;
   destroy: () => void;
-}
-
-function message(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
-}
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
 }
 
 interface Loaded {
@@ -98,7 +88,7 @@ export function createGoalSettings(goalId: number): GoalSettings {
         element.replaceChildren(
           createStatusView({
             state: "error",
-            message: message(error),
+            message: hubErrorText(error),
             onRetry: () => void reload(),
           }),
         );
@@ -181,12 +171,12 @@ export function createGoalSettings(goalId: number): GoalSettings {
     add.dataset.addAlert = "";
     return section(
       "알림",
-      paragraph(
+      createParagraph(
         "정해 둔 시각까지 목표나 프로세스를 하지 않았으면 이 PC에서 알려 줘요. 알림 에이전트가 떠 있어야 해요.",
         styles.hint,
       ),
       alerts.length === 0
-        ? paragraph("아직 알림이 없어요.", styles.empty)
+        ? createParagraph("아직 알림이 없어요.", styles.empty)
         : list,
       add,
     );

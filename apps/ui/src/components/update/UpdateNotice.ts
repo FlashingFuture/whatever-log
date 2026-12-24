@@ -13,6 +13,8 @@ import {
   shouldShowBanner,
 } from "../../lib/updateNotice";
 import { createButton } from "../common/Button";
+import { openExternal } from "../common/ExternalLink";
+import { onReturn } from "../common/Refresh";
 import styles from "./UpdateNotice.module.css";
 
 const RELEASES_URL = "https://github.com/FlashingFuture/whatever-log/releases";
@@ -31,10 +33,11 @@ function linkButton(label: string, onClick: () => void): HTMLButtonElement {
  * 주소는 hub가 확인한 값으로 정한다. hub에 닿지 못하면 마지막으로 받은 상태의 주소를 브라우저의 새 탭으로 연다.
  */
 function openDownload(api: UpdateNoticeApi, state: UpdateState | null): void {
-  api.openExternalLink("update").catch(() => {
-    const url = state?.latest?.download_url ?? RELEASES_URL;
-    window.open(url, "_blank", "noopener,noreferrer");
-  });
+  openExternal(
+    "update",
+    state?.latest?.download_url ?? RELEASES_URL,
+    api.openExternalLink,
+  );
 }
 
 /** 이 알림이 hub와 주고받는 것. 앱은 `../../api`의 함수를 쓰고, 모음 화면·시험은 가짜를 넣는다. */
@@ -184,7 +187,8 @@ export function createUpdateNotice(
   }
 
   void refresh();
-  window.addEventListener("focus", () => {
+  // 창으로 돌아올 때 마지막으로 받은 지 오래됐으면 다시 묻는다(앱이 떠 있는 동안 내내 — 해제하지 않는다).
+  onReturn(() => {
     if (lastSuccess > 0 && Date.now() - lastSuccess >= REFRESH_MS) {
       void refresh();
     }

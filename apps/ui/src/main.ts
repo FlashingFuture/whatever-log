@@ -8,6 +8,7 @@ import {
 import { createDeleteAccountDialog } from "./components/account/DeleteAccountDialog";
 import { createSyncDialog } from "./components/sync/SyncDialog";
 import { createUpdateNotice } from "./components/update/UpdateNotice";
+import { appMenuGroups } from "./layouts/appMenu";
 import { createNavBar } from "./layouts/NavBar";
 import { mountPage } from "./pages";
 import {
@@ -23,6 +24,7 @@ import { restoreScroll, trackScroll } from "./router/scroll";
 import { createAccountStore, createLoginWatcher } from "./state/accountStore";
 import { createReflectionSaves } from "./state/reflectionSaves";
 import "./styles/global.css";
+import { onReturn } from "./components/common/Refresh";
 
 const app = document.querySelector("#app");
 if (app) {
@@ -62,45 +64,16 @@ if (app) {
   const navBar = createNavBar(account, {
     onBack: goBack,
     // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀").
-    menuGroups: () => [
-      {
-        title: "목표",
-        items: [
-          ...(account.getState().phase === "signedIn"
-            ? [
-                {
-                  kind: "action",
-                  label: "목표 동기화",
-                  onSelect: () => void syncDialog.open({ afterLogin: false }),
-                } as const,
-              ]
-            : []),
-          {
-            kind: "link",
-            label: "목표 설정",
-            route: { name: "goalSettings" },
-            current: currentRoute().name === "goalSettings",
+    menuGroups: () =>
+      appMenuGroups(
+        {
+          goalSync: {
+            available: () => account.getState().phase === "signedIn",
+            onSelect: () => void syncDialog.open({ afterLogin: false }),
           },
-        ],
-      },
-      {
-        title: "보고서",
-        items: [
-          {
-            kind: "link",
-            label: "보고서",
-            route: { name: "report", day: null },
-            current: currentRoute().name === "report",
-          },
-          {
-            kind: "link",
-            label: "보고서 설정",
-            route: { name: "reportSettings" },
-            current: currentRoute().name === "reportSettings",
-          },
-        ],
-      },
-    ],
+        },
+        currentRoute(),
+      ),
   });
   // 상단 막대는 한 번만 그리고, 화면은 그 아래 자리(content)에 갈아 끼운다. 뒤로 가기는 상단 막대에 있다.
   const content = document.createElement("main");
@@ -113,7 +86,8 @@ if (app) {
     updateNotice.footer,
   );
   void account.refresh();
-  window.addEventListener("focus", () => void account.refresh());
+  // 창이나 탭으로 돌아오면 로그인 상태를 다시 묻는다(components/common/Refresh — 보임과 포커스가 잇달아 와도 한 번).
+  onReturn(() => void account.refresh());
 
   // 지금 화면의 정리 함수. 화면을 갈아 끼우기 전에 부른다(타이머·키보드 리스너 해제).
   let destroyPage: (() => void) | null = null;

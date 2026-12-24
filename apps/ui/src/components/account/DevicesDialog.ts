@@ -15,6 +15,7 @@ import { relativeTime } from "../../lib/syncStatus";
 import { createButton } from "../common/Button";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import styles from "./DevicesDialog.module.css";
 
 export interface DevicesDialogProps {
@@ -29,15 +30,6 @@ export interface DevicesDialog {
 
 function message(error: unknown): string {
   return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
-}
-
-function paragraph(text: string, className?: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.textContent = text;
-  if (className) {
-    element.className = className;
-  }
-  return element;
 }
 
 /**
@@ -81,7 +73,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
 
     if (!canDelete(device)) {
       li.append(
-        paragraph(
+        createParagraph(
           "이 기기의 기록은 동기화 에이전트가 계속 보내서 지울 수 없어요.",
           styles.note,
         ),
@@ -89,7 +81,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
       return li;
     }
     if (confirming === device.device_id) {
-      li.append(paragraph(deleteWarning(device), styles.warning));
+      li.append(createParagraph(deleteWarning(device), styles.warning));
       const actions = document.createElement("div");
       actions.className = styles.actions;
       actions.append(
@@ -190,14 +182,14 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
       );
     } else {
       content.append(
-        paragraph(
+        createParagraph(
           "서버에 달성 기록을 보낸 기기들이에요. 기기는 이름 없이 무작위 번호로만 구분해요(PC 이름을 서버로 보내지 않으려는 거예요). 쓰지 않는 기기의 기록을 지우면 자리가 비어요(10대까지).",
           styles.intro,
         ),
       );
       if (devices.length === 0) {
         content.append(
-          paragraph("아직 달성 기록을 보낸 기기가 없어요.", styles.empty),
+          createParagraph("아직 달성 기록을 보낸 기기가 없어요.", styles.empty),
         );
       } else {
         const list = document.createElement("ul");
@@ -214,7 +206,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
         content.append(list);
       }
       if (failure) {
-        const alert = paragraph(failure, styles.error);
+        const alert = createParagraph(failure, styles.error);
         alert.setAttribute("role", "alert");
         content.append(alert);
       }

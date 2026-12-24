@@ -1,5 +1,5 @@
 import { fetchGoals, type Goal, updateGoal } from "../../api";
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import {
   addProcess,
   processLinkState,
@@ -7,6 +7,7 @@ import {
 } from "../../lib/processPick";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import { showToast } from "../common/Toast";
 import { createGoalList } from "./GoalList";
 import styles from "./ProcessGoalLinker.module.css";
@@ -23,17 +24,6 @@ export interface ProcessGoalLinkerProps {
   onLinked: () => void;
   /** 팝업이 닫혔다. 열었던 버튼으로 포커스를 돌려주는 데 쓴다(15초 갱신으로 버튼이 새로 그려졌을 수 있다). */
   onClose?: () => void;
-}
-
-function message(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
-}
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
 }
 
 /**
@@ -76,7 +66,7 @@ export function createProcessGoalLinker(
           title,
           content: createStatusView({
             state: "error",
-            message: message(failure),
+            message: hubErrorText(failure),
             onRetry: () => void showList(),
           }),
         });
@@ -90,7 +80,7 @@ export function createProcessGoalLinker(
     const state = processLinkState(props.process, goals);
     const content = document.createElement("div");
     content.append(
-      paragraph(
+      createParagraph(
         state.kind === "linked"
           ? `${props.process}은(는) '${state.goalName}' 목표에 연결되어 있어요. 그 목표를 누르면 연결이 해제돼요. 다른 목표로 옮기려면 먼저 해제하세요.`
           : state.kind === "sitesLinked"
@@ -100,13 +90,13 @@ export function createProcessGoalLinker(
       ),
     );
     if (error) {
-      const banner = paragraph(error, styles.error);
+      const banner = createParagraph(error, styles.error);
       banner.setAttribute("role", "alert");
       content.append(banner);
     }
     content.append(
       goals.length === 0
-        ? paragraph(
+        ? createParagraph(
             "아직 목표가 없어요. 홈의 ‘목표 만들기’로 먼저 목표를 만들어 주세요.",
             styles.muted,
           )
@@ -193,7 +183,7 @@ export function createProcessGoalLinker(
         end_date: goal.end_date,
       });
     } catch (failure) {
-      const text = `${failed}: ${message(failure)}`;
+      const text = `${failed}: ${hubErrorText(failure)}`;
       if (scene === sceneId && !destroyed) {
         await showList(text);
       }
@@ -221,7 +211,10 @@ export function createProcessGoalLinker(
       }
       // 저장 중에 닫았다 다시 열었다 — 저장이 끝난 뒤의 목록을 보인다(실패했으면 그 이유와 함께).
       const id = ++sceneId;
-      modal.show({ title, content: paragraph("저장하는 중…", styles.muted) });
+      modal.show({
+        title,
+        content: createParagraph("저장하는 중…", styles.muted),
+      });
       void saving.then((error) => {
         if (id === sceneId && !destroyed) {
           void showList(error ?? undefined);

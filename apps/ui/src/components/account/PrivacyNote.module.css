@@ -1,4 +1,6 @@
 .link {
+  /* 세로로 쌓는 자리(동기화 창·계정 관리)에서 줄 끝까지 늘어나지 않게 — 초점 테두리가 글자만 감싼다. */
+  align-self: flex-start;
   color: var(--color-link);
   font-size: var(--text-sm);
 }

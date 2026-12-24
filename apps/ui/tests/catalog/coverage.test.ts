@@ -15,6 +15,11 @@ const ENTRIES = join(SRC, "catalog", "entries");
 const NOT_IN_CATALOG: Record<string, string> = {
   "common/LiveContent":
     "hub에서 받아 그리는 내용 자리(그리는 것은 받은 내용) — 상태 조각(status-view)은 모음에 있고 갱신은 화면 시험이 본다",
+  "common/ExternalLink":
+    "바깥 링크를 hub에 열어 달라고 하는 동작 — 쓰는 곳(동기화 창의 '자세히 알아보기', 새 버전 알림)이 모음에 있다",
+  "common/Refresh":
+    "갱신 시점(그리는 것이 아니다 — 규칙은 lib/refresh의 단위 시험이 본다)",
+  "common/Text": "문단 하나를 만드는 조각 — 모든 화면·컴포넌트가 쓴다",
   "common/Form":
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
   "account/AccountMenu":

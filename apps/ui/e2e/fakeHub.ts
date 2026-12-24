@@ -829,3 +829,17 @@ export async function expectLaunchButton(page: Page, button: Locator) {
     await expect(button).toHaveCount(1, { timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
 }
+
+/** 창을 내리거나 다른 탭을 본 것처럼 화면의 보임을 바꾼다(document.visibilityState를 덮고 visibilitychange를 낸다). */
+export async function setVisibility(
+  page: Page,
+  state: "hidden" | "visible",
+): Promise<void> {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => value,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}

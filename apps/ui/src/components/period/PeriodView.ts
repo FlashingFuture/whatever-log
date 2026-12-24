@@ -10,6 +10,7 @@ import {
 } from "../../lib/period";
 import { createLiveContent } from "../common/LiveContent";
 import { closePopover, isPopoverOpen, togglePopover } from "../common/Popover";
+import { refreshWhileVisible } from "../common/Refresh";
 import { createSegmentedControl } from "../common/SegmentedControl";
 import { createStepper } from "../common/Stepper";
 import { createCalendarPicker } from "./CalendarPicker";
@@ -205,7 +206,8 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
   }
   document.addEventListener("keydown", onKeyDown);
 
-  const timer = setInterval(() => {
+  // 보이는 동안 15초마다(숨으면 멈추고 돌아오면 바로 — components/common/Refresh).
+  const stopRefresh = refreshWhileVisible(() => {
     const isCurrent = isCurrentPeriod(period, new Date());
     // 자정(혹은 월요일·1일)을 넘기면 보고 있던 구간이 더 이상 "현재"가 아니게
     // 된다 — 헤더를 다시 그려서 → 버튼을 켜고 "오늘" 표시를 뗀다. 열려 있던
@@ -235,7 +237,7 @@ export function createPeriodView(props: PeriodViewProps): PeriodView {
     },
     destroy() {
       content.destroy();
-      clearInterval(timer);
+      stopRefresh();
       document.removeEventListener("keydown", onKeyDown);
       closePopover();
     },

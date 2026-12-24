@@ -2,8 +2,11 @@ import type { DailyReportDay } from "../../api";
 import { REPORT_STATUS_TEXT, reportDayTitle } from "../../lib/report";
 import { createRouteLink } from "../../router/router";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import styles from "./GoalReport.module.css";
 import { createReportCard } from "./ReportCard";
+
+const muted = (text: string) => createParagraph(text, styles.muted);
 
 /** 보고서 자리에 보일 것: 받는 중, 받지 못함, 받은 그날의 보고서. */
 export type GoalReportState =
@@ -21,13 +24,6 @@ export interface GoalReportProps {
   now?: Date;
   /** 회고를 아직 쓰지 않았으면 그렇다고 한 줄 덧붙인다(홈의 어제 보고서 — 회고는 보고서 화면에서 쓴다). */
   reflectionReminder?: boolean;
-}
-
-function muted(text: string): HTMLParagraphElement {
-  const paragraph = document.createElement("p");
-  paragraph.className = styles.muted;
-  paragraph.textContent = text;
-  return paragraph;
 }
 
 /** 받은 보고서에서 보일 칸들(없으면 그 까닭 한 줄). */
