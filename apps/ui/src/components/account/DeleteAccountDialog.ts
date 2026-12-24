@@ -2,6 +2,7 @@ import { ApiError, type DeleteAccountResult, deleteAccount } from "../../api";
 import { canConfirmDelete, outcomeLines } from "../../lib/deleteAccount";
 import { createButton } from "../common/Button";
 import { createModal } from "../common/Modal";
+import { createParagraph } from "../common/Text";
 import styles from "./DeleteAccountDialog.module.css";
 
 export interface DeleteAccountDialogProps {
@@ -22,15 +23,6 @@ export interface DeleteAccountDialog {
   /** 지울 계정(지금 로그인한 계정의 이메일, 모르면 null)을 보여 주며 확인 창을 연다. */
   open: (email: string | null, session: string | null) => void;
   destroy: () => void;
-}
-
-function paragraph(text: string, className?: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.textContent = text;
-  if (className) {
-    element.className = className;
-  }
-  return element;
 }
 
 function list(items: string[]): HTMLUListElement {
@@ -117,7 +109,7 @@ export function createDeleteAccountDialog(
     const root = document.createElement("div");
     root.className = styles.root;
     root.append(
-      paragraph(
+      createParagraph(
         "계정을 지우면 서버에서 아래 내용이 모두 사라지고, 되돌릴 수 없어요.",
         styles.lead,
       ),
@@ -126,7 +118,7 @@ export function createDeleteAccountDialog(
         "서버에 올린 목표(이름·목표 시간·요일)",
         "날짜별 달성 기록과 기기 기록",
       ]),
-      paragraph(
+      createParagraph(
         "이 PC의 기록, 목표, 연결한 프로세스·사이트는 그대로 남아요.",
         styles.keep,
       ),
@@ -169,7 +161,7 @@ export function createDeleteAccountDialog(
     }
 
     if (failure) {
-      const alert = paragraph(failure, styles.error);
+      const alert = createParagraph(failure, styles.error);
       alert.setAttribute("role", "alert");
       root.append(alert);
     }

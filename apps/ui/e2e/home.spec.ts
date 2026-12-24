@@ -227,6 +227,38 @@ test.describe("15초 갱신", () => {
     await expect(page.getByText("hub에 닿지 못했습니다")).toHaveCount(0);
   });
 
+  test("화면이 숨은 동안은 묻지 않고, 다시 보이면 바로 묻는다", async ({
+    page,
+  }) => {
+    const hub = await openHome(page);
+    await expect(
+      page.getByRole("article", { name: "공부 오늘" }),
+    ).toBeVisible();
+    const usageCalls = () =>
+      hub.requests.filter((r) => r === "GET /api/usage").length;
+
+    // 창을 내리거나 다른 탭을 본다(브라우저가 보임을 hidden으로 바꾸고 visibilitychange를 낸다).
+    const setVisibility = (state: "hidden" | "visible") =>
+      page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    await setVisibility("hidden");
+    const before = usageCalls();
+    await page.clock.runFor(REFRESH_MS * 4);
+    expect(usageCalls()).toBe(before);
+
+    hub.state.goals[0].active_seconds = 5400;
+    await setVisibility("visible");
+    await expect.poll(usageCalls).toBe(before + 1);
+    await expect(
+      page.getByRole("article", { name: "공부 오늘" }),
+    ).toContainText("75%");
+  });
+
   test("처음부터 hub에 닿지 못하면 정해 둔 한국어 문장과 다시 시도를 보인다", async ({
     page,
   }) => {

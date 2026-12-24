@@ -9,7 +9,6 @@ import {
   type SyncResult,
 } from "../../api";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
-import { PRIVACY_DOC_URL } from "../../lib/links";
 import {
   errorLines,
   initialSelection,
@@ -20,10 +19,12 @@ import {
   resultSummary,
   selectionSummary,
 } from "../../lib/syncBoard";
+import { createPrivacyLink } from "../account/PrivacyNote";
 import { createButton } from "../common/Button";
 import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import styles from "./SyncDialog.module.css";
 
 export interface SyncDialogProps {
@@ -62,34 +63,8 @@ const DRAG_TYPE = "application/x-whatever-sync-item";
 const PRIVACY_TEXT =
   "서버에는 목표 이름·목표 시간·요일과 날짜별 달성 시간만 올라가요. 어떤 프로그램·사이트를 목표에 연결했는지는 이 PC에만 있고 서버로 가지 않아요.";
 
-function paragraph(text: string, className?: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.textContent = text;
-  if (className) {
-    element.className = className;
-  }
-  return element;
-}
-
 function message(error: unknown): string {
   return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
-}
-
-function privacyLink(api: SyncDialogApi): HTMLAnchorElement {
-  const link = document.createElement("a");
-  link.className = styles.link;
-  link.href = PRIVACY_DOC_URL;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "자세히 알아보기";
-  link.addEventListener("click", (event) => {
-    // 네이티브 창에서는 링크가 기본 브라우저로 열리지 않을 수 있어 hub에 열어 달라고 한다(실패하면 기본 동작).
-    event.preventDefault();
-    api.openExternalLink("privacy").catch(() => {
-      window.open(PRIVACY_DOC_URL, "_blank", "noopener,noreferrer");
-    });
-  });
-  return link;
 }
 
 /**
@@ -213,7 +188,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
       section.removeAttribute("data-over");
       move(event.dataTransfer?.getData(DRAG_TYPE) ?? "", selected);
     });
-    section.append(heading, paragraph(hint, styles.hint), list);
+    section.append(heading, createParagraph(hint, styles.hint), list);
     return section;
   }
 
@@ -245,13 +220,13 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     const root = document.createElement("div");
     root.className = styles.root;
     root.append(
-      paragraph(
+      createParagraph(
         current.enabled
           ? "서버와 동기화할 목표를 골라 주세요."
           : "로그인했어요. 이 PC의 목표를 서버에 넘길지 골라 주세요.",
       ),
-      paragraph(PRIVACY_TEXT, styles.privacy),
-      privacyLink(api),
+      createParagraph(PRIVACY_TEXT, styles.privacy),
+      createPrivacyLink(api.openExternalLink),
     );
 
     const synced = current.items.filter((entry) => selection.has(entry.key));
@@ -276,14 +251,14 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     );
     root.append(board);
 
-    const summary = paragraph(
+    const summary = createParagraph(
       selectionSummary(current.items, selection),
       styles.summary,
     );
     summary.setAttribute("aria-live", "polite");
     root.append(summary);
     if (failure) {
-      const alert = paragraph(failure, styles.error);
+      const alert = createParagraph(failure, styles.error);
       alert.setAttribute("role", "alert");
       root.append(alert);
     }
@@ -311,7 +286,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
   function renderResult(current: SyncPlan, done: SyncResult): HTMLElement {
     const root = document.createElement("div");
     root.className = styles.root;
-    root.append(paragraph(resultSummary(done), styles.summary));
+    root.append(createParagraph(resultSummary(done), styles.summary));
     const problems = errorLines(current.items, done);
     if (problems.length > 0) {
       const list = document.createElement("ul");
@@ -321,12 +296,15 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
           Object.assign(document.createElement("li"), { textContent: line }),
         );
       }
-      root.append(paragraph("올리지 못한 목표가 있어요.", styles.error), list);
+      root.append(
+        createParagraph("올리지 못한 목표가 있어요.", styles.error),
+        list,
+      );
     }
     const close = createButton({ label: "닫기", onClick: () => modal.close() });
     close.dataset.autofocus = "true";
     root.append(
-      paragraph(
+      createParagraph(
         "이 PC에서 바꾸는 목표와 날짜별 달성 시간은 동기화 에이전트가 실행 중일 때 서버에 반영돼요.",
         styles.note,
       ),

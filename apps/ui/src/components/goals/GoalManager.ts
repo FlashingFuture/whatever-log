@@ -6,7 +6,7 @@ import {
   type GoalInput,
   updateGoal,
 } from "../../api";
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import type { SerialQueue } from "../../lib/serialQueue";
 import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
@@ -42,10 +42,6 @@ export interface GoalManagerProps {
   saves: SerialQueue;
   /** 모달이 닫혔다(어떤 방식으로든). 열었던 버튼으로 포커스를 돌려주는 데 쓴다. */
   onClose?: () => void;
-}
-
-function message(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
 }
 
 /**
@@ -102,7 +98,7 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
           title: "목표 프로세스 관리",
           content: createStatusView({
             state: "error",
-            message: message(error),
+            message: hubErrorText(error),
             onRetry: () => void showList(),
           }),
         });

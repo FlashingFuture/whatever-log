@@ -11,7 +11,7 @@ import {
   sendTestMail,
   setMailSubscriptionStatus,
 } from "../../api";
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import { periodStatus, todayText } from "../../lib/goalPeriod";
 import {
   canChooseDaily,
@@ -28,6 +28,7 @@ import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import { createScheduleForm } from "../goals/ScheduleForm";
 import styles from "./ReportMailSettings.module.css";
 
@@ -58,17 +59,6 @@ interface Loaded {
   legacyFailed: Set<number>;
 }
 
-function message(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
-}
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
-
 /** 이 PC의 시간대(IANA). 보낼 시각은 이 시간대 기준이다. */
 function localZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -83,7 +73,7 @@ async function loadMail(): Promise<MailLoad> {
       error instanceof ApiError &&
       error.status === 409 &&
       error.code === "invalid_request";
-    return { ok: false, signedOut, message: message(error) };
+    return { ok: false, signedOut, message: hubErrorText(error) };
   }
 }
 
@@ -168,7 +158,7 @@ export function createReportMailSettings(): ReportMailSettings {
         element.replaceChildren(
           createStatusView({
             state: "error",
-            message: message(error),
+            message: hubErrorText(error),
             onRetry: () => void reload(),
           }),
         );
@@ -191,7 +181,7 @@ export function createReportMailSettings(): ReportMailSettings {
 
   function render(loaded: Loaded): HTMLElement[] {
     const body: HTMLElement[] = [
-      paragraph(
+      createParagraph(
         "정한 일정에 목표 하나의 달성도(모든 기기 합계)를 메일로 받아요. 보고서는 한 목표만 받을 수 있어요.",
         styles.hint,
       ),
@@ -199,7 +189,7 @@ export function createReportMailSettings(): ReportMailSettings {
     const { mail } = loaded;
     if (!mail.ok) {
       body.push(
-        paragraph(
+        createParagraph(
           mail.signedOut
             ? "보고서 메일은 로그인한 뒤, 목표를 서버와 동기화하면 받을 수 있어요."
             : `보고서 메일 상태를 불러오지 못했어요: ${mail.message}`,
@@ -216,14 +206,19 @@ export function createReportMailSettings(): ReportMailSettings {
       if (subscription !== null) {
         // 끝난 구독: 왜 끝났는지 알리고 새로 신청하게 한다.
         body.push(
-          paragraph(endedReasonText(subscription.ended_reason), styles.empty),
+          createParagraph(
+            endedReasonText(subscription.ended_reason),
+            styles.empty,
+          ),
         );
       } else {
-        body.push(paragraph("신청한 보고서 메일이 없어요.", styles.empty));
+        body.push(
+          createParagraph("신청한 보고서 메일이 없어요.", styles.empty),
+        );
       }
       if (loaded.legacy.size > 0) {
         body.push(
-          paragraph(
+          createParagraph(
             "이 PC에 저장해 둔 일정이 있어요. 신청하면 그 일정으로 서버에 옮겨지고, 이 PC의 일정은 지워져요.",
             styles.hint,
           ),
@@ -231,7 +226,7 @@ export function createReportMailSettings(): ReportMailSettings {
       }
       if (loaded.legacyFailed.size > 0) {
         body.push(
-          paragraph(
+          createParagraph(
             "이 PC에 저장해 둔 일정 일부를 불러오지 못했어요. 그 목표로 신청하면 먼저 다시 확인해요.",
             styles.hint,
           ),
@@ -239,7 +234,7 @@ export function createReportMailSettings(): ReportMailSettings {
       }
       if (loaded.goals.length === 0) {
         body.push(
-          paragraph(
+          createParagraph(
             "받을 목표가 없어요. 목표를 먼저 만들어 주세요.",
             styles.hint,
           ),
@@ -253,7 +248,7 @@ export function createReportMailSettings(): ReportMailSettings {
       }
       if (!mail.state.daily_available) {
         body.push(
-          paragraph(
+          createParagraph(
             "지금은 매일 보고서의 자리가 다 찼어요. 매주나 매달로 신청할 수 있어요.",
             styles.hint,
           ),
@@ -261,7 +256,7 @@ export function createReportMailSettings(): ReportMailSettings {
       }
     }
     if (notice) {
-      const status = paragraph(notice, styles.hint);
+      const status = createParagraph(notice, styles.hint);
       status.setAttribute("role", "status");
       body.push(status);
     }
@@ -336,7 +331,7 @@ export function createReportMailSettings(): ReportMailSettings {
     if (!editable) {
       return [
         list,
-        paragraph(
+        createParagraph(
           "이 PC에는 받을 수 있는 목표가 없어 일정을 고칠 수 없어요. 목표를 만들고 서버와 동기화하면 고칠 수 있어요. 끄기·그만 받기는 여기서 할 수 있어요.",
           styles.hint,
         ),
@@ -355,7 +350,7 @@ export function createReportMailSettings(): ReportMailSettings {
     try {
       await action();
     } catch (error) {
-      notice = message(error);
+      notice = hubErrorText(error);
     }
     await reload();
   }

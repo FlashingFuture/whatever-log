@@ -1,13 +1,17 @@
 import { fetchAllAlerts, fetchGoals } from "../api";
 import { createLiveContent } from "../components/common/LiveContent";
 import { createNoticeList } from "../components/common/NoticeList";
+import { refreshWhileVisible } from "../components/common/Refresh";
 import { createStatusView } from "../components/common/StatusView";
+import { createParagraph } from "../components/common/Text";
 import { createGoalAlertsSummary } from "../components/goals/GoalAlertsSummary";
 import { alertGroups } from "../lib/goalAlerts";
 import { todayText } from "../lib/goalPeriod";
 import { NOTIFIER_STOPPED_TEXT } from "../lib/todayAlerts";
 import { navigate } from "../router/router";
 import styles from "./GoalSettingsPage.module.css";
+
+const muted = (text: string) => createParagraph(text, styles.muted);
 
 // 다른 화면과 같은 주기로 다시 불러온다 — 알림 에이전트가 멈추거나 다시 뜨는 것이 열어 둔 화면에도 보이게.
 const REFRESH_INTERVAL_MS = 15_000;
@@ -21,13 +25,6 @@ function section(title: string, ...children: Node[]): HTMLElement {
   heading.textContent = title;
   box.append(heading, ...children);
   return box;
-}
-
-function muted(text: string): HTMLParagraphElement {
-  const paragraph = document.createElement("p");
-  paragraph.className = styles.muted;
-  paragraph.textContent = text;
-  return paragraph;
 }
 
 /** 알림 에이전트: 돌고 있으면 한 줄, 멈췄으면 손볼 것으로 알린다(홈의 "손볼 것"과 같은 문장). */
@@ -103,12 +100,12 @@ export function mountGoalSettingsPage(root: HTMLElement): () => void {
   page.append(head, content.element);
   root.replaceChildren(page);
   content.load();
-  const timer = setInterval(
+  const stopRefresh = refreshWhileVisible(
     () => content.load("background"),
     REFRESH_INTERVAL_MS,
   );
   return () => {
-    clearInterval(timer);
+    stopRefresh();
     content.destroy();
   };
 }

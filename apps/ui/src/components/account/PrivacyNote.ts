@@ -1,5 +1,5 @@
-import { openExternalLink } from "../../api";
 import { PRIVACY_DOC_URL } from "../../lib/links";
+import { createExternalLink, type OpenExternal } from "../common/ExternalLink";
 import styles from "./PrivacyNote.module.css";
 
 /**
@@ -12,21 +12,14 @@ export const PRIVACY_FOOTNOTE =
   "계정을 구분하려고 이메일 주소가 서버에 저장됩니다. 로그인하지 않아도 기록과 목표는 그대로 사용할 수 있습니다.";
 
 /**
- * docs/data-handling.md로 가는 "자세히 알아보기" 링크. 네이티브 창에서는 링크가 기본 브라우저로 열리지 않을 수 있어 hub에 열어 달라고 하고,
- * hub에 닿지 못하면 브라우저의 기본 동작(새 탭)에 맡긴다.
+ * docs/data-handling.md로 가는 "자세히 알아보기" 링크(여는 방법은 common/ExternalLink). open은 모음 화면·시험이 가짜를 넣는다.
  */
-export function createPrivacyLink(): HTMLAnchorElement {
-  const link = document.createElement("a");
-  link.className = styles.link;
-  link.href = PRIVACY_DOC_URL;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "자세히 알아보기";
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    openExternalLink("privacy").catch(() => {
-      window.open(PRIVACY_DOC_URL, "_blank", "noopener,noreferrer");
-    });
+export function createPrivacyLink(open?: OpenExternal): HTMLAnchorElement {
+  return createExternalLink({
+    link: "privacy",
+    href: PRIVACY_DOC_URL,
+    text: "자세히 알아보기",
+    className: styles.link,
+    open,
   });
-  return link;
 }

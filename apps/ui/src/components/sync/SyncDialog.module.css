@@ -16,16 +16,6 @@
   font-size: var(--text-sm);
 }
 
-.link {
-  align-self: flex-start;
-  color: var(--color-link);
-  font-size: var(--text-sm);
-}
-.link:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
-
 /* 두 칸 목록: 프로세스 등록 화면(GoalProcesses)과 같은 모양이다. */
 .board {
   display: grid;

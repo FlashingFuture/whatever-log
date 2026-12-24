@@ -1,6 +1,8 @@
 import { fetchSyncStatus, type SyncStatus } from "../../api";
+import type { RefreshEnv } from "../../lib/refresh";
 import { chipFor, pollIntervalMs, type Tone } from "../../lib/syncStatus";
 import { closePopoverFor, togglePopover } from "../common/Popover";
+import { browserRefreshEnv } from "../common/Refresh";
 import styles from "./SyncStatusChip.module.css";
 
 export interface SyncStatusChip {
@@ -17,6 +19,8 @@ export interface SyncStatusChipOptions {
   fetchStatus?: () => Promise<SyncStatus>;
   now?: () => Date;
   setTimer?: (callback: () => void, ms: number) => () => void;
+  /** 보이는지와 그 바뀜(숨은 동안은 묻지 않는다 — lib/refresh의 규칙). */
+  refreshEnv?: Pick<RefreshEnv, "isVisible" | "onVisibilityChange">;
 }
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -39,6 +43,7 @@ export function createSyncStatusChip(
 ): SyncStatusChip {
   const fetchStatus = options.fetchStatus ?? fetchSyncStatus;
   const now = options.now ?? (() => new Date());
+  const visibility = options.refreshEnv ?? browserRefreshEnv;
   const setTimer =
     options.setTimer ??
     ((callback, ms) => {
@@ -89,7 +94,8 @@ export function createSyncStatusChip(
   function schedule(): void {
     cancelTimer?.();
     cancelTimer = null;
-    if (!active) {
+    // 숨은 동안은 다음 물음을 걸지 않는다 — 다시 보이면 바로 묻는다(아래 onVisibilityChange).
+    if (!active || !visibility.isVisible()) {
       return;
     }
     cancelTimer = setTimer(() => {
@@ -117,6 +123,12 @@ export function createSyncStatusChip(
     }
   }
 
+  const offVisibility = visibility.onVisibilityChange(() => {
+    if (active && visibility.isVisible() && cancelTimer === null) {
+      void refresh();
+    }
+  });
+
   return {
     element,
     refresh,
@@ -139,6 +151,7 @@ export function createSyncStatusChip(
       active = false;
       ticket += 1;
       cancelTimer?.();
+      offVisibility();
       element.remove();
     },
   };

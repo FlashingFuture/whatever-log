@@ -5,7 +5,9 @@ import {
   PRIVACY_SUMMARY,
 } from "../components/account/PrivacyNote";
 import { createButton } from "../components/common/Button";
+import { refreshWhileVisible } from "../components/common/Refresh";
 import { createStatusView } from "../components/common/StatusView";
+import { createParagraph } from "../components/common/Text";
 import { syncLine } from "../lib/account";
 import type { AccountState, AccountStore } from "../state/accountStore";
 import styles from "./AccountPage.module.css";
@@ -25,13 +27,6 @@ const UNAVAILABLE_TEXT: Record<"hub" | "cloud", string> = {
   hub: "로그인 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해요.",
   cloud: "이 설치에서는 로그인 기능을 쓸 수 없어요.",
 };
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
 
 function section(title: string, ...children: Node[]): HTMLElement {
   const box = document.createElement("section");
@@ -67,8 +62,8 @@ function facts(rows: [string, string | Node][]): HTMLDListElement {
 function privacySection(): HTMLElement {
   return section(
     "서버에 올리는 것",
-    paragraph(PRIVACY_SUMMARY, styles.text),
-    paragraph(PRIVACY_FOOTNOTE, styles.muted),
+    createParagraph(PRIVACY_SUMMARY, styles.text),
+    createParagraph(PRIVACY_FOOTNOTE, styles.muted),
     createPrivacyLink(),
   );
 }
@@ -156,7 +151,7 @@ export function mountAccountPage(
       privacySection(),
       section(
         "계정 삭제",
-        paragraph(
+        createParagraph(
           "서버의 계정과, 서버에 올린 목표·달성 기록을 지워요. 이 PC의 기록과 목표는 그대로 남아요.",
           styles.text,
         ),
@@ -170,7 +165,7 @@ export function mountAccountPage(
     return [
       section(
         "로그인",
-        paragraph(
+        createParagraph(
           signingIn
             ? "브라우저에서 로그인을 마쳐 주세요."
             : "로그인하면 목표를 다른 기기와 맞추고 보고서 메일을 받을 수 있어요.",
@@ -203,7 +198,7 @@ export function mountAccountPage(
         return;
       case "unavailable":
         body.replaceChildren(
-          paragraph(UNAVAILABLE_TEXT[state.reason ?? "hub"], styles.text),
+          createParagraph(UNAVAILABLE_TEXT[state.reason ?? "hub"], styles.text),
         );
         return;
       case "signedOut":
@@ -234,7 +229,7 @@ export function mountAccountPage(
   onState(account.getState());
   const unsubscribe = account.subscribe(onState);
   // 화면을 연 채로 두어도 다음 동기화의 성공과 흘러간 시간이 보이게 한다(동기화 칩이 정상일 때 묻는 간격과 같다).
-  const timer = window.setInterval(() => {
+  const stopRefresh = refreshWhileVisible(() => {
     if (account.getState().phase === "signedIn") {
       void loadSync();
     }
@@ -242,6 +237,6 @@ export function mountAccountPage(
   return () => {
     destroyed = true;
     unsubscribe();
-    window.clearInterval(timer);
+    stopRefresh();
   };
 }

@@ -7,8 +7,11 @@ import {
 import { settleWithin } from "../../lib/settle";
 import { createRouteLink } from "../../router/router";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import styles from "./GoalReport.module.css";
 import { createReportCard } from "./ReportCard";
+
+const muted = (text: string) => createParagraph(text, styles.muted);
 
 /** 구간 보고서 자리에 보일 것: 받는 중, 받지 못함, 받은 구간 보고서. */
 export type PeriodReportState =
@@ -23,13 +26,6 @@ export interface PeriodReportProps {
   state: PeriodReportState;
   /** 제목의 날짜를 정하는 지금(시험·모음 화면이 고정한다). */
   now?: Date;
-}
-
-function muted(text: string): HTMLParagraphElement {
-  const paragraph = document.createElement("p");
-  paragraph.className = styles.muted;
-  paragraph.textContent = text;
-  return paragraph;
 }
 
 function body(props: PeriodReportProps, report: PeriodReport): HTMLElement[] {

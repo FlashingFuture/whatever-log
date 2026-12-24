@@ -16,6 +16,7 @@ import { createDashboard } from "../components/common/Dashboard";
 import { createIconButton } from "../components/common/IconButton";
 import { createSegmentedControl } from "../components/common/SegmentedControl";
 import { createStatusView } from "../components/common/StatusView";
+import { createParagraph } from "../components/common/Text";
 import { createGoalCarousel } from "../components/goals/GoalCarousel";
 import { createGoalConnections } from "../components/goals/GoalConnections";
 import { createGoalManager } from "../components/goals/GoalManager";
@@ -64,13 +65,6 @@ const PARTS: { value: Part; label: string }[] = [
   { value: "links", label: "연결" },
   { value: "alerts", label: "알림" },
 ];
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
 
 /** "하루 2시간 · 평일 · 프로세스 3개 · 사이트 1개" */
 function describe(goal: Goal): string {
@@ -412,7 +406,10 @@ export function mountGoalsPage(
     const home = createRouteLink(HOME);
     home.textContent = "홈으로";
     box.append(
-      paragraph("목표를 찾을 수 없어요. 지워졌을 수 있어요.", styles.notice),
+      createParagraph(
+        "목표를 찾을 수 없어요. 지워졌을 수 있어요.",
+        styles.notice,
+      ),
       home,
     );
     return box;
@@ -512,7 +509,7 @@ export function mountGoalsPage(
     );
     if (sites.failed.length > 0) {
       chart.append(
-        paragraph(
+        createParagraph(
           `${sites.failed.join(", ")}의 사이트 정보를 불러오지 못해 그 사이트는 표시하지 못했어요.`,
           styles.warning,
         ),

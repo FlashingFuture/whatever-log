@@ -11,7 +11,9 @@ import {
 } from "../api";
 import { createLiveContent } from "../components/common/LiveContent";
 import { createNoticeList } from "../components/common/NoticeList";
+import { refreshWhileVisible } from "../components/common/Refresh";
 import { createStatusView } from "../components/common/StatusView";
+import { createParagraph } from "../components/common/Text";
 import { createTodayGoalCard } from "../components/goals/TodayGoalCard";
 import { createReportSlots } from "../components/report/ReportSlots";
 import { loadLaunchable } from "../components/usage/LaunchButton";
@@ -31,6 +33,8 @@ import { navigate } from "../router/router";
 import type { ReflectionSaves } from "../state/reflectionSaves";
 import styles from "./HomePage.module.css";
 
+const muted = (text: string) => createParagraph(text, styles.muted);
+
 // 목표 화면과 같은 주기(recorder의 기록 간격 15초)로 오늘을 다시 불러온다.
 const REFRESH_INTERVAL_MS = 15_000;
 
@@ -43,13 +47,6 @@ function section(title: string, ...children: Node[]): HTMLElement {
   heading.textContent = title;
   box.append(heading, ...children);
   return box;
-}
-
-function muted(text: string): HTMLParagraphElement {
-  const paragraph = document.createElement("p");
-  paragraph.className = styles.muted;
-  paragraph.textContent = text;
-  return paragraph;
 }
 
 /** "오늘 목표": 목표마다 오늘 카드. 목표가 없으면 목표 화면으로 가는 길. */
@@ -188,12 +185,12 @@ export function mountHomePage(
   const content = createLiveContent(loadContent);
   root.replaceChildren(content.element);
   content.load();
-  const timer = setInterval(
+  const stopRefresh = refreshWhileVisible(
     () => content.load("background"),
     REFRESH_INTERVAL_MS,
   );
   return () => {
-    clearInterval(timer);
+    stopRefresh();
     content.destroy();
   };
 }

@@ -6,7 +6,7 @@ import {
   type SiteLink,
   updateGoal,
 } from "../../api";
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import {
   addProcess,
   addSite,
@@ -17,6 +17,7 @@ import {
 } from "../../lib/processPick";
 import type { SerialQueue } from "../../lib/serialQueue";
 import { createStatusView } from "../common/StatusView";
+import { createParagraph } from "../common/Text";
 import styles from "./GoalConnections.module.css";
 import {
   createGoalProcesses,
@@ -36,17 +37,6 @@ export interface GoalConnectionsProps {
 export interface GoalConnections {
   element: HTMLElement;
   destroy: () => void;
-}
-
-function message(error: unknown): string {
-  return errorText(error, HUB_UNREACHABLE_TEXT);
-}
-
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
 }
 
 /**
@@ -88,7 +78,7 @@ export function createGoalConnections(
         element.replaceChildren(
           createStatusView({
             state: "error",
-            message: message(error),
+            message: hubErrorText(error),
             onRetry: () => void render(),
           }),
         );
@@ -105,13 +95,13 @@ export function createGoalConnections(
       return;
     }
     const children: HTMLElement[] = [
-      paragraph(
+      createParagraph(
         "항목을 누르거나 반대쪽 칸으로 끌어다 놓으면 바로 저장됩니다.",
         styles.muted,
       ),
     ];
     if (options.error) {
-      const banner = paragraph(options.error, styles.error);
+      const banner = createParagraph(options.error, styles.error);
       banner.setAttribute("role", "alert");
       children.push(banner);
     }
@@ -196,7 +186,7 @@ export function createGoalConnections(
         await render({
           focusTarget: target,
           scroll,
-          error: `저장하지 못했습니다: ${message(error)}`,
+          error: `저장하지 못했습니다: ${hubErrorText(error)}`,
         });
       }
       return;

@@ -1,6 +1,7 @@
-import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
+import { hubErrorText } from "../../lib/errorText";
 import { createButton } from "./Button";
 import styles from "./ConfirmScene.module.css";
+import { createParagraph } from "./Text";
 
 export interface ConfirmSceneProps {
   /** 묻는 말("이 알림을 삭제하시겠습니까?"). */
@@ -19,13 +20,6 @@ export interface ConfirmSceneProps {
   onCancel: () => void;
 }
 
-function paragraph(text: string, className: string): HTMLParagraphElement {
-  const element = document.createElement("p");
-  element.className = className;
-  element.textContent = text;
-  return element;
-}
-
 /**
  * 모달의 "정말 할까요" 장면(묻는 말 · 무엇이 일어나는지 · 취소/확인): 목표·알림 삭제, 보고서 메일 옮기기·그만 받기가 함께 쓴다.
  * 누르는 동안 확인 단추를 잠그고, 실패하면 hub의 사유를 장면 안에 보여 다시 누를 수 있게 한다. 장면을 띄우는 것(`Modal.show`)은 부르는 쪽이 한다.
@@ -33,7 +27,7 @@ function paragraph(text: string, className: string): HTMLParagraphElement {
 export function createConfirmScene(props: ConfirmSceneProps): HTMLElement {
   const scene = document.createElement("div");
   scene.className = styles.scene;
-  const error = paragraph("", styles.error);
+  const error = createParagraph("", styles.error);
   error.hidden = true;
   error.setAttribute("role", "alert");
 
@@ -50,7 +44,7 @@ export function createConfirmScene(props: ConfirmSceneProps): HTMLElement {
         .then(props.onDone)
         .catch((failure: unknown) => {
           error.hidden = false;
-          error.textContent = errorText(failure, HUB_UNREACHABLE_TEXT);
+          error.textContent = hubErrorText(failure);
           button.disabled = false;
           // 잠그는 동안 포커스가 body로 빠졌다 — 키보드로 바로 다시 누를 수 있게 단추로 돌려준다.
           button.focus();
@@ -64,8 +58,8 @@ export function createConfirmScene(props: ConfirmSceneProps): HTMLElement {
     confirm,
   );
   scene.append(
-    paragraph(props.question, styles.question),
-    paragraph(props.detail, styles.detail),
+    createParagraph(props.question, styles.question),
+    createParagraph(props.detail, styles.detail),
     error,
     actions,
   );
