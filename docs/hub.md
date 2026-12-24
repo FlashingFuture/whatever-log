@@ -7,7 +7,10 @@
 
 | 파일 | 하는 일 |
 | --- | --- |
-| `__main__.py` | 경로 표(`_ROUTES`)와 처리 함수, 공통 입구(`_dispatch`), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`) |
+| `__main__.py` | 영역 목록(`AREAS`)과 그것을 모은 핸들러(`_Handler` — 설정 기본값), 전체 경로 표(`_ROUTES` = 영역 표의 합), 공통 입구(`_dispatch`), 접근 로그, 서버 시작 |
+| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도·알림 규칙), `reports`(하루·구간 보고서), `account`(계정·동기화·기기·보고서 메일), `app`(새 버전·바깥 링크) |
+| `http_base.py` | 경로 표의 줄(`Route`), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
+| `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to) |
 | `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
 | `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
 | `mail_service.py` | 보고서 메일 요청 검사 |
@@ -16,7 +19,8 @@
 | `process_launch.py` | 화면에서 바로 실행하기(프로그램 실행·연결한 사이트 열기)의 규칙과 실행 |
 | `external_links.py` | 시스템 브라우저로 열 수 있는 바깥 주소의 고정 목록 |
 
-새 API는 `_ROUTES`에 한 줄을 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
+새 API는 그 영역 파일의 `ROUTES`에 한 줄과 처리 함수를 더한다. 새 영역은 `routes/`에 파일 하나를 더하고 `__main__`의 `AREAS`에만 더한다 — 핸들러의 부모와 전체 경로 표가 그 목록에서 나온다.
+경로 표의 줄마다 부르는 처리 함수가 핸들러에 있는지는 시험이 본다(`test_main.py`). 설정 칸은 `HandlerBase`에 타입, `__main__._Handler`에 기본값을 함께 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
 (이미 응답을 보내기 시작했으면 덧붙이지 않고 연결을 닫는다).
 
 ## 엔드포인트
@@ -79,6 +83,5 @@
 
 ## 주요 이슈
 
-- `__main__.py`가 크다(약 1,700줄). 경로 표로 나누는 것까지 했고, 처리 함수를 영역별 파일로 나누는 것은 남았다.
 - 아이콘 디스크 캐시는 정리하지 않는다(파일당 수 KB).
 - 스토어 앱(메모장·터미널)은 실행할 수 없다(앱 식별자로 여는 방식은 없다).
