@@ -1,5 +1,5 @@
 import type { ExternalLink } from "../../api";
-import { openExternalLink } from "../../api";
+import { openExternalLink, openInBrowser } from "../../api";
 
 /** 바깥 링크를 hub에 열어 달라고 하는 함수(앱은 api의 것, 모음 화면·시험은 가짜). */
 export type OpenExternal = (link: ExternalLink) => Promise<void>;
@@ -39,4 +39,17 @@ export function createExternalLink(props: {
     openExternal(props.link, props.href, props.open);
   });
   return anchor;
+}
+
+/**
+ * 앱 창의 지금 화면을 기본 브라우저의 탭으로 연다(메뉴의 "브라우저에서 열기"). 같은 hub 주소라 데이터와 기능이 같다.
+ * 창은 새 탭을 기본 브라우저로 열지 못할 수 있어 hub에 열어 달라고 하고, hub에 닿지 못하면 같은 주소를 새 창으로 열어 본다.
+ */
+export function openPageInBrowser(
+  route: string,
+  open: (route: string) => Promise<void> = openInBrowser,
+): void {
+  open(route).catch(() => {
+    window.open(`${location.origin}/${route}`, "_blank", "noopener,noreferrer");
+  });
 }

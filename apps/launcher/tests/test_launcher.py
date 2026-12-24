@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from launcher import commands, components, shortcuts, ui_build
 from launcher.__main__ import build_parser
-from launcher.components import NOTIFIER, RECORDER, SYNC
+from launcher.components import HUB, NOTIFIER, RECORDER, SYNC
 
 SCRIPTS = Path(sys.executable).parent.resolve()
 
@@ -146,6 +146,14 @@ def test_each_component_checks_its_own_programs_lock() -> None:
 
     assert components.lock_path(RECORDER) == recorder_lock and recorder_lock.name == "recorder.db.lock"
     assert components.lock_path(SYNC) == sync_lock and sync_lock.name == "sync.lock"
+    assert components.lock_path(HUB).name == "hub-8787.lock"  # hub의 기본 포트 lock(창이 여는 주소)
+
+
+def test_the_hub_is_a_supervised_component_like_the_others() -> None:
+    """hub는 창이 아니라 supervisor가 감독하는 상시 구성 요소다 — 로그인 시 supervisor를 띄운다."""
+    assert HUB in components.COMPONENTS
+    assert HUB.autostart_command().endswith("-m hub.supervisor")
+    assert components.WINDOW_MODULE == "desktop"
 
 
 @pytest.mark.parametrize(
@@ -258,11 +266,12 @@ def test_install_registers_every_component_makes_the_shortcut_and_starts_them() 
         RECORDER.run_key_value,
         SYNC.run_key_value,
         NOTIFIER.run_key_value,
+        HUB.run_key_value,
     ]
     assert run_key.enable.call_args_list[1].args[1].endswith("-m sync_agent.supervisor")
     assert run_key.enable.call_args_list[2].args[1].endswith("-m notifier.supervisor")
     create.assert_called_once_with(Path("menu"))
-    assert start.call_count == 3
+    assert start.call_count == 4
 
 
 def test_one_failing_step_does_not_stop_the_rest_and_is_reported() -> None:
@@ -279,7 +288,7 @@ def test_one_failing_step_does_not_stop_the_rest_and_is_reported() -> None:
         ok = commands.install(say)
 
     assert ok is False
-    assert run_key.enable.call_count == 3 and start.call_count == 3  # 화면 빌드가 실패해도 나머지는 했다
+    assert run_key.enable.call_count == 4 and start.call_count == 4  # 화면 빌드가 실패해도 나머지는 했다
     assert any(line.startswith("문제: 화면 빌드") and "Node.js" in line for line in lines)
 
 
@@ -301,7 +310,7 @@ def test_install_collects_a_start_failure_and_keeps_going() -> None:
 
     ok, lines, *_ = _install(start_effect=start)
 
-    assert ok is False and calls == ["recorder", "sync", "notifier"]  # 기록기가 실패해도 나머지는 시작했다
+    assert ok is False and calls == ["recorder", "sync", "notifier", "hub"]  # 기록기가 실패해도 나머지는 시작했다
     assert any(line.startswith("문제: 기록기 시작") for line in lines)
 
 
@@ -331,7 +340,7 @@ def _uninstall(*, stop_result=None, registered=_own_registration, remove=lambda 
     """uninstall을 가짜 의존성으로 돌리고 (성공 여부, 출력 줄, run_key mock)을 돌려준다(창·알림 이름은 conftest의 가짜)."""
     lines: list[str] = []
     result = stop_result or components.StopResult(2, ())
-    by_name = {RECORDER.run_key_value: RECORDER, SYNC.run_key_value: SYNC, NOTIFIER.run_key_value: NOTIFIER}
+    by_name = {component.run_key_value: component for component in components.COMPONENTS}
     with (
         patch("launcher.commands.run_key") as run_key,
         patch("launcher.commands.components.stop", return_value=result),
@@ -352,6 +361,7 @@ def test_uninstall_stops_unregisters_and_keeps_the_data() -> None:
         RECORDER.run_key_value,
         SYNC.run_key_value,
         NOTIFIER.run_key_value,
+        HUB.run_key_value,
     ]
     assert any("지우지 않았어요" in line for line in lines)
 
@@ -391,7 +401,7 @@ def test_uninstall_reports_a_shortcut_it_could_not_delete_and_fails() -> None:
     assert ok is False
     assert any(line.startswith("문제: 시작 메뉴 바로가기 삭제") and "access denied" in line for line in lines)
     assert not any("바로가기를 지웠어요" in line for line in lines)  # 못 지웠는데 지웠다고 하지 않는다
-    assert run_key.disable.call_count == 3  # 하나가 실패해도 나머지는 계속했다
+    assert run_key.disable.call_count == 4  # 하나가 실패해도 나머지는 계속했다
 
 
 def test_uninstall_fails_when_a_process_could_not_be_ended() -> None:
@@ -609,7 +619,7 @@ def test_start_reports_a_program_running_without_its_supervisor() -> None:
 
 def test_stop_reports_failure_and_still_tries_every_component() -> None:
     lines: list[str] = []
-    results = iter([components.StopResult(0, (7,)), components.StopResult(1, ()), components.StopResult(1, ())])
+    results = iter([components.StopResult(0, (7,)), components.StopResult(1, ()), components.StopResult(1, ()), components.StopResult(1, ())])
     with patch("launcher.commands.components.stop", side_effect=lambda component: next(results)):
         ok = commands.stop(lines.append)
 
@@ -789,8 +799,8 @@ def test_install_takes_over_another_folders_registration_and_stops_its_programs(
     ok, lines, stop, order = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor")
 
     assert ok is True
-    assert [call.kwargs["scripts_dir"] for call in stop.call_args_list] == [_OLD_SCRIPTS.resolve()] * 3
-    assert order == ["stop", "stop", "stop", "start", "start", "start"]  # 끈 다음에 띄운다
+    assert [call.kwargs["scripts_dir"] for call in stop.call_args_list] == [_OLD_SCRIPTS.resolve()] * 4
+    assert order == ["stop"] * 4 + ["start"] * 4  # 끈 다음에 띄운다
     assert any("다른 폴더의 설치" in line and "이 폴더로 바꿉니다" in line for line in lines)
     assert any("이전 폴더에서 실행 중이던 것을 껐어요" in line for line in lines)
     assert not any("whatever-log stop" in line for line in lines)  # 사용자에게 시킬 일이 없다
@@ -829,7 +839,7 @@ def test_install_is_quiet_when_the_registration_is_already_this_folders() -> Non
         patch("launcher.commands.components.start", return_value=components.STARTED),
         patch("launcher.commands.ui_build.is_built", return_value=True),
     ):
-        run_key.registered_command.side_effect = lambda name: {RECORDER.run_key_value: RECORDER, SYNC.run_key_value: SYNC, NOTIFIER.run_key_value: NOTIFIER}[name].autostart_command()
+        run_key.registered_command.side_effect = lambda name: {c.run_key_value: c for c in components.COMPONENTS}[name].autostart_command()
         commands.install(lines.append)
 
     assert not any("다른 폴더의 설치" in line for line in lines)
@@ -940,7 +950,7 @@ def test_the_window_error_points_at_the_log_in_the_data_folder_for_a_bundle(tmp_
     ):
         commands.start(lines.append)
 
-    assert any(str(tmp_path / "logs" / "hub-supervisor.log") in line for line in lines)  # 데이터 폴더의 logs/ (개발용 저장소의 apps/desktop/가 아니다)
+    assert any(str(tmp_path / "logs" / "desktop.log") in line for line in lines)  # 데이터 폴더의 logs/ (개발용 저장소의 apps/desktop/가 아니다)
 
 
 # --- 상태 표시: 마지막 확인(박동) ---
@@ -1016,17 +1026,17 @@ def test_uninstall_removes_only_this_installs_address(protocol_registry) -> None
     ],
 )
 def test_opening_an_address_opens_only_the_window_on_that_screen(address, window_args) -> None:
-    """주소는 웹 페이지의 링크로도 열린다 — 창만 열고, 사용자가 멈춰 둔 기록기·에이전트는 켜지 않는다."""
+    """주소는 웹 페이지의 링크로도 열린다 — 창과 창이 여는 hub만 켜고, 사용자가 멈춰 둔 기록기·에이전트는 켜지 않는다."""
     lines: list[str] = []
     with (
-        patch("launcher.commands.components.start") as start_component,
+        patch("launcher.commands.components.start", return_value=components.STARTED) as start_component,
         patch("launcher.commands.ui_build.is_built", return_value=True),
         patch("launcher.commands.subprocess.run") as run,
     ):
         run.return_value.returncode = 0
         assert commands.open_address(lines.append, address) is True
 
-    start_component.assert_not_called()
+    start_component.assert_called_once_with(HUB)
     command = run.call_args.args[0]
     assert command[1:3] == ["-m", "desktop"] and command[3:] == window_args
 

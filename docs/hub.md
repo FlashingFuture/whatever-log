@@ -1,14 +1,16 @@
 # 로컬 API (apps/hub)
 
-화면이 상대하는 유일한 서버다. `127.0.0.1:8787`(`common.ports.HUB_PORT`)에서 `ThreadingHTTPServer`로 돌고, desktop이 창을 열 때 자식 프로세스로
-띄운다(창이 닫히면 끈다). `recorder.db`는 읽기 전용으로 연다. 서버(Cloudflare)를 부르는 곳은 `cloud_adapter.py` 한 파일뿐이다.
+화면이 상대하는 유일한 서버다. `127.0.0.1:8787`(`common.ports.HUB_PORT`)에서 `ThreadingHTTPServer`로 돌고, API와 함께 **빌드된 화면 파일도 낸다** —
+앱 창(desktop)과 브라우저 탭이 같은 주소를 연다. 기록기처럼 로그인 시 자동으로 뜨는 상시 구성 요소이고 `hub.supervisor`가 감독한다(`whatever-log`의 구성 요소 표,
+[install-and-run.md](install-and-run.md)). 쉬는 동안 작업 관리자 수치는 1~2MB, 커밋된 전용 메모리는 25MB쯤이다(`keep_trimmed`). `recorder.db`는 읽기 전용으로 연다. 서버(Cloudflare)를 부르는 곳은 `cloud_adapter.py` 한 파일뿐이다.
 
 ## 구조
 
 | 파일 | 하는 일 |
 | --- | --- |
+| `supervisor.py` | hub를 자식으로 띄우고 죽으면 다시 띄운다(자동 시작 대상) |
 | `__main__.py` | 영역 목록(`AREAS`)과 그것을 모은 핸들러(`_Handler` — 설정 기본값), 전체 경로 표(`_ROUTES` = 영역 표의 합), 공통 입구(`_dispatch`), 접근 로그, 서버 시작 |
-| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도·알림 규칙), `reports`(하루·구간 보고서), `account`(계정·동기화·기기·보고서 메일), `app`(새 버전·바깥 링크) |
+| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도·알림 규칙), `reports`(하루·구간 보고서), `account`(계정·동기화·기기·보고서 메일), `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
 | `http_base.py` | 경로 표의 줄(`Route`), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
 | `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to) |
 | `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
@@ -18,6 +20,7 @@
 | `icons.py` / `site_icons.py` / `memory_cache.py` | exe 아이콘 추출(ctypes)·사이트 아이콘(브라우저 `Favicons`)과 캐시 |
 | `process_launch.py` | 화면에서 바로 실행하기(프로그램 실행·연결한 사이트 열기)의 규칙과 실행 |
 | `external_links.py` | 시스템 브라우저로 열 수 있는 바깥 주소의 고정 목록 |
+| `ui_files.py` | 화면 파일의 규칙: 경로 → dist 안의 파일, 형식, 캐시. "브라우저에서 열기"가 여는 주소(`page_url`) |
 
 새 API는 그 영역 파일의 `ROUTES`에 한 줄과 처리 함수를 더한다. 새 영역은 `routes/`에 파일 하나를 더하고 `__main__`의 `AREAS`에만 더한다 — 핸들러의 부모와 전체 경로 표가 그 목록에서 나온다.
 경로 표의 줄마다 부르는 처리 함수가 핸들러에 있는지는 시험이 본다(`test_main.py`). 설정 칸은 `HandlerBase`에 타입, `__main__._Handler`에 기본값을 함께 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
@@ -37,7 +40,8 @@
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
 | 동기화 | `GET /api/sync/plan`, `POST /api/sync/apply`, `GET /api/sync/status`, `GET /api/devices`, `DELETE /api/devices/<id>` |
 | 메일 | `GET·PUT·DELETE /api/mail/subscription`, `POST /api/mail/subscription/status`, `POST /api/mail/test` |
-| 기타 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/settings`, `POST /api/links/open` |
+| 기타 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/settings`, `POST /api/links/open`, `POST /api/app/open-in-browser` |
+| 화면 파일 | `/api`로 시작하지 않는 모든 `GET`(`/`, `/assets/...`) |
 
 - **`GET /api/daily-reports/<날짜>`는 없으면 작성한다**(지난 60일 ~ 어제, 오늘 00:05 뒤 — `packages/reports`, 알림 에이전트와 먼저 쓴 쪽이 남는다). 그래서 GET이지만
   `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
@@ -46,13 +50,26 @@
 - **`GET /api/period-reports?start&end`**(31일까지)는 그 구간의 하루 보고서를 목표마다 더한다(`reports.period_report`). 없는 날은 위처럼 작성하므로 이것도 쓸 수 있는 GET이다(한 번에 31일까지 — 다른 프로그램이 이 주소를 부를 수 있게 하면 다시 본다).
   오늘과 그 뒤는 세지 않고, 00:05 전이면 어제를 빼고 `waiting`을 싣는다. 틀린 구간은 400, 기록 DB를 못 읽으면 503.
 
+## 화면 파일 (`routes/ui.py`, `ui_files.py`)
+
+- `apps/ui/dist`(번들에서도 같은 자리)의 파일만 낸다. `/`는 `index.html`. dist 밖을 가리키는 경로(`..`·백슬래시·절대 경로)와 없는 파일은 404,
+  화면이 빌드되지 않아 `index.html`이 없으면 `/`는 503.
+- 캐시: 이름에 해시가 붙은 `/assets/`만 1년(`immutable`), 나머지(`index.html` 등)는 `no-cache` — 업데이트 뒤 브라우저가 옛 화면을 들고 있지 않게.
+- 형식은 확장자 표로 직접 정한다(파이썬 `mimetypes`는 Windows 레지스트리에 따라 `.js`를 `text/plain`으로 줘 모듈 스크립트가 거부된다).
+- 프레임 금지(`X-Frame-Options: DENY`, `frame-ancestors 'none'`)와 `nosniff`. CORS 헤더는 붙이지 않는다.
+- 응답의 `Server` 헤더는 `whatever-log-hub`(`common.ports.HUB_SERVER_NAME`)다. 창이 8787에서 답한 것이 hub인지 다른 프로그램인지 이것으로 안다.
+- **브라우저에서 열기**(`POST /api/app/open-in-browser {"route"}`): 앱 창의 지금 화면 주소(`#/...`, 주소에 쓸 수 있는 글자 300자까지)를 받아
+  `http://127.0.0.1:<포트>/<route>`를 기본 브라우저로 연다. 다른 주소는 열지 않는다. 열면 204, 모양이 틀리면 400, 브라우저가 안 열리면 503.
+- 8787을 다른 프로그램이 쓰고 있으면 hub는 바인딩에 실패해 로그를 남기고 끝난다(supervisor가 몇 번 다시 해 본다). 창은 그 사실을 창 안에 알린다(desktop).
+
 각 묶음의 규칙은 [goals.md](goals.md), [account-and-sync.md](account-and-sync.md), [install-and-run.md](install-and-run.md)(업데이트)에 있다.
 
 ## 보호 규칙
 
 - **Host가 로컬이 아니면 403**(모든 요청, DNS 리바인딩 방어).
-- **허용된 Origin은 정확히 일치할 때만**: hub를 띄우는 쪽이 `--allowed-origin`으로 알려 준다(desktop은 자기가 서빙하는 UI의 origin, 따로 띄우면
-  Vite dev server 5173). CORS 응답·preflight·쓰기 검사·아이콘 Referer 검사가 모두 같은 목록을 쓴다. 다른 로컬 웹 서버의 페이지도 읽고 쓰지 못한다.
+- **허용된 Origin은 정확히 일치할 때만**: hub 자신의 주소(`http://127.0.0.1:<포트>`, `http://localhost:<포트>` — `hub_origins`)와 개발용
+  Vite dev server 5173(`--allowed-origin`으로 바꿀 수 있다). CORS 응답·preflight·쓰기 검사·아이콘 Referer 검사가 모두 같은 목록을 쓴다.
+  다른 웹 페이지와 다른 로컬 웹 서버의 페이지는 읽지도 쓰지도 못한다(`test_web_view.py`가 고정한다).
 - **쓰기**(POST·PUT·DELETE): Origin이 허용 목록과 정확히 같아야 한다. 본문이 있는 요청은 `application/json`·32KB 이하·모르는 칸 없음, 본문이 없는
   요청(DELETE, 로그아웃·취소, 실행)은 본문이 있으면 400.
 - **아이콘은 UI 페이지에서 온 요청만**(Referer) 답한다. 아니면 기록 여부와 무관하게 같은 404 — `<img>`로 기록된 프로세스·사이트를 떠보지 못하게.

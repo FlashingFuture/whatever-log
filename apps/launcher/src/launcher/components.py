@@ -1,6 +1,6 @@
-"""launcher가 다루는 백그라운드 구성 요소(기록기, 동기화 에이전트, 알림 에이전트)와 그 프로세스를 찾고·띄우고·끄는 일.
+"""launcher가 다루는 백그라운드 구성 요소(기록기, 동기화 에이전트, 알림 에이전트, 화면 서버 hub)와 그 프로세스를 찾고·띄우고·끄는 일.
 
-세 구성 요소 모두 `supervisor → 실제 프로그램` 두 겹이다. 끌 때는 supervisor를 먼저 꺼야 한다 — 프로그램만 끄면 supervisor가
+네 구성 요소 모두 `supervisor → 실제 프로그램` 두 겹이다. 끌 때는 supervisor를 먼저 꺼야 한다 — 프로그램만 끄면 supervisor가
 크래시로 보고 다시 띄우고, supervisor만 끄면 프로그램이 혼자 남는다.
 
 프로세스는 "이 가상환경의 파이썬으로 `-m <모듈>`을 실행 중인 것"으로 알아본다. 다른 폴더의 설치본이나 같은 이름의 다른 프로그램은
@@ -45,7 +45,9 @@ class Component:
 RECORDER = Component("recorder", "기록기", "recorder.supervisor", "recorder", "WhateverLogRecorder")
 SYNC = Component("sync", "동기화 에이전트", "sync_agent.supervisor", "sync_agent", "WhateverLogSync")
 NOTIFIER = Component("notifier", "알림 에이전트", "notifier.supervisor", "notifier", "WhateverLogNotifier")
-COMPONENTS = (RECORDER, SYNC, NOTIFIER)
+#: 화면(앱 창·브라우저 탭)이 여는 주소에서 늘 응답하는 hub. 창을 열 때는 백그라운드를 켜지 않는 경우(알림을 누름)에도 이것만은 켠다.
+HUB = Component("hub", "화면 서버", "hub.supervisor", "hub", "WhateverLogHub")
+COMPONENTS = (RECORDER, SYNC, NOTIFIER, HUB)
 
 
 # 값을 따로 받는 파이썬 옵션(`-X utf8`, `-W ignore`처럼 다음 인자가 그 값이다). 이 값을 `-m`으로 오해하지 않으려고 건너뛴다.
@@ -121,6 +123,8 @@ def lock_path(component: Component) -> Path:
         from sync_agent.__main__ import DEFAULT_LOCK_PATH
     elif component is NOTIFIER:
         from notifier.__main__ import DEFAULT_LOCK_PATH
+    elif component is HUB:
+        from hub.__main__ import DEFAULT_LOCK_PATH
     else:
         from recorder.__main__ import DEFAULT_LOCK_PATH
     return DEFAULT_LOCK_PATH
@@ -220,19 +224,15 @@ class StopResult:
         return not self.survivors
 
 
-#: 창(desktop)과 창이 감독하는 hub의 모듈. 백그라운드 구성 요소가 아니라 `stop`은 끄지 않지만, 앱을 지울 때는 꺼야 한다(hub가 DB를 열고 있다).
-WINDOW_MODULES = ("desktop", "hub")
+#: 창(desktop)의 모듈. 백그라운드 구성 요소가 아니라 `stop`은 끄지 않지만, 앱을 지우거나 업데이트할 때는 꺼야 한다(설치 폴더의 파일을 잡고 있다).
+WINDOW_MODULE = "desktop"
 
 
 def stop_window() -> StopResult:
-    """이 설치본의 창과 hub를 끈다. 창을 먼저 끈다 — hub만 끄면 창이 감독하다 다시 띄운다."""
-    left: list[psutil.Process] = []
-    total = 0
-    for module in WINDOW_MODULES:
-        processes = find_processes(module)
-        total += len(processes)
-        left += _terminate(processes)
-    return StopResult(total - len(left), tuple(sorted({process.pid for process in left})))
+    """이 설치본의 창을 끈다."""
+    processes = find_processes(WINDOW_MODULE)
+    left = _terminate(processes)
+    return StopResult(len(processes) - len(left), tuple(sorted({process.pid for process in left})))
 
 
 def stop(component: Component, *, scripts_dir: Path | None = None) -> StopResult:

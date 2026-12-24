@@ -25,6 +25,7 @@ Windows에서 어떤 프로그램·사이트를 얼마나 썼는지 기록하고
 
 1. [Releases](https://github.com/FlashingFuture/whatever-log/releases)에서 `whatever-log-<버전>-setup.exe`를 받아 실행합니다. 관리자 권한과 파이썬은 필요 없습니다.
 2. 시작 메뉴의 **whatever.log**를 엽니다. 기록은 로그인할 때 자동으로 시작됩니다.
+   같은 화면을 브라우저에서 `http://127.0.0.1:8787`로도 볼 수 있습니다(이 PC 안에서만 열립니다 — 앱 메뉴의 "브라우저에서 열기").
 
 - **업데이트**: 새 버전 알림의 "받기"로 받은 setup을 실행합니다. 데이터(`%LOCALAPPDATA%\whatever.log`)는 그대로 이어집니다.
 - **제거**: "설정 → 앱"에서 whatever.log를 제거합니다. 데이터를 지울지는 그때 고릅니다(기본은 남김).

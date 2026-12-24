@@ -234,7 +234,6 @@ version = "0.1.0"
 source = { editable = "apps/desktop" }
 dependencies = [
     { name = "common" },
-    { name = "hub" },
     { name = "pywebview" },
     { name = "supervision" },
 ]
@@ -247,7 +246,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "common", editable = "packages/common" },
-    { name = "hub", editable = "apps/hub" },
     { name = "pywebview", specifier = ">=5.4" },
     { name = "supervision", editable = "packages/supervision" },
 ]
@@ -416,6 +414,7 @@ source = { editable = "apps/launcher" }
 dependencies = [
     { name = "common" },
     { name = "desktop" },
+    { name = "hub" },
     { name = "notifier" },
     { name = "psutil" },
     { name = "recorder" },
@@ -432,6 +431,7 @@ dev = [
 requires-dist = [
     { name = "common", editable = "packages/common" },
     { name = "desktop", editable = "apps/desktop" },
+    { name = "hub", editable = "apps/hub" },
     { name = "notifier", editable = "apps/notifier" },
     { name = "psutil", specifier = ">=6.1.0" },
     { name = "recorder", editable = "apps/recorder" },

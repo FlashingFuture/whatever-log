@@ -8,6 +8,7 @@ export {
   fetchAccount,
   logout,
   openExternalLink,
+  openInBrowser,
   startLogin,
 } from "./account";
 export { isSiteTrackingBrowser } from "./browsers";

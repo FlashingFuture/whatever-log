@@ -8,9 +8,9 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | 위치 | 하는 일 | 문서 |
 | --- | --- | --- |
 | `apps/recorder` | 15초마다 활성 창·창 목록·입력 여부·사이트를 `recorder.db`에 쓴다 | [recorder.md](recorder.md) |
-| `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 준다 | [hub.md](hub.md) |
+| `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 주고, 빌드된 화면 파일도 낸다(상시 구성 요소) | [hub.md](hub.md) |
 | `apps/ui` | 화면(Vite + TypeScript, 프레임워크 없음) | [ui.md](ui.md) |
-| `apps/desktop` | 화면을 네이티브 창(pywebview)으로 띄우고, 창이 떠 있는 동안 hub를 자식 프로세스로 감독한다 | [install-and-run.md](install-and-run.md) |
+| `apps/desktop` | hub가 내는 화면을 네이티브 창(pywebview)으로 연다(창 하나·아이콘) | [install-and-run.md](install-and-run.md) |
 | `apps/notifier` | 알림 규칙을 1분마다 확인해 Windows 알림을 띄우고, 정한 시각에 어제 보고서를 작성해 "준비됐다" 알림을 띄운다 | [goals.md](goals.md) |
 | `apps/sync` | 로그인한 사용자의 목표·달성 분을 5분마다 서버와 맞춘다 | [account-and-sync.md](account-and-sync.md) |
 | `apps/launcher` | `whatever-log` 명령: 설치·시작·종료·상태·데이터 가져오기 | [install-and-run.md](install-and-run.md) |

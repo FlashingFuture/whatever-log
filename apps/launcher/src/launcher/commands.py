@@ -202,7 +202,7 @@ def _remove_shortcut(label: str, directory: Callable[[], Path], say: Say, proble
 
 
 def uninstall(say: Say, *, dry_run: bool = False, remove_data: bool = False) -> bool:
-    """앱을 지우기 전 정리: 실행 중인 것(백그라운드 구성 요소, 창과 hub)을 끄고 이 설치본이 설치 폴더 밖에 남긴 등록을 지운다
+    """앱을 지우기 전 정리: 실행 중인 것(백그라운드 구성 요소와 창)을 끄고 이 설치본이 설치 폴더 밖에 남긴 등록을 지운다
     (목록은 docs/install-and-run.md의 "설치 폴더 밖에 남기는 것"). 설치 폴더 자체는 지우지 않는다(설치 프로그램이나 사용자가 지운다).
 
     기록·목표 같은 데이터와 로그인 정보는 기본으로 남긴다. remove_data면 그것까지 지운다 — 로그인 정보는 서버 토큰 폐기를 시도하고 지운다.
@@ -357,19 +357,20 @@ def _install_command() -> str:
 
 def _desktop_log() -> Path:
     """창(desktop)의 로그 파일 위치. 번들에서는 사용자 데이터 폴더의 logs/, 개발용 저장소에서는 apps/desktop/ 안이다(common.paths와 같은 규칙)."""
-    return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "hub-supervisor.log", subdir="logs")
+    return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "desktop.log", subdir="logs")
 
 
 def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE, background: bool = True) -> bool:
-    """꺼져 있는 백그라운드 구성 요소를 띄우고(background), 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
+    """꺼져 있는 백그라운드 구성 요소를 띄우고(background — 아니어도 창을 열면 hub는 띄운다), 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
 
     이미 창이 떠 있으면 창(desktop)이 그 창을 앞으로 가져와 route로 옮기고 바로 끝난다(창은 하나만). 화면이 빌드되어 있지 않거나 창이 오류로 끝나면
     그 사실과 복구 방법을 알린다 — 콘솔이 없으면 대화 상자로.
     """
     problems: list[str] = []
-    if background:
-        for component in COMPONENTS:
-            _report_start(component, say, problems)
+    # 창은 hub의 주소를 연다 — 백그라운드를 켜지 않을 때(알림을 누름)도 hub만은 켠다. hub는 기록을 하지 않고 읽기만 한다.
+    to_start = COMPONENTS if background else (components.HUB,) if open_window else ()
+    for component in to_start:
+        _report_start(component, say, problems)
     if open_window:
         if not ui_build.is_built():
             if paths.bundle_info() is not None:
@@ -394,15 +395,16 @@ def open_address(say: Say, address: str) -> bool:
 
     백그라운드 구성 요소(기록기·동기화·알림)는 켜지 않는다 — 이 주소는 웹 페이지의 링크로도 열 수 있어서, 켜면 사용자가 `stop`으로 멈춰 둔 기록을
     밖에서 다시 켤 수 있다. 알림을 누른 경우에는 알림 에이전트가 이미 떠 있고, 백그라운드를 켜는 길은 시작 메뉴(`start`)와 자동 시작뿐이다.
+    창이 여는 hub만은 켠다(기록하지 않고 읽기만 한다).
     """
     return start(say, route=route_from_url(address), background=False)
 
 
 def stop(say: Say, *, with_window: bool = False) -> bool:
-    """백그라운드 구성 요소(기록기, 동기화·알림 에이전트)를 끈다. 다 껐으면 True.
+    """백그라운드 구성 요소(기록기, 동기화·알림 에이전트, 화면 서버 hub)를 끈다. 다 껐으면 True.
 
-    열려 있는 창은 보통 그대로 둔다(창을 닫으면 hub도 함께 끝난다). with_window면 창과 hub도 끈다 — 설치 프로그램이 업데이트로 파일을
-    덮어쓰기 전에 부른다(떠 있는 프로세스가 설치 폴더의 파일을 잡고 있으면 덮어쓰지 못한다).
+    열려 있는 창은 보통 그대로 둔다(hub가 꺼졌으니 다시 켤 때까지 화면은 내용을 불러오지 못한다). with_window면 창도 끈다 — 설치 프로그램이
+    업데이트로 파일을 덮어쓰기 전에 부른다(떠 있는 프로세스가 설치 폴더의 파일을 잡고 있으면 덮어쓰지 못한다).
     """
     ok = True
     for component in COMPONENTS:
