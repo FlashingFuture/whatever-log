@@ -24,6 +24,7 @@ import {
   savedText,
 } from "../../lib/mailSubscription";
 import { createButton } from "../common/Button";
+import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
@@ -504,39 +505,12 @@ export function createReportMailSettings(): ReportMailSettings {
     /** 되돌리기 어려운 동작으로 칠할지(기본 true). */
     danger?: boolean;
   }): void {
-    const content = document.createElement("div");
-    content.className = styles.confirm;
     const startedScene = scene + 1; // 아래 openScene이 이 장면의 번호를 이 값으로 올린다
-    const error = paragraph("", styles.error);
-    error.hidden = true;
-    error.setAttribute("role", "alert");
-    const confirm = createButton({
-      variant: options.danger === false ? "default" : "danger",
-      label: options.confirmLabel,
-      onClick: (button) => {
-        button.disabled = true;
-        options
-          .onConfirm()
-          .then(() => done(startedScene))
-          .catch((failure: unknown) => {
-            error.hidden = false;
-            error.textContent = message(failure);
-            button.disabled = false;
-          });
-      },
+    const content = createConfirmScene({
+      ...options,
+      onDone: () => done(startedScene),
+      onCancel: () => modal.close(),
     });
-    const actions = document.createElement("div");
-    actions.className = styles.confirmActions;
-    actions.append(
-      createButton({ label: "취소", onClick: () => modal.close() }),
-      confirm,
-    );
-    content.append(
-      paragraph(options.question, styles.question),
-      paragraph(options.detail, styles.hint),
-      error,
-      actions,
-    );
     openScene({ title: options.title, content });
   }
 

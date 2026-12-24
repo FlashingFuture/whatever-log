@@ -4,6 +4,7 @@ import {
   createButton,
   createButtonGroup,
 } from "../../components/common/Button";
+import { createConfirmScene } from "../../components/common/ConfirmScene";
 import { createDashboard } from "../../components/common/Dashboard";
 import { createIcon, type IconName } from "../../components/common/Icon";
 import { createIconButton } from "../../components/common/IconButton";
@@ -250,6 +251,44 @@ export const COMMON: CatalogEntry[] = [
             message: "hub에 닿지 못했어요.",
             onRetry: noop,
           }),
+      },
+    ],
+  },
+  {
+    id: "confirm-scene",
+    title: '확인 장면 — 모달의 "정말 할까요" (ConfirmScene)',
+    states: [
+      {
+        name: "지우기(되돌릴 수 없음)",
+        render: () =>
+          sized(
+            "420px",
+            createConfirmScene({
+              question: "이 알림을 삭제하시겠습니까?",
+              detail: "평일 21:00 · 오늘 목표의 80%에 못 미치면",
+              onConfirm: () => Promise.resolve(),
+              onDone: noop,
+              onCancel: noop,
+            }),
+          ),
+      },
+      {
+        name: "옮기기(되돌릴 수 있음)",
+        render: () =>
+          sized(
+            "420px",
+            createConfirmScene({
+              question:
+                "그사이 다른 목표의 보고서를 신청했어요. 이 목표로 옮길까요?",
+              detail:
+                "보고서는 한 목표만 받을 수 있어요. 옮기면 그 목표의 보고서는 더 오지 않아요.",
+              confirmLabel: "옮기기",
+              danger: false,
+              onConfirm: () => Promise.resolve(),
+              onDone: noop,
+              onCancel: noop,
+            }),
+          ),
       },
     ],
   },

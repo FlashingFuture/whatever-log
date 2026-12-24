@@ -398,6 +398,55 @@ test.describe("보고서 메일", () => {
     expect(hub.requests).toContain("DELETE /api/mail/subscription");
   });
 
+  test("그만 받기가 실패하면 사유를 보이고, 다시 누르면 사유를 숨기고 기다린다", async ({
+    page,
+  }) => {
+    const state = signedIn();
+    state.mail.subscription = subscription();
+    const hub = await open(page, state);
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    // 첫 요청은 hub에 닿지 못하고, 다시 누른 요청은 붙잡아 두었다가 보낸다(나중에 붙인 route가 먼저 받는다).
+    let attempts = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // 그만 받기는 주소에 로그인(email·session)을 쿼리로 붙여 보낸다 — glob은 쿼리가 붙은 주소와 맞지 않아 경로로 고른다.
+    const isSubscription = (url: URL) =>
+      url.pathname === "/api/mail/subscription";
+    await page.route(isSubscription, async (route) => {
+      if (route.request().method() !== "DELETE") {
+        await route.fallback();
+        return;
+      }
+      attempts += 1;
+      if (attempts === 1) {
+        await route.abort("connectionrefused");
+        return;
+      }
+      await held;
+      await route.fallback();
+    });
+
+    await mail.getByRole("button", { name: "보고서 그만 받기" }).click();
+    const dialog = page.getByRole("dialog", { name: "보고서 메일" });
+    const confirm = dialog.getByRole("button", { name: "그만 받기" });
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(confirm).toBeEnabled();
+    // 잠그는 동안 빠졌던 포커스가 돌아와, 키보드로 바로 다시 누를 수 있다.
+    await expect(confirm).toBeFocused();
+
+    await confirm.click();
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByRole("alert")).toBeHidden();
+    release();
+
+    await expect(dialog).toBeHidden();
+    await expect(mail).toContainText("신청한 보고서 메일이 없어요.");
+    expect(hub.state.mail.subscription).toBeNull();
+  });
+
   test("로그인하면 다시 불러와 신청할 수 있게 된다", async ({ page }) => {
     const state = defaultState();
     const hub = await open(page, state);
