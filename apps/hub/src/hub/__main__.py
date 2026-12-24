@@ -42,7 +42,7 @@ from hub.account_service import (
 )
 from hub.cloud_adapter import create_cloud_port
 from hub.external_links import open_link
-from hub.http_base import DEFAULT_ALLOWED_ORIGINS, Route, logger
+from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, logger
 from hub.icons import IconStore
 from hub.process_launch import (
     HiddenLaunchStore,
@@ -51,7 +51,6 @@ from hub.process_launch import (
     start_program,
     start_site,
 )
-from hub.routes import account, app, goals, launch, reports, usage
 from hub.routes.account import AccountRoutes
 from hub.routes.app import AppRoutes
 from hub.routes.goals import GoalRoutes
@@ -116,9 +115,13 @@ def loggable_path(path: str) -> str:
     return path if path.startswith("/api/") and path.count("/") <= 3 else "/other"
 
 
-# 경로 → 처리 함수. 영역마다 자기 표를 가진다(hub/routes/*.py) — 전체 일치로 비교하고 경로끼리 겹치지 않아 순서는 상관없다.
-# 새 영역은 파일 하나를 더하고 여기와 `_Handler`의 부모에 잇는다. 예상 못 한 예외는 _dispatch가 500으로 답한다.
-_ROUTES: tuple[Route, ...] = usage.ROUTES + launch.ROUTES + goals.ROUTES + reports.ROUTES + account.ROUTES + app.ROUTES
+# hub API의 영역들. 새 영역은 hub/routes/에 파일 하나(처리 함수 + 클래스의 ROUTES)를 만들고 **여기에만** 더한다 —
+# 핸들러의 부모와 전체 경로 표가 모두 이 목록에서 나온다(한쪽만 잇다가 404나 500이 되지 않게).
+AREAS: tuple[type[HandlerBase], ...] = (UsageRoutes, LaunchRoutes, GoalRoutes, ReportRoutes, AccountRoutes, AppRoutes)
+
+# 경로 → 처리 함수(영역 표의 합). 전체 일치로 비교하고 경로끼리 겹치지 않아 순서는 상관없다. 예상 못 한 예외는 _dispatch가 500으로 답한다.
+# 영역의 표는 그 클래스에 직접 적힌 것만 읽는다(표를 빠뜨린 영역은 불러올 때 KeyError로 멈춘다).
+_ROUTES: tuple[Route, ...] = tuple(route for area in AREAS for route in area.__dict__["ROUTES"])
 
 
 def _find_route(method: str, path: str) -> tuple[Route | None, re.Match[str] | None]:
@@ -129,7 +132,7 @@ def _find_route(method: str, path: str) -> tuple[Route | None, re.Match[str] | N
     return None, None
 
 
-class _Handler(UsageRoutes, LaunchRoutes, GoalRoutes, ReportRoutes, AccountRoutes, AppRoutes):
+class _Handler(*AREAS):
     """/api/* 요청을 집계 함수로 넘기고 JSON으로 응답한다."""
 
     # 요청을 읽는 소켓의 제한 시간. 본문을 끝까지 보내지 않고 연결만 열어 두는 클라이언트가 처리 스레드를

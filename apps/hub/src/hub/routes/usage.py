@@ -1,9 +1,10 @@
 """hub API: 사용량·아이콘·기록된 대상(프로세스·사이트) — `/api/usage`·`/api/processes`·`/api/sites`·`/api/browsers`·`/api/icons`·`/api/site-icons`·`/api/tracked-sites`.
 
-경로 표(`ROUTES`)와 처리 함수(`UsageRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `UsageRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
 import re
 import sqlite3
+from typing import ClassVar
 from urllib.parse import parse_qs, unquote
 
 from aggregation.range import (
@@ -281,18 +282,17 @@ class UsageRoutes(HandlerBase):
         self.end_headers()
         self.wfile.write(png)
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 사용량: 전체 집계(요약 포함), 한 프로세스의 칸별 집계, 한 브라우저의 사이트별 집계, 사이트를 기록하는 브라우저 목록
-    Route("GET", exact("/api/usage"), lambda h, m, q: h._get_usage(q)),
-    Route("GET", re.compile(r"/api/processes/(.*)/usage", re.DOTALL), lambda h, m, q: h._get_process_usage(unquote(m[1]), q)),
-    Route("GET", exact("/api/sites"), lambda h, m, q: h._get_site_usage(q)),
-    Route("GET", exact("/api/browsers"), lambda h, m, q: h._get_browsers()),
-    # 아이콘 PNG(프로세스·사이트)
-    Route("GET", rest_of("/api/icons/"), lambda h, m, q: h._get_icon(unquote(m[1]))),
-    Route("GET", rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
-    # 목표에 연결할 수 있는(기록된) 프로세스·사이트
-    Route("GET", exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
-    Route("GET", exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 사용량: 전체 집계(요약 포함), 한 프로세스의 칸별 집계, 한 브라우저의 사이트별 집계, 사이트를 기록하는 브라우저 목록
+        Route("GET", exact("/api/usage"), lambda h, m, q: h._get_usage(q)),
+        Route("GET", re.compile(r"/api/processes/(.*)/usage", re.DOTALL), lambda h, m, q: h._get_process_usage(unquote(m[1]), q)),
+        Route("GET", exact("/api/sites"), lambda h, m, q: h._get_site_usage(q)),
+        Route("GET", exact("/api/browsers"), lambda h, m, q: h._get_browsers()),
+        # 아이콘 PNG(프로세스·사이트)
+        Route("GET", rest_of("/api/icons/"), lambda h, m, q: h._get_icon(unquote(m[1]))),
+        Route("GET", rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
+        # 목표에 연결할 수 있는(기록된) 프로세스·사이트
+        Route("GET", exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
+        Route("GET", exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
+    )

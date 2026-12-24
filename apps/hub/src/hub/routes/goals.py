@@ -1,10 +1,11 @@
 """hub API: 목표·달성도·알림 규칙·옛 보고서 일정 — `/api/goals`·`/api/goals/progress`·`/api/goals/all-devices`·`/api/alerts`·`/api/goals/<id>/alerts`·`/report-schedule`.
 
-경로 표(`ROUTES`)와 처리 함수(`GoalRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `GoalRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
 import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from typing import ClassVar
 from urllib.parse import parse_qs
 
 from aggregation.range import (
@@ -394,24 +395,23 @@ class GoalRoutes(HandlerBase):
             return
         self._send_empty(204)
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 목표와 달성도
-    Route("GET", exact("/api/goals"), lambda h, m, q: h._get_goals()),
-    Route("POST", exact("/api/goals"), lambda h, m, q: h._write_goal(None)),
-    Route("PUT", _GOAL_PATH, lambda h, m, q: h._write_goal(int(m[1]))),
-    Route("DELETE", _GOAL_PATH, lambda h, m, q: h._delete_goal(int(m[1]))),
-    Route("GET", exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
-    Route("GET", exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
-    # 목표의 알림 규칙과 보고서 일정
-    Route("GET", exact("/api/alerts"), lambda h, m, q: h._get_all_alerts()),
-    Route("GET", exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
-    Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
-    Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
-    Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
-    Route("DELETE", _ALERT_PATH, lambda h, m, q: h._delete_alert(int(m[1]), int(m[2]))),
-    Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1]))),
-    Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
-    Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 목표와 달성도
+        Route("GET", exact("/api/goals"), lambda h, m, q: h._get_goals()),
+        Route("POST", exact("/api/goals"), lambda h, m, q: h._write_goal(None)),
+        Route("PUT", _GOAL_PATH, lambda h, m, q: h._write_goal(int(m[1]))),
+        Route("DELETE", _GOAL_PATH, lambda h, m, q: h._delete_goal(int(m[1]))),
+        Route("GET", exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
+        Route("GET", exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
+        # 목표의 알림 규칙과 보고서 일정
+        Route("GET", exact("/api/alerts"), lambda h, m, q: h._get_all_alerts()),
+        Route("GET", exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
+        Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
+        Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
+        Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
+        Route("DELETE", _ALERT_PATH, lambda h, m, q: h._delete_alert(int(m[1]), int(m[2]))),
+        Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1]))),
+        Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
+        Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
+    )

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from aggregation.range import (
@@ -71,7 +72,8 @@ class Route:
 
     method: str
     path: re.Pattern[str]
-    handle: Callable[["HandlerBase", re.Match[str], str], None]
+    # 받는 것은 영역들을 모은 핸들러(`__main__._Handler`)다 — 처리 함수가 영역 클래스의 메서드라 HandlerBase로는 적을 수 없다.
+    handle: Callable[[Any, re.Match[str], str], None]
 
 
 def exact(path: str) -> re.Pattern[str]:
@@ -85,6 +87,9 @@ def rest_of(prefix: str) -> re.Pattern[str]:
 
 class HandlerBase(BaseHTTPRequestHandler):
     """hub 핸들러의 공통 바탕(응답·검사·공용 읽기). 설정 값은 `__main__._Handler`가 채운다."""
+
+    # 설정 칸: 여기에는 타입만, **기본값은 `__main__._Handler`**에 둔다(영역 파일이 `__main__`을 불러오지 않게).
+    # 새 설정은 두 곳에 함께 더한다 — 기본값을 빠뜨리면 처음 쓰는 요청에서 AttributeError(500)가 난다.
 
     db_path: Path
     goals_db_path: Path

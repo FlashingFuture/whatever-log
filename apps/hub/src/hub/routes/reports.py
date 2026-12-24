@@ -1,9 +1,10 @@
 """hub API: 하루·구간 보고서와 회고, 하루 보고서 알림 설정 — `/api/daily-report/settings`·`/api/daily-reports/<날짜>`·`/reflection`·`/api/period-reports`.
 
-경로 표(`ROUTES`)와 처리 함수(`ReportRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `ReportRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
 import re
 import sqlite3
+from typing import ClassVar
 from urllib.parse import parse_qs, unquote
 
 from goals import (
@@ -140,14 +141,13 @@ class ReportRoutes(HandlerBase):
             return
         self._send_json(200, {"reflection": saved.reflection, "reflection_updated_at": saved.reflection_updated_at})
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 하루 보고서: 앱 전체의 알림 설정, 그날의 보고서(없으면 작성), 회고
-    Route("GET", exact("/api/daily-report/settings"), lambda h, m, q: h._get_report_settings()),
-    Route("PUT", exact("/api/daily-report/settings"), lambda h, m, q: h._write_report_settings()),
-    Route("GET", _DAILY_REPORT_PATH, lambda h, m, q: h._get_daily_report(m[1])),
-    # 구간(주·월) 보고서: 구간 안의 하루 보고서를 합친다(저장하지 않는다 — packages/reports)
-    Route("GET", exact("/api/period-reports"), lambda h, m, q: h._get_period_report(q)),
-    Route("PUT", _REFLECTION_PATH, lambda h, m, q: h._write_reflection(m[1])),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 하루 보고서: 앱 전체의 알림 설정, 그날의 보고서(없으면 작성), 회고
+        Route("GET", exact("/api/daily-report/settings"), lambda h, m, q: h._get_report_settings()),
+        Route("PUT", exact("/api/daily-report/settings"), lambda h, m, q: h._write_report_settings()),
+        Route("GET", _DAILY_REPORT_PATH, lambda h, m, q: h._get_daily_report(m[1])),
+        # 구간(주·월) 보고서: 구간 안의 하루 보고서를 합친다(저장하지 않는다 — packages/reports)
+        Route("GET", exact("/api/period-reports"), lambda h, m, q: h._get_period_report(q)),
+        Route("PUT", _REFLECTION_PATH, lambda h, m, q: h._write_reflection(m[1])),
+    )

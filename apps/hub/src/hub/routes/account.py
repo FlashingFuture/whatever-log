@@ -1,10 +1,11 @@
 """hub API: 계정(로그인·로그아웃·삭제)·목표 동기화·기기·보고서 메일 — 서버를 부르는 것은 `cloud_adapter`(계정 서비스) 뒤에 있다.
 
-경로 표(`ROUTES`)와 처리 함수(`AccountRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `AccountRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
 import re
 import sqlite3
 from datetime import UTC, datetime
+from typing import ClassVar
 from urllib.parse import parse_qs
 
 from common import api_error
@@ -382,25 +383,24 @@ class AccountRoutes(HandlerBase):
         """계정 기능을 쓸 수 없는 환경(cloud 없음)의 요청에 503."""
         self._send_error(503, api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없습니다.")
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 계정(로그인·로그아웃·삭제)
-    Route("GET", exact("/api/account"), lambda h, m, q: h._send_account(200)),
-    Route("POST", exact("/api/account/login"), lambda h, m, q: h._start_login()),
-    Route("DELETE", exact("/api/account/login"), lambda h, m, q: h._cancel_login()),
-    Route("POST", exact("/api/account/logout"), lambda h, m, q: h._logout()),
-    Route("POST", exact("/api/account/delete"), lambda h, m, q: h._delete_account()),
-    # 목표 동기화와 기기
-    Route("GET", exact("/api/sync/plan"), lambda h, m, q: h._get_sync_plan()),
-    Route("POST", exact("/api/sync/apply"), lambda h, m, q: h._apply_sync()),
-    Route("GET", exact("/api/sync/status"), lambda h, m, q: h._get_sync_status()),
-    Route("GET", exact("/api/devices"), lambda h, m, q: h._get_devices()),
-    Route("DELETE", _DEVICE_PATH, lambda h, m, q: h._delete_device(m[1], q)),
-    # 보고서 메일 구독
-    Route("GET", exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription()),
-    Route("PUT", exact("/api/mail/subscription"), lambda h, m, q: h._put_mail_subscription()),
-    Route("DELETE", exact("/api/mail/subscription"), lambda h, m, q: h._delete_mail_subscription(q)),
-    Route("POST", exact("/api/mail/subscription/status"), lambda h, m, q: h._set_mail_status()),
-    Route("POST", exact("/api/mail/test"), lambda h, m, q: h._send_test_mail()),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 계정(로그인·로그아웃·삭제)
+        Route("GET", exact("/api/account"), lambda h, m, q: h._send_account(200)),
+        Route("POST", exact("/api/account/login"), lambda h, m, q: h._start_login()),
+        Route("DELETE", exact("/api/account/login"), lambda h, m, q: h._cancel_login()),
+        Route("POST", exact("/api/account/logout"), lambda h, m, q: h._logout()),
+        Route("POST", exact("/api/account/delete"), lambda h, m, q: h._delete_account()),
+        # 목표 동기화와 기기
+        Route("GET", exact("/api/sync/plan"), lambda h, m, q: h._get_sync_plan()),
+        Route("POST", exact("/api/sync/apply"), lambda h, m, q: h._apply_sync()),
+        Route("GET", exact("/api/sync/status"), lambda h, m, q: h._get_sync_status()),
+        Route("GET", exact("/api/devices"), lambda h, m, q: h._get_devices()),
+        Route("DELETE", _DEVICE_PATH, lambda h, m, q: h._delete_device(m[1], q)),
+        # 보고서 메일 구독
+        Route("GET", exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription()),
+        Route("PUT", exact("/api/mail/subscription"), lambda h, m, q: h._put_mail_subscription()),
+        Route("DELETE", exact("/api/mail/subscription"), lambda h, m, q: h._delete_mail_subscription(q)),
+        Route("POST", exact("/api/mail/subscription/status"), lambda h, m, q: h._set_mail_status()),
+        Route("POST", exact("/api/mail/test"), lambda h, m, q: h._send_test_mail()),
+    )

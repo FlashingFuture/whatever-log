@@ -1,7 +1,9 @@
 """hub API: 새 버전 확인과 바깥 링크 열기 — `/api/update`·`/api/update/check`·`/api/update/settings`·`/api/links/open`.
 
-경로 표(`ROUTES`)와 처리 함수(`AppRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `AppRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
+
+from typing import ClassVar
 
 from common import api_error
 from common.updates import UpdateSettingsFailed
@@ -78,12 +80,11 @@ class AppRoutes(HandlerBase):
         else:
             self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 새 버전 알림과 바깥 링크 열기
-    Route("GET", exact("/api/update"), lambda h, m, q: h._send_json(200, h.update_checker.state())),
-    Route("POST", exact("/api/update/check"), lambda h, m, q: h._check_update()),
-    Route("POST", exact("/api/update/settings"), lambda h, m, q: h._set_update_settings()),
-    Route("POST", exact("/api/links/open"), lambda h, m, q: h._open_link()),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 새 버전 알림과 바깥 링크 열기
+        Route("GET", exact("/api/update"), lambda h, m, q: h._send_json(200, h.update_checker.state())),
+        Route("POST", exact("/api/update/check"), lambda h, m, q: h._check_update()),
+        Route("POST", exact("/api/update/settings"), lambda h, m, q: h._set_update_settings()),
+        Route("POST", exact("/api/links/open"), lambda h, m, q: h._open_link()),
+    )

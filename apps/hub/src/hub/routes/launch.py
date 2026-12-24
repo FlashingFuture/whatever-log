@@ -1,9 +1,10 @@
 """hub API: 화면에서 바로 실행하기와 연결한 사이트 열기 — `/api/processes/launchable`·`/api/processes/<이름>/launch`·`/launch-visibility`·`/api/sites/open`.
 
-경로 표(`ROUTES`)와 처리 함수(`LaunchRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
+처리 함수와 경로 표(클래스의 `ROUTES`) — `LaunchRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
 import re
 import sqlite3
+from typing import ClassVar
 from urllib.parse import unquote
 
 from common import api_error
@@ -133,17 +134,16 @@ class LaunchRoutes(HandlerBase):
         logger.info("화면의 요청으로 사이트를 열었습니다.")  # 도메인은 남기지 않는다(로그에 방문 기록을 남기지 않게)
         self._send_empty(204)
 
-
-# 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다.
-ROUTES: tuple[Route, ...] = (
-    # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
-    Route("GET", exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
-    Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
-    Route(
-        "POST",
-        re.compile(r"/api/processes/(.*)/launch-visibility", re.DOTALL),
-        lambda h, m, q: h._set_launch_visibility(unquote(m[1])),
-    ),
-    # 목표에 연결한 사이트를 그 브라우저로 열기(브라우저 이름과 도메인만 받는다 — 연결한 것만 연다)
-    Route("POST", exact("/api/sites/open"), lambda h, m, q: h._open_site()),
-)
+    # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
+    ROUTES: ClassVar[tuple[Route, ...]] = (
+        # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
+        Route("GET", exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
+        Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
+        Route(
+            "POST",
+            re.compile(r"/api/processes/(.*)/launch-visibility", re.DOTALL),
+            lambda h, m, q: h._set_launch_visibility(unquote(m[1])),
+        ),
+        # 목표에 연결한 사이트를 그 브라우저로 열기(브라우저 이름과 도메인만 받는다 — 연결한 것만 연다)
+        Route("POST", exact("/api/sites/open"), lambda h, m, q: h._open_site()),
+    )

@@ -450,3 +450,31 @@ def test_a_write_refused_before_its_body_is_read_still_gets_its_answer(running_s
                 received += chunk
 
         assert received.startswith(b"HTTP/1.0 403")
+
+
+def test_every_route_calls_handlers_the_handler_has() -> None:
+    """경로 표의 줄마다, 그 줄이 부르는 처리 함수·설정이 영역들을 모은 핸들러에 있다(영역을 빠뜨리거나 이름을 틀리면 요청 때 500이 된다)."""
+    import dis
+
+    from hub.__main__ import _ROUTES, AREAS
+
+    assert len(_ROUTES) == sum(len(area.__dict__["ROUTES"]) for area in AREAS)
+    for route in _ROUTES:
+        # 람다가 핸들러(첫 인자 h)에서 바로 꺼내는 이름들(h.<이름>)
+        instructions = list(dis.get_instructions(route.handle))
+        handler_name = route.handle.__code__.co_varnames[0]
+        used = [
+            after.argval
+            for before, after in zip(instructions, instructions[1:])
+            if before.opname.startswith("LOAD_FAST") and before.argval == handler_name and after.opname in ("LOAD_ATTR", "LOAD_METHOD")
+        ]
+        assert used, f"{route.method} {route.path.pattern}: 핸들러에서 꺼내는 것이 없다"
+        missing = [name for name in used if not hasattr(_Handler, name)]
+        assert missing == [], f"{route.method} {route.path.pattern}: 핸들러에 없는 {missing}"
+
+
+def test_every_area_is_part_of_the_handler() -> None:
+    """영역 목록(AREAS)의 클래스가 모두 핸들러의 부모다 — 경로 표와 처리 함수가 한 목록에서 나온다."""
+    from hub.__main__ import AREAS
+
+    assert _Handler.__bases__ == AREAS
