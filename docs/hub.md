@@ -58,7 +58,7 @@
 - 형식은 확장자 표로 직접 정한다(파이썬 `mimetypes`는 Windows 레지스트리에 따라 `.js`를 `text/plain`으로 줘 모듈 스크립트가 거부된다).
 - 프레임 금지(`X-Frame-Options: DENY`, `frame-ancestors 'none'`)와 `nosniff`. CORS 헤더는 붙이지 않는다.
 - 응답의 `Server` 헤더는 `whatever-log-hub`(`common.ports.HUB_SERVER_NAME`)다. 창이 8787에서 답한 것이 hub인지 다른 프로그램인지 이것으로 안다.
-- **브라우저에서 열기**(`POST /api/app/open-in-browser {"route"}`): 앱 창의 지금 화면 주소(`#/...`, 주소에 쓸 수 있는 글자 300자까지)를 받아
+- **브라우저에서 열기**(`POST /api/app/open-in-browser {"route"}`): 앱 창의 지금 화면 주소(`#/...`, 주소에 쓸 수 있는 글자만 — 길이는 가장 긴 프로세스 이름의 상세 주소까지)를 받아
   `http://127.0.0.1:<포트>/<route>`를 기본 브라우저로 연다. 다른 주소는 열지 않는다. 열면 204, 모양이 틀리면 400, 브라우저가 안 열리면 503.
 - 8787을 다른 프로그램이 쓰고 있으면 hub는 바인딩에 실패해 로그를 남기고 끝난다(supervisor가 몇 번 다시 해 본다). 창은 그 사실을 창 안에 알린다(desktop).
 

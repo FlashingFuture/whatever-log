@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from urllib.parse import urlparse
@@ -78,13 +79,14 @@ HUB_READY, OTHER_PROGRAM, NO_ANSWER = "ready", "other", "none"
 
 
 def probe_hub(port: int = HUB_PORT, timeout: float = 1.0) -> str:
-    """그 포트에서 답하는 것이 hub인지 본다(응답의 Server 헤더 — `common.ports.HUB_SERVER_NAME`)."""
+    """그 포트에서 답하는 것이 hub인지 본다(응답의 Server 헤더 — `common.ports.HUB_SERVER_NAME`).
+
+    헤더만으로 정하고 본문은 기다리지 않는다 — 다른 프로그램이 헤더 뒤 본문을 늦게 보내도 "답이 없다"가 아니라 "다른 프로그램"으로 알린다.
+    """
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         connection.request("GET", "/", headers={"Host": f"127.0.0.1:{port}"})
-        response = connection.getresponse()
-        server = response.getheader("Server") or ""
-        response.read()
+        server = connection.getresponse().getheader("Server") or ""
     except (OSError, http.client.HTTPException):
         return NO_ANSWER
     finally:
@@ -154,11 +156,26 @@ def _route_type(value: str) -> str:
     return value
 
 
-def _show_route(window: webview.Window, route: str) -> None:
-    """두 번째 실행이 넘긴 화면으로: 창을 앞으로 가져오고 화면 주소(해시)를 바꾼다. route는 검사를 통과한 값이고 JSON으로 감싸 넣는다."""
-    if not bring_to_front(WINDOW_TITLE):
-        logger.warning("창을 앞으로 가져오지 못했습니다.")
-    window.evaluate_js(f"location.hash = {json.dumps(route)}")
+@dataclass
+class AppWindow:
+    """떠 있는 앱 창과, 지금 hub의 화면 대신 안내(hub를 열지 못한 까닭)를 보이는 중인지."""
+
+    window: webview.Window
+    use_dev_server: bool
+    showing_message: bool
+
+    def show_route(self, route: str) -> None:
+        """두 번째 실행이 넘긴 화면으로: 창을 앞으로 가져오고 그 화면을 보인다. route는 검사를 통과한 값이고 JSON으로 감싸 넣는다.
+
+        안내를 보이는 중이면 해시만 바꿔서는 화면이 열리지 않는다 — hub가 이제 답하면 그 화면의 주소를 통째로 연다(아니면 안내를 그대로 둔다).
+        """
+        if not bring_to_front(WINDOW_TITLE):
+            logger.warning("창을 앞으로 가져오지 못했습니다.")
+        if not self.showing_message:
+            self.window.evaluate_js(f"location.hash = {json.dumps(route)}")
+        elif probe_hub(HUB_PORT) == HUB_READY:
+            self.window.load_url(window_url(self.use_dev_server, route))
+            self.showing_message = False
 
 
 def main() -> None:
@@ -198,11 +215,11 @@ def main() -> None:
         return
     # 창이 만들어지면 채워진다. 통로는 lock 직후에 열어(창보다 먼저) 차가운 시작 중에 온 요청도 받고, 받은 화면은 창이 준비되면 옮긴다.
     window_ready = threading.Event()
-    windows: list[webview.Window] = []
+    windows: list[AppWindow] = []
 
     def show_when_ready(route: str) -> None:
         window_ready.wait()
-        _show_route(windows[0], route)
+        windows[0].show_route(route)
 
     listener = HandoffListener(DEFAULT_PORT_FILE, show_when_ready)
     listener.start()
@@ -235,7 +252,7 @@ def _take_window_lock(route: str):
     return lock
 
 
-def _run_window(args: argparse.Namespace, on_window: Callable[[webview.Window], object]) -> None:
+def _run_window(args: argparse.Namespace, on_window: Callable[[AppWindow], object]) -> None:
     """창 하나의 생애: hub가 답하기를 기다려 그 화면을 창으로 연다(못 열면 까닭을 창 안에 알린다). 창을 만들면 on_window에 알린다."""
     if not set_app_user_model_id():  # 작업표시줄에서 python.exe의 창과 묶이지 않게(창을 만들기 전에)
         logger.warning("AppUserModelID를 설정하지 못했습니다. 작업표시줄이 이 창을 python.exe와 묶어 보일 수 있습니다.")
@@ -250,7 +267,7 @@ def _run_window(args: argparse.Namespace, on_window: Callable[[webview.Window], 
         message = OTHER_PROGRAM_MESSAGE if answer == OTHER_PROGRAM else NO_ANSWER_MESSAGE
         retry_url = url if answer == NO_ANSWER else None
         window = webview.create_window(WINDOW_TITLE, html=_message_page(message, retry_url))
-    on_window(window)
+    on_window(AppWindow(window, args.dev, showing_message=answer != HUB_READY))
     # 창이 실제로 만들어졌을 때 아이콘을 붙인다. 시간을 정해 두고 기다리면 창이 늦게 뜰 때(느린 PC, 첫 실행) 아이콘을 놓친다.
     window.events.shown += partial(_set_icon, WINDOW_TITLE)
     # --dev일 때 DevTools를 켠다 — 이 앱은 콘솔 없는 환경(pythonw.exe)에서

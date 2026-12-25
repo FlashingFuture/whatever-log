@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
+from goals.validation import PROCESS_NAME_MAX_UTF16_UNITS
+
 INDEX = "index.html"
 #: Vite가 이름에 내용 해시를 붙여 내는 폴더. 내용이 바뀌면 이름이 바뀌므로 길게 캐시해도 옛 화면이 남지 않는다.
 HASHED_PREFIX = "/assets/"
@@ -52,8 +54,11 @@ def find_ui_file(ui_dir: Path, url_path: str) -> UiFile | None:
     return UiFile(candidate, content_type, cache)
 
 
-# 화면 주소(해시): `#/` 다음에 주소에 그대로 쓸 수 있는 글자만(화면은 이름 같은 값을 encodeURIComponent로 싣는다). 길이도 묶는다.
-_PAGE_ROUTE = re.compile(r"#/[A-Za-z0-9\-._~%/!'()*]{0,300}")
+# 화면 주소(해시)에서 `#/` 뒤의 가장 긴 것: 프로세스 상세(`process/<이름>`). 이름은 UTF-16 255자까지이고 encodeURIComponent는 한 자를
+# 많아야 9글자(`%XX` 셋)로 늘린다(서로게이트 쌍은 두 자에 12글자라 더 짧다).
+_ROUTE_MAX_LENGTH = len("process/") + 9 * PROCESS_NAME_MAX_UTF16_UNITS
+# `#/` 다음에 주소에 그대로 쓸 수 있는 글자만(화면은 이름 같은 값을 encodeURIComponent로 싣는다).
+_PAGE_ROUTE = re.compile(rf"#/[A-Za-z0-9\-._~%/!'()*]{{0,{_ROUTE_MAX_LENGTH}}}")
 
 
 def page_url(port: int, route: str) -> str | None:

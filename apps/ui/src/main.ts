@@ -75,7 +75,7 @@ if (app) {
           },
           openInBrowser: {
             available: () => isAppWindow(location.search),
-            onSelect: () => openPageInBrowser(location.hash || "#/"),
+            onSelect: () => void openPageInBrowser(location.hash || "#/"),
           },
         },
         currentRoute(),

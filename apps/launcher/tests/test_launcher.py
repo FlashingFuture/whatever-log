@@ -799,11 +799,46 @@ def test_install_takes_over_another_folders_registration_and_stops_its_programs(
     ok, lines, stop, order = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor")
 
     assert ok is True
-    assert [call.kwargs["scripts_dir"] for call in stop.call_args_list] == [_OLD_SCRIPTS.resolve()] * 4
-    assert order == ["stop"] * 4 + ["start"] * 4  # 끈 다음에 띄운다
+    # 이전 설치본의 hub를 먼저(창과 함께) 끄고, 구성 요소마다 넘겨받는다
+    assert [call.kwargs["scripts_dir"] for call in stop.call_args_list] == [_OLD_SCRIPTS.resolve()] * 5
+    assert order == ["stop"] * 5 + ["start"] * 4  # 끈 다음에 띄운다
     assert any("다른 폴더의 설치" in line and "이 폴더로 바꿉니다" in line for line in lines)
     assert any("이전 폴더에서 실행 중이던 것을 껐어요" in line for line in lines)
     assert not any("whatever-log stop" in line for line in lines)  # 사용자에게 시킬 일이 없다
+
+
+def test_install_over_a_version_whose_window_ran_the_hub_stops_that_window_and_hub(window_processes) -> None:
+    """1.0.0 전의 설치본은 hub를 창이 띄웠다(자동 시작 등록 없음). 그 창이 열려 있으면 hub가 같은 데이터의 lock을 쥐어 이 폴더의 hub가
+    시작하지 못한다 — 등록이 없어도 이전 설치본의 창을 먼저, 그다음 hub를 끈다(창이 감독하다 다시 띄우지 않게)."""
+    lines: list[str] = []
+    stopped: list[tuple[str, object]] = []
+    window_processes.side_effect = lambda **kwargs: stopped.append(("window", kwargs["scripts_dir"])) or components.StopResult(1, ())
+    with (
+        patch("launcher.commands.run_key") as run_key,
+        patch("launcher.commands.shortcuts.create", return_value=Path("x.lnk")),
+        patch("launcher.commands.shortcuts.start_menu_dir", return_value=Path("menu")),
+        patch("launcher.commands.components.start", return_value=components.STARTED),
+        patch(
+            "launcher.commands.components.stop",
+            side_effect=lambda component, **kwargs: stopped.append((component.name, kwargs["scripts_dir"])) or components.StopResult(1, ()),
+        ),
+        patch("launcher.commands.ui_build.is_built", return_value=True),
+    ):
+        old = f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor"
+        run_key.registered_command.side_effect = lambda name: None if name == HUB.run_key_value else old
+        assert commands.install(lines.append) is True
+
+    old_dir = _OLD_SCRIPTS.resolve()
+    assert stopped[:2] == [("window", old_dir), ("hub", old_dir)]
+    assert ("hub", old_dir) not in stopped[2:]  # hub는 등록이 없어 구성 요소별 인계에서는 다시 끄지 않는다
+    assert any("창과 화면 서버를 껐어요" in line for line in lines)
+
+
+def test_install_stops_when_the_previous_window_cannot_be_closed(window_processes) -> None:
+    window_processes.return_value = components.StopResult(0, (77,))
+    ok, lines, _, _ = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor")
+
+    assert ok is False and any("이전 폴더의 창" in line and "77" in line for line in lines)
 
 
 def test_install_reports_previous_programs_it_could_not_stop() -> None:

@@ -158,7 +158,7 @@ def test_open_in_browser_opens_the_same_screen_on_this_hub(hub) -> None:
 
 @pytest.mark.parametrize(
     "body",
-    [{"route": "javascript:alert(1)"}, {"route": "https://evil.example"}, {"route": "#/a b"}, {"route": "#/" + "a" * 400}, {"route": 3}, {}],
+    [{"route": "javascript:alert(1)"}, {"route": "https://evil.example"}, {"route": "#/a b"}, {"route": "#/" + "a" * 3000}, {"route": 3}, {}],
 )
 def test_open_in_browser_takes_only_a_screen_address(hub, body) -> None:
     """여는 주소는 이 hub의 화면뿐이다 — 화면 주소(`#/...`) 모양이 아니면 열지 않는다."""
@@ -171,6 +171,14 @@ def test_open_in_browser_reports_when_no_browser_opened(hub, monkeypatch) -> Non
     monkeypatch.setattr(_Handler, "browser_opener", staticmethod(lambda url: False))
     origin = f"http://127.0.0.1:{hub['port']}"
     assert _status(_post_json(hub["base"] + "/api/app/open-in-browser", {"route": "#/"}, origin)) == 503
+
+
+def test_the_longest_process_name_still_opens_in_the_browser() -> None:
+    """프로세스 이름은 UTF-16 255자까지 된다 — 화면이 encodeURIComponent로 늘린 상세 주소도 받아야 한다."""
+    from urllib.parse import quote
+
+    longest = "가" * 251 + ".exe"  # 255자, 한 자가 `%XX%XX%XX` 9글자가 된다
+    assert page_url(8787, "#/process/" + quote(longest, safe="")) is not None
 
 
 def test_page_url_rule() -> None:

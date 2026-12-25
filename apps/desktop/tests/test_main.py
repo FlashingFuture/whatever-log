@@ -70,6 +70,28 @@ def test_probe_tells_the_hub_from_another_program(server_name, expected) -> None
         server.server_close()
 
 
+def test_probe_decides_by_the_header_without_waiting_for_the_body() -> None:
+    """다른 프로그램이 헤더 뒤 본문을 늦게 보내도 "답이 없다"(다시 기다림)가 아니라 "다른 프로그램"이다."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    release = threading.Event()
+
+    def stall() -> None:
+        connection, _ = listener.accept()
+        connection.recv(4096)
+        connection.sendall(b"HTTP/1.1 200 OK\r\nServer: Other\r\nContent-Length: 10\r\n\r\n")
+        release.wait(5)  # 본문은 보내지 않고 붙잡아 둔다
+        connection.close()
+
+    threading.Thread(target=stall, daemon=True).start()
+    try:
+        assert probe_hub(listener.getsockname()[1], timeout=0.3) == OTHER_PROGRAM
+    finally:
+        release.set()
+        listener.close()
+
+
 def test_probe_reports_no_answer_when_nothing_listens() -> None:
     # 65535는 실제로 열려 있을 가능성이 거의 없는 포트라 연결이 계속 거부된다.
     assert probe_hub(65535, timeout=0.3) == NO_ANSWER
@@ -353,3 +375,40 @@ def test_a_second_launch_opens_its_own_window_when_the_first_was_closing(tmp_pat
     finally:
         if lock is not None:
             lock.release()
+
+
+# --- 넘겨받은 화면 보이기 ---
+
+
+def _app_window(monkeypatch, *, showing_message: bool, hub_answer: str = HUB_READY):
+    import desktop.__main__ as main_module
+
+    monkeypatch.setattr(main_module, "bring_to_front", lambda title: True)
+    monkeypatch.setattr(main_module, "probe_hub", lambda port: hub_answer)
+    return main_module.AppWindow(MagicMock(), use_dev_server=False, showing_message=showing_message)
+
+
+def test_a_handed_route_only_changes_the_hash_of_the_hub_screen(monkeypatch) -> None:
+    app = _app_window(monkeypatch, showing_message=False)
+    app.show_route("#/goal/4")
+
+    app.window.evaluate_js.assert_called_once_with('location.hash = "#/goal/4"')
+    app.window.load_url.assert_not_called()
+
+
+def test_a_handed_route_opens_the_hub_screen_in_place_of_the_message_once_the_hub_answers(monkeypatch) -> None:
+    """안내(hub를 못 열었음)를 보이는 창은 해시만 바꿔서는 화면이 열리지 않는다 — hub가 이제 답하면 그 화면 주소를 통째로 연다."""
+    app = _app_window(monkeypatch, showing_message=True)
+    app.show_route("#/goal/4")
+
+    app.window.load_url.assert_called_once_with("http://127.0.0.1:8787/?window=app#/goal/4")
+    assert app.showing_message is False
+
+
+def test_the_message_stays_while_the_hub_still_does_not_answer(monkeypatch) -> None:
+    app = _app_window(monkeypatch, showing_message=True, hub_answer=NO_ANSWER)
+    app.show_route("#/goal/4")
+
+    app.window.load_url.assert_not_called()
+    app.window.evaluate_js.assert_not_called()
+    assert app.showing_message is True

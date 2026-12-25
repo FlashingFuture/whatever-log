@@ -81,6 +81,8 @@ def install(
             except ui_build.UiBuildError as error:
                 problems.append(f"화면 빌드: {error}")
 
+    for previous_scripts in _previous_installs():
+        _stop_previous_window_and_hub(previous_scripts, say, problems, dry_run=dry_run)
     for component in COMPONENTS:
         _take_over_from_another_install(component, say, problems, dry_run=dry_run)
         if dry_run:
@@ -125,6 +127,39 @@ def install(
     if not problems:
         say("끝났어요. 시작 메뉴의 'whatever.log'를 열거나 `whatever-log start`로 창을 열 수 있어요.")
     return not problems
+
+
+def _previous_installs() -> list[Path]:
+    """자동 시작 등록이 가리키는 다른 폴더의 설치본들(Scripts 폴더). install이 넘겨받을 대상이다."""
+    found: list[Path] = []
+    for component in COMPONENTS:
+        try:
+            registered = run_key.registered_command(component.run_key_value)
+        except OSError:
+            continue
+        scripts = components.scripts_dir_of(registered) if registered else None
+        if scripts is not None and scripts != components.this_scripts_dir() and scripts not in found:
+            found.append(scripts)
+    return found
+
+
+def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], *, dry_run: bool) -> None:
+    """넘겨받는 이전 설치본의 창과 hub를 끈다. 창을 먼저 끈다 — 1.0.0 전의 창은 hub를 자식으로 감독해서, hub만 끄면 다시 띄운다.
+
+    그 hub는 자동 시작 등록이 없어(창이 띄웠다) 구성 요소별 인계로는 끄지 못하는데, 같은 데이터의 lock을 쥐고 있어 이 폴더의 hub가 시작하지 못한다.
+    """
+    if dry_run:
+        say(f"[미리보기] 이전 폴더({scripts})의 창과 화면 서버가 떠 있으면 끕니다.")
+        return
+    window = components.stop_window(scripts_dir=scripts)
+    if not window.ok:
+        problems.append(f"이전 폴더의 창: pid {', '.join(map(str, window.survivors))}를 끝내지 못했어요. 창을 닫거나 작업 관리자에서 끝내 주세요.")
+        return
+    hub = components.stop(components.HUB, scripts_dir=scripts)
+    if not hub.ok:
+        problems.append(_stop_failure(components.HUB, hub))
+    elif window.stopped or hub.stopped:
+        say("이전 폴더에서 열려 있던 창과 화면 서버를 껐어요.")
 
 
 def _take_over_from_another_install(component: Component, say: Say, problems: list[str], *, dry_run: bool) -> None:

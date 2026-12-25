@@ -43,3 +43,31 @@ test("브라우저 탭에서는 '브라우저에서 열기'가 없다(이미 브
   await expect(menu.getByText("브라우저에서 열기")).toHaveCount(0);
   await expect(menu.getByText("화면", { exact: true })).toHaveCount(0); // 빈 묶음은 제목도 없다
 });
+
+test("브라우저를 열지 못하면 사유와 직접 열 주소를 알린다", async ({
+  page,
+}) => {
+  await open(page, "/?window=app#/goals");
+  // 가짜 hub보다 나중에 단 경로가 먼저 답한다: 기본 브라우저를 열지 못한 hub(503).
+  await page.route("http://127.0.0.1:8787/api/app/open-in-browser", (route) =>
+    route.fulfill({
+      status: 503,
+      headers: {
+        "access-control-allow-origin": new URL(page.url()).origin,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        error: { code: "unavailable", message: "브라우저를 열지 못했습니다." },
+      }),
+    }),
+  );
+  const shown = page.waitForEvent("dialog");
+
+  const menu = await openMenu(page);
+  await menu.getByRole("button", { name: "브라우저에서 열기" }).click();
+
+  const dialog = await shown;
+  expect(dialog.message()).toContain("브라우저를 열지 못했습니다.");
+  expect(dialog.message()).toContain(`${new URL(page.url()).origin}/#/goals`);
+  await dialog.dismiss();
+});

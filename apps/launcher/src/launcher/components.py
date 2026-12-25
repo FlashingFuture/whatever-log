@@ -228,9 +228,9 @@ class StopResult:
 WINDOW_MODULE = "desktop"
 
 
-def stop_window() -> StopResult:
-    """이 설치본의 창을 끈다."""
-    processes = find_processes(WINDOW_MODULE)
+def stop_window(*, scripts_dir: Path | None = None) -> StopResult:
+    """이 설치본(또는 scripts_dir의 설치본 — install이 넘겨받는 이전 설치본)의 창을 끈다."""
+    processes = find_processes(WINDOW_MODULE, scripts_dir=scripts_dir)
     left = _terminate(processes)
     return StopResult(len(processes) - len(left), tuple(sorted({process.pid for process in left})))
 

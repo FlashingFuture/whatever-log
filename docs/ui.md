@@ -6,7 +6,7 @@ hub API만 상대한다. 개발할 때는 Vite dev server(5173)로 띄우고 hub
 **앱 창과 브라우저 탭**: 같은 화면을 두 가지로 연다. 앱 창은 desktop(pywebview, WebView2)이 `http://127.0.0.1:8787/?window=app#/...`을 연 것이고,
 브라우저 탭은 사용자가 같은 주소(즐겨찾기)를 연 것이다. 진실은 hub에 있고 브라우저 저장소를 쓰지 않아 창과 탭 여러 개가 어긋나지 않는다.
 `?window=app`이 있을 때만(`lib/appWindow`) 메뉴에 **브라우저에서 열기**가 보이고, 누르면 지금 화면 주소를 hub에 넘겨 기본 브라우저로 연다
-(`common/ExternalLink`의 `openPageInBrowser`, hub에 닿지 못하면 새 창). 알림을 누르면(`whatever-log://`) 지금처럼 앱 창으로 연다.
+(`common/ExternalLink`의 `openPageInBrowser` — 열지 못하면 메뉴가 이미 닫혔으므로 대화 상자로 사유와 직접 열 주소를 알린다). 알림을 누르면(`whatever-log://`) 지금처럼 앱 창으로 연다.
 
 ## 화면
 
