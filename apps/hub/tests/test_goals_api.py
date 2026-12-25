@@ -102,7 +102,7 @@ def test_a_goal_can_be_created_without_processes_and_linked_later(goals_server) 
     assert created["processes"] == []
 
     status, updated, _ = _call(
-        goals_server, "PUT", f"/api/goals/{created['id']}", {**GOAL, "processes": ["Code.exe", "chrome.exe"]}
+        goals_server, "PUT", f"/api/goals/{created['id']}", {**GOAL, "processes": ["Code.exe", "chrome.exe"], "base_revision": 1}
     )
 
     assert status == 200 and updated["processes"] == ["chrome.exe", "Code.exe"]
@@ -138,15 +138,16 @@ def test_update_and_delete(goals_server) -> None:
     _, created, _ = _call(goals_server, "POST", "/api/goals", GOAL)
     path = f"/api/goals/{created['id']}"
 
-    status, updated, _ = _call(goals_server, "PUT", path, {**GOAL, "name": "코딩", "daily_target_minutes": 30})
+    status, updated, _ = _call(goals_server, "PUT", path, {**GOAL, "name": "코딩", "daily_target_minutes": 30, "base_revision": 1})
     assert status == 200 and (updated["name"], updated["daily_target_minutes"]) == ("코딩", 30)
+    assert (created["revision"], updated["revision"]) == (1, 2)
 
     assert _call(goals_server, "DELETE", path)[:2] == (204, None)
     assert _call(goals_server, "GET", "/api/goals")[1] == {"goals": []}
 
 
 def test_unknown_goal_ids_are_404(goals_server) -> None:
-    assert _call(goals_server, "PUT", "/api/goals/99", GOAL)[0] == 404
+    assert _call(goals_server, "PUT", "/api/goals/99", {**GOAL, "base_revision": 1})[0] == 404
     assert _call(goals_server, "DELETE", "/api/goals/99")[0] == 404
     assert _call(goals_server, "PUT", "/api/goals/abc", GOAL)[0] == 404
     assert _call(goals_server, "POST", "/api/goals/1", GOAL)[0] == 404
@@ -538,3 +539,35 @@ def test_parse_origin_accepts_local_origins(text) -> None:
 def test_parse_origin_rejects_everything_else(text) -> None:
     with pytest.raises(argparse.ArgumentTypeError):
         parse_origin(text)
+
+
+# --- 동시에 고치기(docs/goals.md) ---
+
+
+def test_an_edit_from_a_stale_read_is_409_and_keeps_the_newer_links(goals_server) -> None:
+    """두 창이 판 1을 읽었다. 한 창이 연결을 바꾼 뒤 다른 창이 판 1을 보고 이름을 바꾸면, 연결을 되돌리지 않게 409로 거절한다."""
+    _, created, _ = _call(goals_server, "POST", "/api/goals", {**GOAL, "processes": []})
+    path = f"/api/goals/{created['id']}"
+    _, linked, _ = _call(goals_server, "PUT", path, {**GOAL, "processes": ["Code.exe"], "base_revision": 1})
+
+    status, payload, _ = _call(goals_server, "PUT", path, {**GOAL, "name": "코딩", "processes": [], "base_revision": 1})
+
+    assert status == 409 and payload["error"]["code"] == "conflict"
+    (current,) = _call(goals_server, "GET", "/api/goals")[1]["goals"]
+    assert current == linked and current["processes"] == ["Code.exe"]
+
+
+@pytest.mark.parametrize("revision", [None, 0, "1", True, 1.5])
+def test_an_edit_must_say_which_revision_it_read(goals_server, revision) -> None:
+    """판을 빠뜨린 수정을 받아 주면 다른 창의 변경을 조용히 덮을 수 있다 — 꼭 받는다."""
+    _, created, _ = _call(goals_server, "POST", "/api/goals", GOAL)
+    body = {**GOAL, "name": "코딩"} | ({} if revision is None else {"base_revision": revision})
+
+    status, payload, _ = _call(goals_server, "PUT", f"/api/goals/{created['id']}", body)
+
+    assert status == 400 and "base_revision" in payload["error"]["message"]
+
+
+def test_a_new_goal_cannot_carry_a_revision(goals_server) -> None:
+    status, _, _ = _call(goals_server, "POST", "/api/goals", {**GOAL, "base_revision": 1})
+    assert status == 400

@@ -118,11 +118,11 @@ def test_a_started_goal_can_be_edited_without_touching_its_period(server) -> Non
             start_date=(today - timedelta(days=1)).isoformat(), end_date=(today + timedelta(days=9)).isoformat(),
             today=today - timedelta(days=2),
         )
-    body = {**_goal(start_date=goal.start_date.isoformat(), end_date=goal.end_date.isoformat()), "processes": [], "daily_target_minutes": 90}
+    body = {**_goal(start_date=goal.start_date.isoformat(), end_date=goal.end_date.isoformat()), "processes": [], "daily_target_minutes": 90, "base_revision": 1}
     status, updated = _call(server, "PUT", f"/api/goals/{goal.id}", body)
     assert status == 200 and updated["daily_target_minutes"] == 90 and updated["start_date"] == goal.start_date.isoformat()
     # 시작일을 다른 과거 날짜로 바꾸는 것은 거부한다
-    bad = {**body, "start_date": (today - timedelta(days=5)).isoformat()}
+    bad = {**body, "start_date": (today - timedelta(days=5)).isoformat(), "base_revision": updated["revision"]}
     status, payload = _call(server, "PUT", f"/api/goals/{goal.id}", bad)
     assert status == 400 and _fields(payload) == {"start_date": "past"}
 

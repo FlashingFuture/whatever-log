@@ -118,6 +118,38 @@ test.describe("목표 화면", () => {
     ).toEqual([]);
   });
 
+  test("화면을 연 사이 다른 곳이 목표를 고쳤어도, 연결을 바꾸면 그 변경을 지우지 않고 얹는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await openPart(page, "연결");
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결", exact: true }),
+    ).toBeVisible();
+    // 다른 창(또는 동기화)이 그사이 연결을 하나 더하고 판을 올렸다.
+    const goal = hub.state.goals.find((row) => row.id === 1);
+    if (goal === undefined) throw new Error("시험 준비: 목표 1이 없어요");
+    goal.processes = [...goal.processes, "Slack.exe"];
+    goal.revision = 2;
+
+    await page
+      .getByRole("button", { name: "chrome.exe 연결", exact: true })
+      .click();
+
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결 해제" }),
+    ).toBeVisible();
+    expect(hub.bodies.at(-1)).toMatchObject({
+      base_revision: 2,
+      processes: expect.arrayContaining([
+        "Code.exe",
+        "Slack.exe",
+        "chrome.exe",
+      ]),
+    });
+    expect(goal.revision).toBe(3);
+  });
+
   test("연결 구역에서 프로세스를 연결하면 저장하고, 현황 차트에 나타난다", async ({
     page,
   }) => {

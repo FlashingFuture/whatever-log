@@ -61,7 +61,7 @@ flowchart TD
 
 - **종료 코드**: `EXIT_ARGUMENT_ERROR = 2`, `EXIT_ALREADY_RUNNING = 3`. 앱 고유 코드는 4 이상. supervisor는 `supervision.standard_exit_classifier`로
   정상 종료(0)·인자 오류·이미 실행 중을 "재시작해도 소용없음"으로 보고, 그 밖은 크래시로 보고 다시 띄운다.
-- **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`unavailable`·`internal`,
+- **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`conflict`(읽은 뒤 다른 곳이 먼저 바꿈 — 다시 읽고 다시 한다)·`unavailable`·`internal`,
   `message`는 사용자에게 보여도 되는 문장(내부 경로·스택을 싣지 않는다). TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
 
 ## 오류 처리 원칙

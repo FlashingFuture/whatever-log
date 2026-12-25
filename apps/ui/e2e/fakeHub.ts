@@ -23,6 +23,8 @@ export interface GoalRow {
   end_date?: string;
   active_seconds?: number;
   target_minutes?: number;
+  /** 이 PC 안의 판 번호(없으면 1). 고칠 때 읽은 판(`base_revision`)이 다르면 진짜 hub처럼 409로 거절하고, 고치면 1 올린다. */
+  revision?: number;
 }
 
 export interface AlertRow {
@@ -451,6 +453,7 @@ function goalList(state: HubState) {
       end_date: goal.end_date ?? null,
       created_at: "2026-12-01T00:00:00+00:00",
       updated_at: "2026-12-01T00:00:00+00:00",
+      revision: goal.revision ?? 1,
     })),
   };
 }
@@ -513,6 +516,7 @@ function rule(row: RuleRow) {
     ...row,
     created_at: "2026-12-01T00:00:00+00:00",
     updated_at: "2026-12-01T00:00:00+00:00",
+    revision: 1,
   };
 }
 
@@ -750,8 +754,17 @@ function write(
       daily_target_minutes: number;
       processes: string[];
       sites: { browser: string; domain: string }[];
+      base_revision: number;
     };
+    if (row && input.base_revision !== (row.revision ?? 1)) {
+      throw new HubFailure(
+        409,
+        "conflict",
+        "다른 곳에서 이 목표를 먼저 고쳤어요. 다시 불러와 주세요.",
+      );
+    }
     if (row) {
+      row.revision = (row.revision ?? 1) + 1;
       row.name = input.name;
       row.target_minutes = input.daily_target_minutes;
       row.processes = input.processes;

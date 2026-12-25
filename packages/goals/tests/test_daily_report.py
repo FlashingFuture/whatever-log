@@ -255,7 +255,7 @@ def test_a_version_5_database_gets_the_new_tables(tmp_path, clock) -> None:
         reopened.write_daily_report(DAY, [_card()])
         with pytest.raises(sqlite3.IntegrityError):
             _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (7,)
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (8,)
 
 
 def test_a_schema_6_file_loses_the_sentence_columns_and_keeps_its_reports(tmp_path, clock) -> None:
@@ -288,7 +288,7 @@ def test_a_schema_6_file_loses_the_sentence_columns_and_keeps_its_reports(tmp_pa
             _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
     columns = {row[1] for row in sqlite3.connect(path).execute("PRAGMA table_info(daily_report_goals)")}
     assert not columns & {"tier", "sentence", "template_ids"}
-    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (7,)
+    assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (8,)
 
 
 # --- 그날이 어떤 날인가 ---

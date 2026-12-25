@@ -32,6 +32,7 @@ export {
   fetchGoalTotals,
   fetchTrackedProcesses,
   fetchTrackedSites,
+  reviseGoal,
   updateGoal,
 } from "./goals";
 export { iconUrl, siteIconUrl } from "./icons";

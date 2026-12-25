@@ -20,6 +20,7 @@ from typing import NotRequired, TypedDict
 INVALID_REQUEST = "invalid_request"  # 4xx: 입력이 잘못됨(고쳐서 다시 보내야 함)
 FORBIDDEN = "forbidden"  # 403: 허용되지 않은 출처·호스트의 요청
 NOT_FOUND = "not_found"  # 404
+CONFLICT = "conflict"  # 409: 읽은 뒤에 다른 곳(다른 창·탭 등)이 먼저 바꿨다 — 다시 읽고 다시 해야 함
 UNAVAILABLE = "unavailable"  # 503: 서버 쪽 사정(DB 등)으로 지금은 못 함
 INTERNAL = "internal"  # 500: 예상 못 한 오류
 

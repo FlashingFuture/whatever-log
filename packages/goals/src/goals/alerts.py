@@ -48,6 +48,8 @@ class GoalAlert:
     enabled: bool
     created_at: str
     updated_at: str
+    # 이 PC 안의 판 번호(고칠 때마다 1씩 오른다 — Goal.revision과 같은 뜻).
+    revision: int = 1
 
 
 @dataclass(frozen=True)

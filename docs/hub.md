@@ -43,6 +43,9 @@
 | 기타 | `GET /api/update`, `POST /api/update/check`, `POST /api/update/settings`, `POST /api/links/open`, `POST /api/app/open-in-browser` |
 | 화면 파일 | `/api`로 시작하지 않는 모든 `GET`(`/`, `/assets/...`) |
 
+- **목표·알림 규칙 수정(`PUT`)은 읽은 판(`base_revision`, 응답의 `revision`)을 함께 보낸다.** 없거나 1 이상의 정수가 아니면 400, 지금 판과 다르면(그사이 다른 창·탭·동기화가 고침)
+  409 `conflict`이고 아무것도 바꾸지 않는다(`docs/goals.md` "동시에 고치기"). 만들기(`POST`)에는 싣지 않는다.
+
 - **`GET /api/daily-reports/<날짜>`는 없으면 작성한다**(지난 60일 ~ 어제, 오늘 00:05 뒤 — `packages/reports`, 알림 에이전트와 먼저 쓴 쪽이 남는다). 그래서 GET이지만
   `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
   없음)·`not_ready`(00:05 전)·`out_of_range`(범위 밖 — 이미 쓴 보고서는 범위와 상관없이 보인다)로 200에 싣고, 날짜가 틀리면 400, 기록 DB를 못 읽으면 503.

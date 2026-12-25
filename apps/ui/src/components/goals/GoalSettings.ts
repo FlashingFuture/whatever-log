@@ -192,7 +192,7 @@ export function createGoalSettings(goalId: number): GoalSettings {
         onSubmit: async (input) => {
           const startedScene = scene;
           await (alert
-            ? updateAlert(goalId, alert.id, input)
+            ? updateAlert(goalId, alert.id, input, alert.revision)
             : createAlert(goalId, input));
           await done(startedScene);
         },
