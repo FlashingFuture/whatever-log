@@ -30,11 +30,8 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "hub에 기기 목록을 묻는 모달(1.0.0 #7에서 다시 만든다)",
   "goals/GoalConnections":
     "목표 id로 hub에 묻고 저장하는 연결 구역 — 안의 연결 옮기기(goal-processes)는 모음에 있다",
-  "goals/GoalManager": "hub에 묻는 여러 화면 모달 — 안의 폼·목록은 모음에 있다",
   "goals/GoalSettings":
     "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
-  "goals/ProcessGoalLinker":
-    "hub에 목표 목록을 묻는 모달 — 안의 목표 목록은 모음에 있다",
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":

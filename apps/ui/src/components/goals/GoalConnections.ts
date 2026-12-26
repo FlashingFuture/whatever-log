@@ -1,9 +1,7 @@
 import {
-  fetchGoals,
   fetchTrackedProcesses,
   fetchTrackedSites,
   type Goal,
-  reviseGoal,
   type SiteLink,
 } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
@@ -15,7 +13,7 @@ import {
   removeSite,
   splitProcesses,
 } from "../../lib/processPick";
-import type { SerialQueue } from "../../lib/serialQueue";
+import type { GoalsStore } from "../../state/goalsStore";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
 import styles from "./GoalConnections.module.css";
@@ -28,10 +26,8 @@ import {
 
 export interface GoalConnectionsProps {
   goalId: number;
-  /** 연결을 저장했다 — 화면의 시간과 알림 대상 목록을 다시 불러오게 한다. */
-  onChange: () => void;
-  /** 이 목표를 고치는 저장들의 줄(목표 수정 폼과 같이 쓴다 — 겹쳐 보내 서로의 값을 되돌리지 않게). */
-  saves: SerialQueue;
+  /** 목표 목록. 연결 저장은 여기를 거친다 — 목표 수정 폼의 저장과 한 줄에 서고(겹쳐 보내 서로의 값을 되돌리지 않게), 바뀐 것은 저장소가 화면에 알린다. */
+  goals: GoalsStore;
 }
 
 export interface GoalConnections {
@@ -63,12 +59,12 @@ export function createGoalConnections(
     } = {},
   ): Promise<void> {
     const id = ++load;
-    let goals: Goal[];
+    let goals: readonly Goal[];
     let tracked: string[];
     let trackedSites: SiteLink[];
     try {
       [goals, tracked, trackedSites] = await Promise.all([
-        fetchGoals(),
+        props.goals.load(),
         fetchTrackedProcesses(),
         // 사이트 목록을 못 불러와도(옛 hub 등) 프로세스 연결은 할 수 있게 한다.
         fetchTrackedSites().catch(() => []),
@@ -108,7 +104,7 @@ export function createGoalConnections(
     children.push(
       createGoalProcesses({
         goal,
-        split: splitProcesses(tracked, goals, goal.id, trackedSites),
+        split: splitProcesses(tracked, [...goals], goal.id, trackedSites),
         focusTarget: options.focusTarget,
         busy: false, // 방금 서버에서 받은 최신 상태라 다시 누를 수 있다
         onMove: (target, link) => void move(target, link),
@@ -147,36 +143,34 @@ export function createGoalConnections(
 
   /**
    * 연결 하나를 더하거나 뺀다. 그린 뒤에 목표가 바뀌었을 수 있어(목표 줄의 고치기로 이름·목표량을 바꿨다) 화면이 들고 있는 값이 아니라
-   * 저장 직전에 받은 최신 목표를 고쳐 보낸다 — 줄(`saves`) 안에서 읽고 쓰므로 수정 폼의 저장과 겹치지 않는다.
+   * 저장 직전에 받은 최신 목표를 고쳐 보낸다 — 저장소의 줄 안에서 읽고 쓰므로 수정 폼의 저장과 겹치지 않는다.
    */
   async function saveLinks(target: LinkTarget, link: boolean): Promise<void> {
     const scroll = readScroll(element);
     try {
-      await props.saves(async () => {
-        // 그새 지워졌으면 null — 다시 그리면 구역이 빈다. 다른 창이 먼저 고쳤으면 다시 읽어 이 연결 하나만 다시 얹는다(reviseGoal).
-        await reviseGoal(props.goalId, (goal) => {
-          let processes = goal.processes;
-          let sites = goal.sites;
-          if (target.kind === "process") {
-            processes = link
-              ? addProcess(processes, target.process)
-              : removeProcess(processes, target.process);
-          } else {
-            sites = link
-              ? addSite(sites, target.site)
-              : removeSite(sites, target.site);
-          }
-          return {
-            name: goal.name,
-            daily_target_minutes: goal.daily_target_minutes,
-            weekdays: goal.weekdays,
-            processes,
-            sites,
-            // 연결만 바꾸는 수정이라 기간은 지금 값을 그대로 보낸다(서버는 같은 값을 과거여도 받는다).
-            start_date: goal.start_date,
-            end_date: goal.end_date,
-          };
-        });
+      // 그새 지워졌으면 null — 다시 그리면 구역이 빈다. 다른 창이 먼저 고쳤으면 다시 읽어 이 연결 하나만 다시 얹는다(reviseGoal).
+      await props.goals.revise(props.goalId, (goal) => {
+        let processes = goal.processes;
+        let sites = goal.sites;
+        if (target.kind === "process") {
+          processes = link
+            ? addProcess(processes, target.process)
+            : removeProcess(processes, target.process);
+        } else {
+          sites = link
+            ? addSite(sites, target.site)
+            : removeSite(sites, target.site);
+        }
+        return {
+          name: goal.name,
+          daily_target_minutes: goal.daily_target_minutes,
+          weekdays: goal.weekdays,
+          processes,
+          sites,
+          // 연결만 바꾸는 수정이라 기간은 지금 값을 그대로 보낸다(서버는 같은 값을 과거여도 받는다).
+          start_date: goal.start_date,
+          end_date: goal.end_date,
+        };
       });
     } catch (error) {
       if (!destroyed) {
@@ -191,7 +185,6 @@ export function createGoalConnections(
     if (destroyed) {
       return;
     }
-    props.onChange();
     await render({ focusTarget: target, scroll });
   }
 

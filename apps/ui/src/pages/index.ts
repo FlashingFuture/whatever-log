@@ -5,6 +5,7 @@
 
 import type { Route, RouteName, RouteOf } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
+import type { GoalsStore } from "../state/goalsStore";
 import type { ReflectionSaves } from "../state/reflectionSaves";
 import { mountAccountPage } from "./AccountPage";
 import { mountGoalSettingsPage } from "./GoalSettingsPage";
@@ -17,6 +18,8 @@ import { mountReportSettingsPage } from "./ReportSettingsPage";
 /** 앱 전체가 하나씩 들고 있는 것 중 화면이 쓰는 것. */
 export interface PageContext {
   account: AccountStore;
+  /** 목표 목록(앱 전체에 하나). 목표를 보거나 고치는 화면은 이것을 거친다. */
+  goals: GoalsStore;
   reflectionSaves: ReflectionSaves;
   /** 로그인 팝업을 연다(상단 막대의 메뉴 단추 아래). */
   openLogin: () => void;
@@ -32,20 +35,26 @@ type MountPage<N extends RouteName> = (
 ) => () => void;
 
 const PAGES: { [N in RouteName]: MountPage<N> } = {
-  home: (content, _route, { reflectionSaves }) =>
-    mountHomePage(content, { reflectionSaves }),
-  process: (content, route) => mountProcessPage(content, route.process),
-  goals: (content, _route, { account }) =>
-    mountGoalsPage(content, null, { account }),
-  goal: (content, route, { account }) =>
-    mountGoalsPage(content, route.goalId, { account, part: route.part }),
+  home: (content, _route, { goals, reflectionSaves }) =>
+    mountHomePage(content, { goals, reflectionSaves }),
+  process: (content, route, { goals }) =>
+    mountProcessPage(content, route.process, { goals }),
+  goals: (content, _route, { account, goals }) =>
+    mountGoalsPage(content, null, { account, goals }),
+  goal: (content, route, { account, goals }) =>
+    mountGoalsPage(content, route.goalId, {
+      account,
+      goals,
+      part: route.part,
+    }),
   report: (content, route, { reflectionSaves }) =>
     mountReportPage(content, route.day, { reflectionSaves }),
   account: (content, _route, { account, openLogin, deleteAccount }) =>
     mountAccountPage(content, { account, openLogin, deleteAccount }),
-  goalSettings: (content) => mountGoalSettingsPage(content),
-  reportSettings: (content, _route, { account }) =>
-    mountReportSettingsPage(content, { account }),
+  goalSettings: (content, _route, { goals }) =>
+    mountGoalSettingsPage(content, { goals }),
+  reportSettings: (content, _route, { account, goals }) =>
+    mountReportSettingsPage(content, { account, goals }),
 };
 
 /** route의 화면을 그린다. 돌려받은 함수로 정리한다. */
