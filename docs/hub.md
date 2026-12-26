@@ -71,7 +71,7 @@
 
 - **Host가 로컬이 아니면 403**(모든 요청, DNS 리바인딩 방어).
 - **허용된 Origin은 정확히 일치할 때만**: hub 자신의 주소(`http://127.0.0.1:<포트>`, `http://localhost:<포트>` — `hub_origins`)와 개발용
-  Vite dev server 5173(`--allowed-origin`으로 바꿀 수 있다). CORS 응답·preflight·쓰기 검사·아이콘 Referer 검사가 모두 같은 목록을 쓴다.
+  Vite dev server 5173(`--allowed-origin`으로 바꿀 수 있다 — 릴리스 번들에서는 기본으로 넣지 않는다: hub가 늘 떠 있어 같은 PC의 다른 개발 서버가 그 주소를 쓸 수 있다). CORS 응답·preflight·쓰기 검사·아이콘 Referer 검사가 모두 같은 목록을 쓴다.
   다른 웹 페이지와 다른 로컬 웹 서버의 페이지는 읽지도 쓰지도 못한다(`test_web_view.py`가 고정한다).
 - **쓰기**(POST·PUT·DELETE): Origin이 허용 목록과 정확히 같아야 한다. 본문이 있는 요청은 `application/json`·32KB 이하·모르는 칸 없음, 본문이 없는
   요청(DELETE, 로그아웃·취소, 실행)은 본문이 있으면 400.

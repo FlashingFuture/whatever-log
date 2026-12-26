@@ -849,6 +849,26 @@ def test_install_reports_previous_programs_it_could_not_stop() -> None:
     assert ok is False and any(line.startswith("문제: ") and "42" in line for line in lines)
 
 
+def test_install_keeps_the_old_registration_when_it_could_not_stop_the_old_program() -> None:
+    """이전 폴더의 프로그램을 끄지 못했는데 등록을 이 폴더로 덮으면, 다시 install해도 이전 폴더를 찾지 못해 다시 끄지 않는다
+    (이전 프로그램이 lock을 쥔 채 남고 등록만 새 폴더를 가리킨다). 그래서 그 구성 요소는 등록을 그대로 두고 다시 하라고 알린다."""
+    lines: list[str] = []
+    with (
+        patch("launcher.commands.run_key") as run_key,
+        patch("launcher.commands.shortcuts.create", return_value=Path("x.lnk")),
+        patch("launcher.commands.shortcuts.start_menu_dir", return_value=Path("menu")),
+        patch("launcher.commands.components.start", return_value=components.STARTED),
+        patch("launcher.commands.components.stop", return_value=components.StopResult(0, (42,))),
+        patch("launcher.commands.ui_build.is_built", return_value=True),
+    ):
+        run_key.registered_command.return_value = f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor"
+        ok = commands.install(lines.append)
+
+    assert ok is False
+    run_key.enable.assert_not_called()
+    assert any("이전 폴더를 가리키게 그대로 뒀어요" in line and "install" in line for line in lines)
+
+
 def test_a_dry_install_over_another_folder_stops_nothing() -> None:
     ok, lines, stop, _ = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor", dry_run=True)
 

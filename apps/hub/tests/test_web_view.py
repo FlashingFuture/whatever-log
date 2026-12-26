@@ -13,7 +13,7 @@ import pytest
 from common.ports import HUB_SERVER_NAME
 
 from hub.__main__ import _Handler
-from hub.http_base import DEFAULT_ALLOWED_ORIGINS, hub_origins
+from hub.http_base import DEFAULT_ALLOWED_ORIGINS, default_allowed_origins, hub_origins
 from hub.ui_files import LONG_CACHE, NO_CACHE, find_ui_file, page_url
 
 EVIL = "https://evil.example"
@@ -61,6 +61,12 @@ def _post_json(url: str, body: dict, origin: str | None) -> urllib.request.Reque
 
 
 # --- 화면 파일 ---
+
+
+def test_a_release_bundle_trusts_only_the_hub_itself_not_the_dev_server() -> None:
+    """hub가 로그인 때부터 늘 떠 있으므로, 사용자 PC(릴리스 번들)에서 5173을 열어 두면 같은 PC의 다른 개발 서버가 기록을 읽고 목표를 고칠 수 있다."""
+    assert default_allowed_origins(bundled=True) == frozenset()
+    assert default_allowed_origins(bundled=False) == frozenset(DEFAULT_ALLOWED_ORIGINS)
 
 
 def test_the_screen_is_served_at_the_root_and_never_cached(hub) -> None:

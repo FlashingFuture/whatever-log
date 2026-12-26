@@ -46,9 +46,18 @@ logger = logging.getLogger("hub")
 # 띄워둔 아무 웹사이트나 이 API를 fetch해서 읽어갈 수 있다 — 127.0.0.1에만 바인딩한 것만으로는 그걸 막지 못한다
 # (브라우저의 로컬 네트워크 접근 제한에 기대지 않는다). 요청의 Origin이 허용 목록에 **정확히** 있을 때만 그 origin을
 # 그대로 돌려줘서 허용한다. 목록은 hub 자신의 주소(`hub_origins` — `localhost`로 연 탭도 같은 hub다)와, 개발할 때의
-# Vite dev server(5173, `--allowed-origin`으로 바꿀 수 있다)뿐이다. "아무 localhost 포트"를 허용하지 않으므로,
+# Vite dev server(5173, `--allowed-origin`으로 바꿀 수 있다 — 릴리스 번들에서는 빼서 hub 자신뿐)다. "아무 localhost 포트"를 허용하지 않으므로,
 # 이 PC에서 도는 다른 로컬 웹 서버의 페이지는 읽지도 쓰지도 못한다.
 DEFAULT_ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+
+
+def default_allowed_origins(*, bundled: bool) -> frozenset[str]:
+    """`--allowed-origin`을 주지 않았을 때 hub 자신 밖에 더 허용할 origin.
+
+    개발용 저장소에서는 Vite dev server(5173)를 허용하고, 사용자에게 배포한 릴리스 번들에서는 아무것도 더하지 않는다 —
+    hub가 로그인 때부터 늘 떠 있으니, 번들에서도 5173을 열어 두면 같은 PC의 다른 개발 서버(다른 프로젝트의 Vite 등)가 기록을 읽고 목표를 고칠 수 있다.
+    """
+    return frozenset() if bundled else frozenset(DEFAULT_ALLOWED_ORIGINS)
 
 
 def hub_origins(port: int) -> frozenset[str]:

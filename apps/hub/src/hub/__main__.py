@@ -29,7 +29,7 @@ from chromium.snapshot import remove_stale_work_dirs
 from common import api_error
 from common.exit_codes import EXIT_ALREADY_RUNNING
 from common.memory import keep_trimmed
-from common.paths import data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
+from common.paths import bundle_info, data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
 from common.ports import HUB_PORT, HUB_SERVER_NAME
 from common.updates import UpdateChecker, default_checker
 from supervision.lock import AlreadyRunningError, acquire_lock
@@ -40,7 +40,7 @@ from hub.account_service import (
 )
 from hub.cloud_adapter import create_cloud_port
 from hub.external_links import open_link
-from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, hub_origins, logger
+from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, default_allowed_origins, hub_origins, logger
 from hub.icons import IconStore
 from hub.process_launch import (
     HiddenLaunchStore,
@@ -298,7 +298,7 @@ def main() -> None:
         "--allowed-origin",
         action="append",
         type=parse_origin,
-        help="hub 자신의 주소 밖에 읽기·쓰기를 허용할 UI의 origin(여러 번 줄 수 있다). 주면 기본값(Vite dev server)을 대체한다.",
+        help="hub 자신의 주소 밖에 읽기·쓰기를 허용할 UI의 origin(여러 번 줄 수 있다). 주면 기본값(개발용 저장소에서는 Vite dev server, 릴리스 번들에서는 없음)을 대체한다.",
     )
     args = parser.parse_args()
 
@@ -318,7 +318,8 @@ def main() -> None:
         _Handler.db_path = args.db_path
         _Handler.goals_db_path = args.goals_db_path
         _Handler.sync_db_path = args.sync_db_path
-        _Handler.allowed_origins = frozenset(args.allowed_origin or DEFAULT_ALLOWED_ORIGINS) | hub_origins(args.port)
+        extra_origins = args.allowed_origin or default_allowed_origins(bundled=bundle_info() is not None)
+        _Handler.allowed_origins = frozenset(extra_origins) | hub_origins(args.port)
         logger.info("포트 %d에서 집계 API를 시작합니다. DB: %s", args.port, args.db_path)
         try:
             server = ThreadingHTTPServer(("127.0.0.1", args.port), _Handler)

@@ -84,7 +84,8 @@ def install(
     for previous_scripts in _previous_installs():
         _stop_previous_window_and_hub(previous_scripts, say, problems, dry_run=dry_run)
     for component in COMPONENTS:
-        _take_over_from_another_install(component, say, problems, dry_run=dry_run)
+        if not _take_over_from_another_install(component, say, problems, dry_run=dry_run):
+            continue  # 이전 폴더의 프로그램이 아직 떠 있다 — 등록을 그대로 둬야 다시 install할 때 다시 끈다
         if dry_run:
             say(f"{prefix}{component.label}: 로그인할 때 자동으로 시작되게 등록합니다.")
             continue
@@ -162,32 +163,36 @@ def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], 
         say("이전 폴더에서 열려 있던 창과 화면 서버를 껐어요.")
 
 
-def _take_over_from_another_install(component: Component, say: Say, problems: list[str], *, dry_run: bool) -> None:
-    """이미 다른 폴더의 설치가 등록돼 있으면(예: 새 버전을 새 폴더에 푼 경우) 그 등록을 이 폴더로 넘겨받고, 그 설치본의 프로그램을 끈다.
+def _take_over_from_another_install(component: Component, say: Say, problems: list[str], *, dry_run: bool) -> bool:
+    """이미 다른 폴더의 설치가 등록돼 있으면(예: 새 버전을 새 폴더에 푼 경우) 그 설치본의 프로그램을 끄고, 등록을 넘겨받아도 되는지 알린다.
 
     이전 폴더의 프로그램이 떠 있으면 같은 데이터의 lock을 잡고 있어서 이 폴더의 프로그램이 시작하지 못한다 — 예전에는 사용자가
     이전 폴더에서 `whatever-log stop`을 직접 해야 했다. 끄는 것은 **등록이 가리키던 가상환경의 프로세스뿐**이고, 그 밖의 설치본은
-    건드리지 않는다.
+    건드리지 않는다. 끄지 못했으면 False — 등록을 덮으면 이전 폴더를 다시 찾을 길이 없어져, 다시 install해도 끄기를 다시 하지 못한다.
     """
     try:
         previous = run_key.registered_command(component.run_key_value)
     except OSError:
-        return
+        return True
     if previous is None or previous == component.autostart_command():
-        return
+        return True
     prefix = "[미리보기] " if dry_run else ""
     say(f"{prefix}{component.label}: 다른 폴더의 설치({previous})가 등록돼 있었어요. 이 폴더로 바꿉니다.")
     previous_scripts = components.scripts_dir_of(previous)
     if previous_scripts is None or previous_scripts == components.this_scripts_dir():
-        return
+        return True
     if dry_run:
         say(f"{prefix}{component.label}: 그 폴더의 프로그램이 떠 있으면 끕니다.")
-        return
+        return True
     result = components.stop(component, scripts_dir=previous_scripts)
     if not result.ok:
-        problems.append(_stop_failure(component, result))
-    elif result.stopped:
+        problems.append(
+            f"{_stop_failure(component, result)} 자동 시작은 이전 폴더를 가리키게 그대로 뒀어요 — 끝낸 뒤 {_install_command()}를 다시 해 주세요."
+        )
+        return False
+    if result.stopped:
         say(f"{component.label}: 이전 폴더에서 실행 중이던 것을 껐어요.")
+    return True
 
 
 def _unregister(component: Component, say: Say, problems: list[str]) -> None:

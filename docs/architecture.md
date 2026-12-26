@@ -31,12 +31,14 @@ flowchart TD
   Run["로그인 때 자동 시작(Run 키)"] --> RS[recorder.supervisor] --> R[recorder]
   Run --> SS[sync_agent.supervisor] --> S[sync_agent]
   Run --> NS[notifier.supervisor] --> N[notifier]
-  Menu["시작 메뉴 → whatever-log start"] -->|꺼져 있으면 띄움| RS & SS & NS
-  Menu --> D["desktop(창)"] -->|창이 떠 있는 동안 감독| H[hub]
+  Run --> HS[hub.supervisor] --> H[hub]
+  Menu["시작 메뉴 → whatever-log start"] -->|꺼져 있으면 띄움| RS & SS & NS & HS
+  Menu --> D["desktop(창)"] -->|화면을 연다 127.0.0.1:8787| H
+  B["브라우저 탭"] -->|같은 주소| H
 ```
 
 - 백그라운드 프로그램은 모두 **supervisor 아래에서** 돈다. 감시·종료·재시작·포기(크래시 루프)는 `supervision.supervise()` 한 곳의 책임이다.
-- hub는 창이 떠 있을 때만 필요해서 desktop이 띄우고 창이 닫히면 함께 끈다.
+- hub는 화면(앱 창·브라우저 탭)이 여는 고정 주소에서 늘 응답해야 해서 다른 구성 요소처럼 로그인 때 뜬다. 창을 닫아도 hub는 그대로 돈다(`whatever-log stop`이 끈다).
 
 ## 데이터
 

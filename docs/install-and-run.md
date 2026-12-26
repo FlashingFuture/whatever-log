@@ -14,7 +14,7 @@
 
 - 구성 요소 표(`launcher/components.py`)가 이름·supervisor 모듈·**자동 시작 값 이름**(`WhateverLogRecorder`·`WhateverLogSync`·`WhateverLogNotifier`·`WhateverLogHub`)의 유일한 자리다.
 - 프로세스는 "이 가상환경의 파이썬이 `-m <모듈>`을 실행 중인 것"으로만 알아본다(다른 폴더의 설치본은 건드리지 않는다). 예외: `install`은 자동 시작 등록이
-  가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다.
+  가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다. 끄지 못한 구성 요소는 등록을 이전 폴더 그대로 둔다 — 그래야 끝낸 뒤 `install`을 다시 하면 다시 찾아 끈다.
 - 시작 전에 중복 실행 lock을 다른 설치본이 잡고 있으면 띄우지 않고 그 폴더에서 `stop`하라고 알린다.
 
 ## 설치 폴더 밖에 남기는 것
