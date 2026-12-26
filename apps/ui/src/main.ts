@@ -1,7 +1,11 @@
 import {
   cancelLogin,
+  createGoal,
+  deleteGoal,
   fetchAccount,
+  fetchGoals,
   logout,
+  reviseGoal,
   saveReflection,
   startLogin,
 } from "./api";
@@ -22,6 +26,7 @@ import {
 import { hasBack, navSection } from "./router/routes";
 import { restoreScroll, trackScroll } from "./router/scroll";
 import { createAccountStore, createLoginWatcher } from "./state/accountStore";
+import { createGoalsStore } from "./state/goalsStore";
 import { createReflectionSaves } from "./state/reflectionSaves";
 import "./styles/global.css";
 import { openPageInBrowser } from "./components/common/ExternalLink";
@@ -35,11 +40,18 @@ if (app) {
   const account = createAccountStore({
     api: { fetchAccount, startLogin, cancelLogin, logout },
   });
+  // 목표 목록도 앱 전체가 하나를 같이 쓴다 — 어디서 고치든 이 저장소를 거치고, 목표를 보는 화면·구역은 구독해서 따라온다(docs/ui.md "상태 전략").
+  const goals = createGoalsStore({
+    fetchGoals,
+    createGoal,
+    reviseGoal,
+    deleteGoal,
+  });
   // 회고 저장 줄도 앱 전체에 하나다 — 보고서 화면을 떠났다 돌아와도 같은 날의 저장 순서와 떠난 뒤의 실패가 이어진다.
   const reflectionSaves = createReflectionSaves(saveReflection);
-  // 로그인한 뒤 "어떤 목표를 서버에 넘길까요?"를 묻는 창. 목표가 바뀌면(합치기·가져오기) 현재 화면을 다시 그린다.
+  // 로그인한 뒤 "어떤 목표를 서버에 넘길까요?"를 묻는 창. 목표가 바뀌면(합치기·가져오기) 목표 저장소가 다시 받아 알린다 — 목표를 보는 화면이 따라온다.
   const syncDialog = createSyncDialog({
-    onGoalsChanged: () => renderRoute("initial"),
+    onGoalsChanged: () => void goals.invalidate(),
     onSignedOut: () => void account.refresh(),
     // 동기화를 막 켰거나 적용했다 — 목표 만드는 화면의 안내와 상단 막대의 상태 칩이 바로 따라오게 한다.
     onApplied: () => {
@@ -110,6 +122,7 @@ if (app) {
     syncNavBar();
     destroyPage = mountPage(content, currentRoute(), {
       account,
+      goals,
       reflectionSaves,
       openLogin: () => navBar.openLogin(),
       deleteAccount: (email, session) =>

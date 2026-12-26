@@ -20,6 +20,7 @@ import {
 import { createProcessSummary } from "../components/usage/UsageSummary";
 import { bucketsOf } from "../lib/period";
 import { settleWithin } from "../lib/settle";
+import type { GoalsStore } from "../state/goalsStore";
 import styles from "./ProcessPage.module.css";
 
 // 차트가 준비된 뒤 사이트 목록을 더 기다려 주는 시간. 이보다 느리면 차트를 먼저 보여 준다.
@@ -34,6 +35,7 @@ const SITES_GRACE_MS = 300;
 export function mountProcessPage(
   root: HTMLElement,
   process: string,
+  options: { goals: GoalsStore },
 ): () => void {
   const title = document.createElement("h1");
   title.className = styles.title;
@@ -48,7 +50,7 @@ export function mountProcessPage(
 
   const linker = createProcessGoalLinker({
     process,
-    onLinked: () => view.refresh(),
+    goals: options.goals,
     // 15초마다 요약이 다시 그려져 열었던 버튼이 사라졌을 수 있다 — 지금 있는 버튼으로 포커스를 돌려준다.
     onClose: () =>
       root
@@ -111,7 +113,14 @@ export function mountProcessPage(
   });
 
   root.replaceChildren(view.element);
+  // 목표를 고쳤으면(이 화면의 연결이든 다른 곳이든) 이 프로세스의 목표 연결과 수행 시간이 바뀌었을 수 있다 — 다시 불러온다.
+  const unsubscribe = options.goals.subscribe((_goals, cause) => {
+    if (cause === "changed") {
+      view.refresh();
+    }
+  });
   return () => {
+    unsubscribe();
     view.destroy();
     linker.destroy();
   };

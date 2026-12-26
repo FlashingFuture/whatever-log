@@ -1,4 +1,4 @@
-import { fetchAllAlerts, fetchGoals } from "../api";
+import { fetchAllAlerts } from "../api";
 import { createLiveContent } from "../components/common/LiveContent";
 import { createNoticeList } from "../components/common/NoticeList";
 import { refreshWhileVisible } from "../components/common/Refresh";
@@ -9,6 +9,7 @@ import { alertGroups } from "../lib/goalAlerts";
 import { todayText } from "../lib/goalPeriod";
 import { NOTIFIER_STOPPED_TEXT } from "../lib/todayAlerts";
 import { navigate } from "../router/router";
+import type { GoalsStore } from "../state/goalsStore";
 import styles from "./GoalSettingsPage.module.css";
 
 const muted = (text: string) => createParagraph(text, styles.muted);
@@ -46,9 +47,16 @@ function notifierSection(running: boolean): HTMLElement {
  * 규칙을 만들고 고치는 곳은 그 목표의 목표 화면 알림 구역 한 곳이고, 카드의 "알림 고치기"가 그리로 보낸다(docs/ui.md "목표 설정").
  * 15초마다 다시 불러온다(LiveContent).
  */
-export function mountGoalSettingsPage(root: HTMLElement): () => void {
+export function mountGoalSettingsPage(
+  root: HTMLElement,
+  options: { goals: GoalsStore },
+): () => void {
   async function loadContent(): Promise<HTMLElement> {
-    const [goals, all] = await Promise.all([fetchGoals(), fetchAllAlerts()]);
+    const [goalList, all] = await Promise.all([
+      options.goals.load(),
+      fetchAllAlerts(),
+    ]);
+    const goals = [...goalList];
     const body = document.createElement("div");
     body.className = styles.page;
     body.append(notifierSection(all.notifier_running));
@@ -104,7 +112,10 @@ export function mountGoalSettingsPage(root: HTMLElement): () => void {
     () => content.load("background"),
     REFRESH_INTERVAL_MS,
   );
+  // 다른 창·동기화가 목표를 바꿨으면 바로 따라온다(목표가 사라지거나 이름이 바뀌었다).
+  const unsubscribe = options.goals.subscribe(() => content.load("background"));
   return () => {
+    unsubscribe();
     stopRefresh();
     content.destroy();
   };

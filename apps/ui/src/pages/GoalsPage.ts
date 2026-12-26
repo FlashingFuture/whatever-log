@@ -1,6 +1,5 @@
 import {
   fetchGoalProgress,
-  fetchGoals,
   fetchGoalTotals,
   fetchSiteUsage,
   fetchTodayAlerts,
@@ -49,12 +48,12 @@ import { dayRange } from "../lib/goalSelection";
 import { formatTarget, formatWeekdays } from "../lib/goalText";
 import type { Period } from "../lib/period";
 import { goalScreenReportDay, goalScreenReportRange } from "../lib/report";
-import { createSerialQueue } from "../lib/serialQueue";
 import { maxOf } from "../lib/stats";
 import { syncNotice } from "../lib/syncNotice";
 import { createRouteLink, HOME, replaceRoute } from "../router/router";
 import type { GoalPart } from "../router/routes";
 import type { AccountStore } from "../state/accountStore";
+import type { GoalsStore } from "../state/goalsStore";
 import styles from "./GoalsPage.module.css";
 
 /** 목표 하나를 고른 동안의 구역(목표 줄의 탭). 현황만 구간을 따르고 15초마다 다시 그려진다. */
@@ -121,7 +120,7 @@ async function loadSites(goal: Goal, period: Period): Promise<SiteResult> {
 interface Overview {
   /** 오른쪽 아래 보고서 자리(일: 하루 보고서, 주·월: 구간 보고서). */
   report: HTMLElement | null;
-  goals: Goal[];
+  goals: readonly Goal[];
   usage: RangeUsage;
   progress: GoalProgressResponse | null;
   totals: GoalTotals | null;
@@ -142,14 +141,14 @@ interface Overview {
 export function mountGoalsPage(
   root: HTMLElement,
   initialGoalId: number | null,
-  options: { account: AccountStore; part?: GoalPart },
+  options: { account: AccountStore; goals: GoalsStore; part?: GoalPart },
 ): () => void {
   // 고른 목표(null = 목표 전체)와 그 목표의 구역. 목표를 넘겨도 구역은 그대로다(목표마다 알림을 견주어 보기 쉽게) — 목표 전체를 지나도
   // 기억해 두고(목표 전체에는 구역이 없다), 다음 목표에서 다시 연다.
   let selectedId = initialGoalId;
   let part: Part = options.part ?? "overview";
   // 가장 최근에 받은 목표 목록(종료된 목표 포함). 고치기·지우기 단추가 넘길 목표를 여기서 찾는다.
-  let goals: Goal[] = [];
+  let goals: readonly Goal[] = [];
   // 고른 목표가 목록에 없다(주소의 목표가 없거나 그새 지워졌다) — 도구·탭·구역을 감추고 찾을 수 없다고 알린다.
   let missing = false;
   // 목표 목록을 한 번이라도 받았는지(또는 받지 못했는지). 그 전에는 고른 목표가 있는지 몰라 구역을 붙이지 않는다 — 지운 목표의 구역 주소
@@ -161,21 +160,16 @@ export function mountGoalsPage(
 
   // 목표 관리 창을 닫으면 포커스를 돌려줄 단추(data-focus-key). 그 단추가 그새 사라졌으면 목표 줄의 첫 도구로.
   let returnFocusKey = "goal-manage";
-  // 목표를 고치는 저장들(연결 구역·수정 폼)의 줄. 화면에 하나라 목표를 넘겨도 앞 목표의 저장이 끝난 뒤에 다음 저장이 간다.
-  const saves = createSerialQueue();
   // 목표 관리 목록에서 목표를 고르면 열 구역. 오늘의 알림의 "알림 추가"로 열었으면 알림이다.
   let openPartFromList: Part = "overview";
   const manager = createGoalManager({
     // 로그인한 상태에서 만드는 목표는 이름·목표 시간·요일이 서버에도 저장되므로, 목표를 만드는 화면에서 알린다.
     notice: () => syncNotice(options.account.getState()),
-    saves,
-    onChange: () => view.refresh(),
+    // 만들기·고치기·지우기는 저장소를 거친다 — 바뀐 목록과 수행 시간은 아래 구독이 맞춘다.
+    goals: options.goals,
     onOpenGoal: (goal) => select(goal.id, openPartFromList),
-    // 만든 다음 할 일은 연결이다. 목록에는 다음 조회 전까지 없으니 받은 목표를 바로 넣는다.
-    onCreated: (goal) => {
-      goals = [...goals, goal];
-      select(goal.id, "links");
-    },
+    // 만든 다음 할 일은 연결이다(새 목표는 저장소가 이미 목록에 넣었다).
+    onCreated: (goal) => select(goal.id, "links"),
     onDeleted: (goal) => {
       if (goal.id === selectedId) {
         select(null, "overview");
@@ -331,13 +325,9 @@ export function mountGoalsPage(
     partView = null;
     const goalId = goalsSettled ? selectedId : null;
     if (goalId !== null && !missing && part === "links") {
-      partView = createGoalConnections({
-        goalId,
-        saves,
-        onChange: () => view.refresh(),
-      });
+      partView = createGoalConnections({ goalId, goals: options.goals });
     } else if (goalId !== null && !missing && part === "alerts") {
-      partView = createGoalSettings(goalId);
+      partView = createGoalSettings({ goalId, goals: options.goals });
     }
     partSlot.replaceChildren(...(partView ? [partView.element] : []));
   }
@@ -384,7 +374,7 @@ export function mountGoalsPage(
   }
 
   /** 받은 목표 목록으로 고른 목표를 정리하고 화면 위쪽(캐러셀·도구·탭·제목)을 맞춘다. 가장 최근 조회일 때만 부른다. */
-  function applyGoals(next: Goal[]): void {
+  function applyGoals(next: readonly Goal[]): void {
     goals = next;
     const wasMissing = missing;
     const first = !goalsSettled;
@@ -554,7 +544,7 @@ export function mountGoalsPage(
       if (!showsOverview) {
         // 연결·알림 구역을 보는 중: 내용 자리는 바로 비우고(현황이 구역 위에 잠깐 남지 않게), 목록은 따로 받아 위쪽만 맞춘다.
         // 목록을 못 받으면 위쪽을 그대로 둔다. 구역이 아직 붙지 않았으면 붙인다 — 구역이 스스로 실패를 알린다.
-        fetchGoals().then(
+        options.goals.load().then(
           (next) => {
             if (loadId === latestLoad) {
               applyGoals(next);
@@ -580,7 +570,7 @@ export function mountGoalsPage(
         reportRange === null ? null : periodReports.request(reportRange);
       const [goalList, usage, progress, totals, todayAlerts, launchable] =
         await Promise.all([
-          fetchGoals(),
+          options.goals.load(),
           fetchUsage(period.start, period.end),
           // 목표 진행을 못 불러와도 사용 현황은 보여 준다.
           fetchGoalProgress(period.start, period.end).catch(() => null),
@@ -631,7 +621,15 @@ export function mountGoalsPage(
   page.append(header, view.element, partSlot);
   root.replaceChildren(page);
   renderChrome();
+  // 목표 목록이 바뀌면(이 화면의 모달·연결 구역, 다른 창, 동기화 창) 목표 줄을 맞추고, 고친 것이면 수행 시간도 다시 받는다(연결이 바뀌었을 수 있다).
+  const unsubscribe = options.goals.subscribe((next, cause) => {
+    applyGoals(next);
+    if (cause === "changed") {
+      view.refresh();
+    }
+  });
   return () => {
+    unsubscribe();
     latestLoad++;
     partView?.destroy();
     view.destroy();
