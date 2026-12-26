@@ -11,7 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from common import paths
@@ -81,11 +81,18 @@ def install(
             except ui_build.UiBuildError as error:
                 problems.append(f"화면 빌드: {error}")
 
-    for previous_scripts in _previous_installs():
-        _stop_previous_window_and_hub(previous_scripts, say, problems, dry_run=dry_run)
+    # 이전 설치본의 프로그램이 아직 떠 있으면(끄지 못함) 그 폴더를 가리키는 등록을 넘겨받지 않고, 이 폴더의 프로그램도 띄우지 않는다 —
+    # 등록을 덮으면 다시 install해도 이전 폴더를 찾지 못하고, 새 프로그램이 공유 DB를 새 스키마로 올리면 남은 이전 프로그램이 그 DB를 열지 못한다.
+    still_running = {
+        scripts
+        for scripts in _previous_installs()
+        if not _stop_previous_window_and_hub(scripts, say, problems, dry_run=dry_run)
+    }
+    handed_over = not still_running
     for component in COMPONENTS:
-        if not _take_over_from_another_install(component, say, problems, dry_run=dry_run):
-            continue  # 이전 폴더의 프로그램이 아직 떠 있다 — 등록을 그대로 둬야 다시 install할 때 다시 끈다
+        if not _take_over_from_another_install(component, say, problems, dry_run=dry_run, still_running=still_running):
+            handed_over = False
+            continue  # 등록을 이전 폴더 그대로 둬야 다시 install할 때 다시 끈다
         if dry_run:
             say(f"{prefix}{component.label}: 로그인할 때 자동으로 시작되게 등록합니다.")
             continue
@@ -116,7 +123,9 @@ def install(
         except (OSError, subprocess.CalledProcessError) as error:
             problems.append(f"{label} 바로가기: {error}")
 
-    if start_now:
+    if start_now and not handed_over:
+        problems.append(f"이전 설치본이 아직 떠 있어 이 폴더의 프로그램을 띄우지 않았어요 — 위의 것을 끝낸 뒤 {_install_command()}를 다시 해 주세요.")
+    elif start_now:
         for component in COMPONENTS:
             if dry_run:
                 say(f"{prefix}{component.label}: 지금 시작합니다(이미 떠 있으면 그대로 둡니다).")
@@ -144,31 +153,37 @@ def _previous_installs() -> list[Path]:
     return found
 
 
-def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], *, dry_run: bool) -> None:
-    """넘겨받는 이전 설치본의 창과 hub를 끈다. 창을 먼저 끈다 — 1.0.0 전의 창은 hub를 자식으로 감독해서, hub만 끄면 다시 띄운다.
+def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], *, dry_run: bool) -> bool:
+    """넘겨받는 이전 설치본의 창과 hub를 끈다. 다 꺼졌으면(또는 떠 있지 않았으면) True.
 
-    그 hub는 자동 시작 등록이 없어(창이 띄웠다) 구성 요소별 인계로는 끄지 못하는데, 같은 데이터의 lock을 쥐고 있어 이 폴더의 hub가 시작하지 못한다.
+    창을 먼저 끈다 — 1.0.0 전의 창은 hub를 자식으로 감독해서, hub만 끄면 다시 띄운다. 그 hub는 자동 시작 등록이 없어(창이 띄웠다)
+    구성 요소별 인계로는 끄지 못하는데, 같은 데이터의 lock을 쥐고 있어 이 폴더의 hub가 시작하지 못한다.
     """
     if dry_run:
         say(f"[미리보기] 이전 폴더({scripts})의 창과 화면 서버가 떠 있으면 끕니다.")
-        return
+        return True
     window = components.stop_window(scripts_dir=scripts)
     if not window.ok:
         problems.append(f"이전 폴더의 창: pid {', '.join(map(str, window.survivors))}를 끝내지 못했어요. 창을 닫거나 작업 관리자에서 끝내 주세요.")
-        return
+        return False
     hub = components.stop(components.HUB, scripts_dir=scripts)
     if not hub.ok:
         problems.append(_stop_failure(components.HUB, hub))
-    elif window.stopped or hub.stopped:
+        return False
+    if window.stopped or hub.stopped:
         say("이전 폴더에서 열려 있던 창과 화면 서버를 껐어요.")
+    return True
 
 
-def _take_over_from_another_install(component: Component, say: Say, problems: list[str], *, dry_run: bool) -> bool:
+def _take_over_from_another_install(
+    component: Component, say: Say, problems: list[str], *, dry_run: bool, still_running: Collection[Path] = ()
+) -> bool:
     """이미 다른 폴더의 설치가 등록돼 있으면(예: 새 버전을 새 폴더에 푼 경우) 그 설치본의 프로그램을 끄고, 등록을 넘겨받아도 되는지 알린다.
 
     이전 폴더의 프로그램이 떠 있으면 같은 데이터의 lock을 잡고 있어서 이 폴더의 프로그램이 시작하지 못한다 — 예전에는 사용자가
     이전 폴더에서 `whatever-log stop`을 직접 해야 했다. 끄는 것은 **등록이 가리키던 가상환경의 프로세스뿐**이고, 그 밖의 설치본은
     건드리지 않는다. 끄지 못했으면 False — 등록을 덮으면 이전 폴더를 다시 찾을 길이 없어져, 다시 install해도 끄기를 다시 하지 못한다.
+    `still_running`은 창·hub를 끄지 못한 이전 폴더들이다 — 그 폴더를 가리키는 등록은 끄려 하지 않고 그대로 둔다(False).
     """
     try:
         previous = run_key.registered_command(component.run_key_value)
@@ -181,6 +196,9 @@ def _take_over_from_another_install(component: Component, say: Say, problems: li
     previous_scripts = components.scripts_dir_of(previous)
     if previous_scripts is None or previous_scripts == components.this_scripts_dir():
         return True
+    if previous_scripts in still_running:
+        say(f"{component.label}: 그 폴더의 창·화면 서버가 아직 떠 있어 등록을 그대로 뒀어요.")
+        return False
     if dry_run:
         say(f"{prefix}{component.label}: 그 폴더의 프로그램이 떠 있으면 끕니다.")
         return True

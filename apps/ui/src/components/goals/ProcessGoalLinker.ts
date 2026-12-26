@@ -1,4 +1,4 @@
-import { fetchGoals, type Goal, reviseGoal } from "../../api";
+import { ApiError, fetchGoals, type Goal, reviseGoal } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import {
   addProcess,
@@ -178,7 +178,8 @@ export function createProcessGoalLinker(
         end_date: goal.end_date,
       }));
       if (saved === null) {
-        throw new Error("목표가 그새 지워졌어요.");
+        // hub가 404로 답한 것과 같게 — 일반 Error면 오류 문장이 "hub에 닿지 못했습니다"가 된다.
+        throw new ApiError(404, "not_found", "목표가 그새 지워졌어요.");
       }
     } catch (failure) {
       const text = `${failed}: ${hubErrorText(failure)}`;

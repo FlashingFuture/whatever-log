@@ -65,6 +65,8 @@ export interface RuleRow {
   min_minutes: number;
   weekdays: number[];
   enabled: boolean;
+  /** 이 PC 안의 판 번호(없으면 1). 목표처럼, 고칠 때 읽은 판이 다르면 409로 거절하고 고치면 1 올린다. */
+  revision?: number;
 }
 
 /** 로그인 상태(`GET /api/account`의 바뀌는 칸). 로그인 시작은 pending으로 두고, 시험이 signedIn을 켜서 "브라우저에서 마쳤다"를 흉내 낸다. */
@@ -516,7 +518,7 @@ function rule(row: RuleRow) {
     ...row,
     created_at: "2026-12-01T00:00:00+00:00",
     updated_at: "2026-12-01T00:00:00+00:00",
-    revision: 1,
+    revision: row.revision ?? 1,
   };
 }
 
@@ -811,6 +813,24 @@ function write(
       goal_id: Number(newRule[1]),
     };
     state.rules.push(row);
+    return rule(row);
+  }
+  const ruleEdit = /^\/api\/goals\/(\d+)\/alerts\/(\d+)$/.exec(path);
+  if (method === "PUT" && ruleEdit) {
+    const row = state.rules.find((item) => item.id === Number(ruleEdit[2]));
+    if (!row) throw new HubFailure(404, "not_found", "알림이 없어요.");
+    const { base_revision, ...input } = body as Omit<
+      RuleRow,
+      "id" | "goal_id" | "revision"
+    > & { base_revision: number };
+    if (base_revision !== (row.revision ?? 1)) {
+      throw new HubFailure(
+        409,
+        "conflict",
+        "다른 창에서 이 알림을 먼저 고쳤어요. 창을 닫고 다시 열어 바뀐 내용을 확인해 주세요.",
+      );
+    }
+    Object.assign(row, input, { revision: (row.revision ?? 1) + 1 });
     return rule(row);
   }
   if (method === "PUT" && path === "/api/daily-report/settings") {

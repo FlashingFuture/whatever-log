@@ -835,10 +835,37 @@ def test_install_over_a_version_whose_window_ran_the_hub_stops_that_window_and_h
 
 
 def test_install_stops_when_the_previous_window_cannot_be_closed(window_processes) -> None:
+    """이전 창을 끄지 못하면(그 창이 감독하는 hub도 남는다) 그 폴더를 가리키는 등록을 넘겨받지 않고 이 폴더의 프로그램도 띄우지 않는다 —
+    등록을 덮으면 다시 install해도 이전 폴더를 찾지 못하고, 새 프로그램이 goals.db를 새 스키마로 올리면 남은 이전 hub가 그 DB를 열지 못한다."""
     window_processes.return_value = components.StopResult(0, (77,))
-    ok, lines, _, _ = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor")
+    ok, lines, stop, order = _install_over(f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor")
 
     assert ok is False and any("이전 폴더의 창" in line and "77" in line for line in lines)
+    stop.assert_not_called()  # 그 폴더의 구성 요소를 하나씩 끄려 하지도 않는다
+    assert "start" not in order
+    assert any("띄우지 않았어요" in line and "install" in line for line in lines)
+
+
+def test_install_holds_back_when_the_previous_hub_cannot_be_stopped(window_processes) -> None:
+    window_processes.return_value = components.StopResult(1, ())
+    lines: list[str] = []
+    with (
+        patch("launcher.commands.run_key") as run_key,
+        patch("launcher.commands.shortcuts.create", return_value=Path("x.lnk")),
+        patch("launcher.commands.shortcuts.start_menu_dir", return_value=Path("menu")),
+        patch("launcher.commands.components.start") as start,
+        patch("launcher.commands.components.stop", return_value=components.StopResult(0, (55,))),
+        patch("launcher.commands.ui_build.is_built", return_value=True),
+    ):
+        old = f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor"
+        run_key.registered_command.side_effect = lambda name: None if name == HUB.run_key_value else old
+        ok = commands.install(lines.append)
+
+    assert ok is False
+    start.assert_not_called()
+    enabled = [call.args[0] for call in run_key.enable.call_args_list]
+    assert enabled == [HUB.run_key_value]  # 이전 폴더를 가리키던 등록은 그대로, 없던 hub 등록만 새로 했다
+    assert any("55" in line for line in lines)
 
 
 def test_install_reports_previous_programs_it_could_not_stop() -> None:
@@ -858,14 +885,19 @@ def test_install_keeps_the_old_registration_when_it_could_not_stop_the_old_progr
         patch("launcher.commands.shortcuts.create", return_value=Path("x.lnk")),
         patch("launcher.commands.shortcuts.start_menu_dir", return_value=Path("menu")),
         patch("launcher.commands.components.start", return_value=components.STARTED),
-        patch("launcher.commands.components.stop", return_value=components.StopResult(0, (42,))),
+        patch(
+            "launcher.commands.components.stop",
+            # 이전 폴더의 창·hub는 꺼졌고, 구성 요소(기록기 등)만 끄지 못했다
+            side_effect=lambda component, **_: components.StopResult(1, ()) if component is HUB else components.StopResult(0, (42,)),
+        ),
         patch("launcher.commands.ui_build.is_built", return_value=True),
     ):
-        run_key.registered_command.return_value = f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor"
+        old = f"{_OLD_SCRIPTS}\\pythonw.exe -m recorder.supervisor"
+        run_key.registered_command.side_effect = lambda name: None if name == HUB.run_key_value else old
         ok = commands.install(lines.append)
 
     assert ok is False
-    run_key.enable.assert_not_called()
+    assert [call.args[0] for call in run_key.enable.call_args_list] == [HUB.run_key_value]
     assert any("이전 폴더를 가리키게 그대로 뒀어요" in line and "install" in line for line in lines)
 
 

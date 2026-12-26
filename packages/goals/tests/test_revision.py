@@ -31,6 +31,7 @@ def _new_goal(store):
 
 
 def test_a_new_goal_starts_at_one_and_every_edit_raises_it(store) -> None:
+    """판을 주지 않은 수정(이 PC 안의 에이전트·옛 호출)도 판을 올린다 — 안 올리면 그 수정 전에 읽은 창이 판이 같다고 보고 그 수정을 덮는다."""
     goal = _new_goal(store)
     assert goal.revision == 1
 
@@ -62,6 +63,7 @@ def test_changes_from_the_server_raise_the_revision_but_sync_bookkeeping_does_no
 
 
 def test_alert_rules_have_their_own_revision(store) -> None:
+    """알림 규칙도 목표와 따로 판을 가진다 — 오래된 폼의 저장이 다른 창에서 끈 규칙을 다시 켜지 못하게 한다."""
     goal = _new_goal(store)
     alert = store.create_alert(goal.id, target_process=None, deadline="21:00", min_minutes=30, weekdays=[0, 1], enabled=True)
     assert alert.revision == 1

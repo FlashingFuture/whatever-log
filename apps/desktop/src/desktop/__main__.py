@@ -158,11 +158,18 @@ def _route_type(value: str) -> str:
 
 @dataclass
 class AppWindow:
-    """떠 있는 앱 창과, 지금 hub의 화면 대신 안내(hub를 열지 못한 까닭)를 보이는 중인지."""
+    """떠 있는 앱 창. 두 번째 실행이 넘긴 화면을 이 창에 보인다."""
 
     window: webview.Window
     use_dev_server: bool
-    showing_message: bool
+
+    def shows_app_screen(self) -> bool:
+        """지금 화면(hub나 Vite의 주소)을 보이는 중인지 — 아니면 안내(hub를 열지 못한 까닭)를 보이는 중이다.
+
+        창이 지금 연 주소로 정한다. 안내의 '다시 시도'는 창 안의 링크라 이 프로그램을 거치지 않고 화면으로 바뀌므로, 따로 적어 둔 표시로는 알 수 없다.
+        """
+        current = self.window.get_current_url() or ""
+        return current.startswith(window_url(self.use_dev_server, ""))
 
     def show_route(self, route: str) -> None:
         """두 번째 실행이 넘긴 화면으로: 창을 앞으로 가져오고 그 화면을 보인다. route는 검사를 통과한 값이고 JSON으로 감싸 넣는다.
@@ -171,11 +178,10 @@ class AppWindow:
         """
         if not bring_to_front(WINDOW_TITLE):
             logger.warning("창을 앞으로 가져오지 못했습니다.")
-        if not self.showing_message:
+        if self.shows_app_screen():
             self.window.evaluate_js(f"location.hash = {json.dumps(route)}")
         elif probe_hub(HUB_PORT) == HUB_READY:
             self.window.load_url(window_url(self.use_dev_server, route))
-            self.showing_message = False
 
 
 def main() -> None:
@@ -267,7 +273,7 @@ def _run_window(args: argparse.Namespace, on_window: Callable[[AppWindow], objec
         message = OTHER_PROGRAM_MESSAGE if answer == OTHER_PROGRAM else NO_ANSWER_MESSAGE
         retry_url = url if answer == NO_ANSWER else None
         window = webview.create_window(WINDOW_TITLE, html=_message_page(message, retry_url))
-    on_window(AppWindow(window, args.dev, showing_message=answer != HUB_READY))
+    on_window(AppWindow(window, args.dev))
     # 창이 실제로 만들어졌을 때 아이콘을 붙인다. 시간을 정해 두고 기다리면 창이 늦게 뜰 때(느린 PC, 첫 실행) 아이콘을 놓친다.
     window.events.shown += partial(_set_icon, WINDOW_TITLE)
     # --dev일 때 DevTools를 켠다 — 이 앱은 콘솔 없는 환경(pythonw.exe)에서

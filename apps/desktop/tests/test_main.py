@@ -381,11 +381,14 @@ def test_a_second_launch_opens_its_own_window_when_the_first_was_closing(tmp_pat
 
 
 def _app_window(monkeypatch, *, showing_message: bool, hub_answer: str = HUB_READY):
+    """창이 안내(html로 연 페이지 — WebView2에서는 about:blank)나 hub의 화면을 보이는 중인 앱 창."""
     import desktop.__main__ as main_module
 
     monkeypatch.setattr(main_module, "bring_to_front", lambda title: True)
     monkeypatch.setattr(main_module, "probe_hub", lambda port: hub_answer)
-    return main_module.AppWindow(MagicMock(), use_dev_server=False, showing_message=showing_message)
+    window = MagicMock()
+    window.get_current_url.return_value = "about:blank" if showing_message else "http://127.0.0.1:8787/?window=app#/"
+    return main_module.AppWindow(window, use_dev_server=False)
 
 
 def test_a_handed_route_only_changes_the_hash_of_the_hub_screen(monkeypatch) -> None:
@@ -402,7 +405,6 @@ def test_a_handed_route_opens_the_hub_screen_in_place_of_the_message_once_the_hu
     app.show_route("#/goal/4")
 
     app.window.load_url.assert_called_once_with("http://127.0.0.1:8787/?window=app#/goal/4")
-    assert app.showing_message is False
 
 
 def test_the_message_stays_while_the_hub_still_does_not_answer(monkeypatch) -> None:
@@ -411,4 +413,14 @@ def test_the_message_stays_while_the_hub_still_does_not_answer(monkeypatch) -> N
 
     app.window.load_url.assert_not_called()
     app.window.evaluate_js.assert_not_called()
-    assert app.showing_message is True
+
+
+def test_a_window_recovered_by_the_retry_link_only_changes_the_hash(monkeypatch) -> None:
+    """안내의 '다시 시도'(창 안의 링크)로 화면을 연 창은 이제 화면을 보이는 중이다 — 넘긴 화면은 해시만 바꾸고,
+    그때 hub 확인이 잠깐 실패해도 넘긴 화면을 버리지 않는다."""
+    app = _app_window(monkeypatch, showing_message=True, hub_answer=NO_ANSWER)
+    app.window.get_current_url.return_value = "http://127.0.0.1:8787/?window=app#/goal/1"
+    app.show_route("#/goal/4")
+
+    app.window.evaluate_js.assert_called_once_with('location.hash = "#/goal/4"')
+    app.window.load_url.assert_not_called()
