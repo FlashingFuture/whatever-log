@@ -25,6 +25,13 @@ class GoalNotFoundError(LookupError):
     """그 id의 목표가 없다."""
 
 
+class StaleRevisionError(RuntimeError):
+    """고치려는 목표·알림 규칙이 읽은 뒤에 바뀌었다(다른 창·탭, 동기화 에이전트) — 낡은 값으로 덮어 그 변경을 잃지 않게 거절한다.
+
+    호출부는 다시 읽고 바꾸려던 것을 그 위에 다시 얹는다(docs/goals.md "동시에 고치기").
+    """
+
+
 class SchemaVersionError(RuntimeError):
     """goals.db가 이 코드보다 새 버전으로 만들어졌다 — 옛 코드가 새 스키마를 잘못 다루지 않게 연결을 거부한다."""
 

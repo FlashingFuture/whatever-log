@@ -85,6 +85,8 @@ export interface Goal {
   end_date: string | null;
   created_at: string;
   updated_at: string;
+  /** 이 PC 안의 판 번호. 고칠 때 읽은 판을 함께 보내 그사이 다른 창·탭의 변경을 덮지 않게 한다(아니면 409). */
+  revision: number;
 }
 
 /**
@@ -427,6 +429,8 @@ export interface GoalAlert {
   enabled: boolean;
   created_at: string;
   updated_at: string;
+  /** 이 PC 안의 판 번호(Goal.revision과 같은 뜻). */
+  revision: number;
 }
 
 /** 알림 규칙을 만들거나 바꿀 때 보내는 값. 숫자 칸에 문자열이 올 수도 있다(그러면 서버가 칸별로 알려 준다). */

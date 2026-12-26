@@ -8,6 +8,7 @@ export {
   fetchAccount,
   logout,
   openExternalLink,
+  openInBrowser,
   startLogin,
 } from "./account";
 export { isSiteTrackingBrowser } from "./browsers";
@@ -31,6 +32,7 @@ export {
   fetchGoalTotals,
   fetchTrackedProcesses,
   fetchTrackedSites,
+  reviseGoal,
   updateGoal,
 } from "./goals";
 export { iconUrl, siteIconUrl } from "./icons";

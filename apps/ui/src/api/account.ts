@@ -44,3 +44,13 @@ export function logout(): Promise<LogoutResponse> {
 export async function openExternalLink(link: ExternalLink): Promise<void> {
   await sendJson("POST", "/api/links/open", { link }, SHORT_REQUEST_TIMEOUT_MS);
 }
+
+/** 앱 창의 지금 화면(화면 주소 `#/...`)을 hub가 같은 주소로 기본 브라우저에서 열게 한다(메뉴의 "브라우저에서 열기"). */
+export async function openInBrowser(route: string): Promise<void> {
+  await sendJson(
+    "POST",
+    "/api/app/open-in-browser",
+    { route },
+    SHORT_REQUEST_TIMEOUT_MS,
+  );
+}

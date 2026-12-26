@@ -9,6 +9,8 @@ import {
   fetchGoals,
   fetchTrackedProcesses,
   fetchTrackedSites,
+  REVISE_ATTEMPTS,
+  reviseGoal,
   updateGoal,
 } from "../../src/api/goals.ts";
 
@@ -26,16 +28,17 @@ interface Call {
 }
 
 /** fetch를 가짜로 바꾸고, 화면이 실제로 보낸 요청들을 기록한다. */
-function stubFetch(respond: () => Response): Call[] {
+function stubFetch(respond: (call: Call) => Response): Call[] {
   const calls: Call[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({
+    const call: Call = {
       url: String(input),
       method: init?.method ?? "GET",
       headers: (init?.headers ?? {}) as Record<string, string>,
       body: init?.body as string | undefined,
-    });
-    return respond();
+    };
+    calls.push(call);
+    return respond(call);
   }) as typeof fetch;
   return calls;
 }
@@ -78,11 +81,91 @@ test("수정은 PUT /api/goals/<id>, 모든 칸을 그대로 보낸다(사용자
   const calls = stubFetch(() => json({ id: 7, ...INPUT }));
   const typedAsString = { ...INPUT, daily_target_minutes: "120" };
 
-  await updateGoal(7, typedAsString);
+  await updateGoal(7, typedAsString, 4);
 
   assert.equal(calls[0].method, "PUT");
   assert.ok(calls[0].url.endsWith("/api/goals/7"));
-  assert.equal(JSON.parse(calls[0].body ?? "").daily_target_minutes, "120");
+  const sent = JSON.parse(calls[0].body ?? "");
+  assert.equal(sent.daily_target_minutes, "120");
+  assert.equal(
+    sent.base_revision,
+    4,
+    "읽은 판을 함께 보내야 hub가 사이의 다른 저장을 알아챈다",
+  );
+});
+
+const conflict = () =>
+  json({ error: { code: "conflict", message: "먼저 고쳤어요" } }, 409);
+
+/** 목록 GET에는 지금 판의 목표를, PUT에는 차례대로 정한 응답을 주는 가짜 hub. 목록을 읽을 때마다 판이 1씩 오른다(그사이 다른 곳이 고친 것처럼). */
+function stubRevisingHub(putReplies: (() => Response)[]): Call[] {
+  let revision = 1;
+  let puts = 0;
+  return stubFetch((call) => {
+    if (call.method === "GET") {
+      const goal = {
+        id: 7,
+        ...INPUT,
+        revision,
+        created_at: "t",
+        updated_at: "t",
+      };
+      revision += 1;
+      return json({ goals: [goal] });
+    }
+    const reply = putReplies[puts] ?? conflict;
+    puts += 1;
+    return reply();
+  });
+}
+
+test("reviseGoal은 409면 다시 읽어 바뀐 내용 위에 고칠 것을 다시 얹어 보낸다", async () => {
+  const calls = stubRevisingHub([conflict, () => json({ id: 7, ...INPUT })]);
+  const seen: number[] = [];
+
+  await reviseGoal(7, (latest) => {
+    seen.push(latest.revision);
+    return { ...INPUT, name: "새 이름" };
+  });
+
+  const puts = calls.filter((call) => call.method === "PUT");
+  assert.deepEqual(seen, [1, 2], "두 번째는 다시 읽은 목표로 고칠 것을 만든다");
+  assert.deepEqual(
+    puts.map((call) => JSON.parse(call.body ?? "").base_revision),
+    [1, 2],
+  );
+});
+
+test("reviseGoal은 정한 횟수만큼 부딪치면 그 오류를 그대로 던진다", async () => {
+  const calls = stubRevisingHub([]);
+
+  await assert.rejects(
+    reviseGoal(7, () => INPUT),
+    (error: unknown) => error instanceof ApiError && error.code === "conflict",
+  );
+  assert.equal(
+    calls.filter((call) => call.method === "PUT").length,
+    REVISE_ATTEMPTS,
+  );
+});
+
+test("reviseGoal은 부딪친 것이 아닌 오류면 다시 하지 않는다", async () => {
+  const calls = stubRevisingHub([
+    () => json({ error: { code: "invalid_input", message: "x" } }, 400),
+  ]);
+
+  await assert.rejects(
+    reviseGoal(7, () => INPUT),
+    ApiError,
+  );
+  assert.equal(calls.filter((call) => call.method === "PUT").length, 1);
+});
+
+test("reviseGoal은 목표가 그새 지워졌으면 보내지 않고 null을 준다", async () => {
+  const calls = stubFetch(() => json({ goals: [] }));
+
+  assert.equal(await reviseGoal(7, () => INPUT), null);
+  assert.equal(calls.length, 1);
 });
 
 test("삭제는 DELETE이고 본문이 없다(204 응답을 받아도 오류가 아니다)", async () => {

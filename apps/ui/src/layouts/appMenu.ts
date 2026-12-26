@@ -2,7 +2,7 @@ import type { MenuGroup, MenuItem } from "../components/common/MenuPanel";
 import type { Route } from "../router/routes";
 
 /** 메뉴에서 여는 대화 상자·할 일의 이름. 새 일은 여기에 이름을 더하고 main.ts가 그 일을 넘긴다(빠뜨리면 타입 오류). */
-export type MenuActionId = "goalSync";
+export type MenuActionId = "goalSync" | "openInBrowser";
 
 /** 메뉴 할 일 하나: 누르면 하는 일과, 지금 보일지(로그인했을 때만 등). */
 export interface MenuAction {
@@ -32,6 +32,11 @@ const APP_MENU: { title: string; rows: MenuRow[] }[] = [
       { label: "보고서", route: { name: "report", day: null } },
       { label: "보고서 설정", route: { name: "reportSettings" } },
     ],
+  },
+  {
+    // 앱 창에서만 보인다(브라우저 탭에서는 이미 브라우저다). 할 일을 쓸 수 없으면 묶음째 빠진다(MenuPanel).
+    title: "화면",
+    rows: [{ label: "브라우저에서 열기", action: "openInBrowser" }],
   },
 ];
 

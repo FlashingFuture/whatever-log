@@ -24,7 +24,9 @@ import { restoreScroll, trackScroll } from "./router/scroll";
 import { createAccountStore, createLoginWatcher } from "./state/accountStore";
 import { createReflectionSaves } from "./state/reflectionSaves";
 import "./styles/global.css";
+import { openPageInBrowser } from "./components/common/ExternalLink";
 import { onReturn } from "./components/common/Refresh";
+import { isAppWindow } from "./lib/appWindow";
 
 const app = document.querySelector("#app");
 if (app) {
@@ -70,6 +72,10 @@ if (app) {
           goalSync: {
             available: () => account.getState().phase === "signedIn",
             onSelect: () => void syncDialog.open({ afterLogin: false }),
+          },
+          openInBrowser: {
+            available: () => isAppWindow(location.search),
+            onSelect: () => void openPageInBrowser(location.hash || "#/"),
           },
         },
         currentRoute(),

@@ -14,7 +14,7 @@ goals.db에만 저장되고, 그중 어떤 프로세스가 어느 목표에 속�
 - errors: 검증·조회 실패
 """
 
-from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleSyncError
+from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleRevisionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, SiteTarget, SyncLink
 from goals.alerts import (
     ALERT_MET,
@@ -130,6 +130,7 @@ __all__ = [
     "ProcessTime",
     "ProgressSummary",
     "SchemaVersionError",
+    "StaleRevisionError",
     "StaleSyncError",
     "SiteTarget",
     "SiteTime",

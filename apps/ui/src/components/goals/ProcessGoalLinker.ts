@@ -1,4 +1,4 @@
-import { fetchGoals, type Goal, updateGoal } from "../../api";
+import { ApiError, fetchGoals, type Goal, reviseGoal } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import {
   addProcess,
@@ -166,13 +166,8 @@ export function createProcessGoalLinker(
   ): Promise<string | null> {
     const scene = sceneId;
     try {
-      const goal = (await fetchGoals()).find(
-        (candidate) => candidate.id === goalId,
-      );
-      if (goal === undefined) {
-        throw new Error("목표가 그새 지워졌어요.");
-      }
-      await updateGoal(goal.id, {
+      // 다른 창이 그사이 고쳤으면 다시 읽어 이 연결만 다시 얹는다(reviseGoal).
+      const saved = await reviseGoal(goalId, (goal) => ({
         name: goal.name,
         daily_target_minutes: goal.daily_target_minutes,
         weekdays: goal.weekdays,
@@ -181,7 +176,11 @@ export function createProcessGoalLinker(
         // 연결만 바꾸는 수정이라 기간은 지금 값을 그대로 보낸다.
         start_date: goal.start_date,
         end_date: goal.end_date,
-      });
+      }));
+      if (saved === null) {
+        // hub가 404로 답한 것과 같게 — 일반 Error면 오류 문장이 "hub에 닿지 못했습니다"가 된다.
+        throw new ApiError(404, "not_found", "목표가 그새 지워졌어요.");
+      }
     } catch (failure) {
       const text = `${failed}: ${hubErrorText(failure)}`;
       if (scene === sceneId && !destroyed) {

@@ -1,14 +1,11 @@
-"""recorder.db를 읽어 집계 결과를 로컬 HTTP API로 제공하는 중앙 관리소.
+"""recorder.db를 읽어 집계 결과를 로컬 HTTP API로 제공하고, 빌드된 화면(apps/ui/dist)도 같은 주소에서 내는 중앙 관리소.
 
-apps/desktop(네이티브 창 셸)이 창을 띄울 때 이 프로세스를 자식으로 띄우고,
-apps/ui(화면)는 이 서버의 /api/* 엔드포인트를 fetch로 호출한다. recorder의
-수집 루프와는 완전히 분리된 별도 프로세스다 — 조회 쿼리가 느려지거나
-죽어도 수집에는 영향이 없다(docs/hub.md 참고).
+로그인 시 자동으로 뜨는 상시 구성 요소다(`hub.supervisor`가 감독한다). 앱 창(apps/desktop)과 브라우저 탭이 모두 이 주소
+(`http://127.0.0.1:8787/`)를 열고, 화면(apps/ui)은 같은 주소의 /api/* 엔드포인트를 fetch로 호출한다. recorder의
+수집 루프와는 완전히 분리된 별도 프로세스다 — 조회 쿼리가 느려지거나 죽어도 수집에는 영향이 없다(docs/hub.md 참고).
 
-recorder와 같은 방식으로 lock을 쓴다 — apps/desktop이 hub를 재시작하다가
-두 인스턴스가 겹치면, 포트 바인딩 실패라는 알기 어려운 에러 대신 "이미
-실행 중"을 명확하게 감지해서 바로 멈춘다. 로그도 recorder와 같은 방식(파일
-로테이션)으로 남긴다 — 콘솔 없이(apps/desktop의 자식 프로세스로) 뜨므로
+recorder와 같은 방식으로 lock을 쓴다 — 두 인스턴스가 겹치면, 포트 바인딩 실패라는 알기 어려운 에러 대신 "이미
+실행 중"을 명확하게 감지해서 바로 멈춘다. 로그도 recorder와 같은 방식(파일 로테이션)으로 남긴다 — 콘솔 없이 뜨므로
 print()로는 아무것도 안 남는다.
 
 영역별 경로 표와 처리 함수는 `hub/routes/`에, 응답 도우미와 공통 검사는 `hub/http_base.py`에 있다. 이 파일은 그것들을 모은
@@ -22,6 +19,7 @@ import re
 import socket
 import sys
 import time
+import webbrowser
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -31,8 +29,8 @@ from chromium.snapshot import remove_stale_work_dirs
 from common import api_error
 from common.exit_codes import EXIT_ALREADY_RUNNING
 from common.memory import keep_trimmed
-from common.paths import data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
-from common.ports import HUB_PORT
+from common.paths import bundle_info, data_path, goals_db_path, notifier_heartbeat_path, recorder_db_path, sync_db_path
+from common.ports import HUB_PORT, HUB_SERVER_NAME
 from common.updates import UpdateChecker, default_checker
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
@@ -42,7 +40,7 @@ from hub.account_service import (
 )
 from hub.cloud_adapter import create_cloud_port
 from hub.external_links import open_link
-from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, logger
+from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, default_allowed_origins, hub_origins, logger
 from hub.icons import IconStore
 from hub.process_launch import (
     HiddenLaunchStore,
@@ -56,6 +54,7 @@ from hub.routes.app import AppRoutes
 from hub.routes.goals import GoalRoutes
 from hub.routes.launch import LaunchRoutes
 from hub.routes.reports import ReportRoutes
+from hub.routes.ui import UiRoutes
 from hub.routes.usage import UsageRoutes
 from hub.site_icons import WORK_DIR_PREFIX, SiteIconStore
 
@@ -69,6 +68,7 @@ DEFAULT_ICON_CACHE_DIR = data_path(_APP_DIR, "icon-cache")
 DEFAULT_GOALS_DB_PATH = goals_db_path()
 # 동기화 에이전트(apps/sync)의 자기 상태. 이 PC의 기기 ID를 알아보려고 읽기 전용으로만 연다.
 DEFAULT_SYNC_DB_PATH = sync_db_path()
+DEFAULT_UI_DIR = _APP_DIR.parent / "ui" / "dist"
 
 
 _ORIGIN_FORMAT = re.compile(r"http://(127\.0\.0\.1|localhost):\d{1,5}")
@@ -94,6 +94,10 @@ def _lock_path_for_port(port: int) -> Path:
     return data_path(_APP_DIR, f"hub-{port}.lock")
 
 
+#: 기본 포트의 lock(launcher가 "같은 데이터로 이미 떠 있는 hub가 있는지" 볼 때 쓴다).
+DEFAULT_LOCK_PATH = _lock_path_for_port(DEFAULT_PORT)
+
+
 # 로그에 남길 때 식별자(프로세스 이름·사이트 도메인·기기 ID·목표 번호)를 가리는 경로 모양. 앞쪽부터 맞는 첫 규칙을 쓴다.
 _LOG_PATH_RULES = (
     (re.compile(r"^/api/processes/.+/usage$"), "/api/processes/:name/usage"),
@@ -117,7 +121,7 @@ def loggable_path(path: str) -> str:
 
 # hub API의 영역들. 새 영역은 hub/routes/에 파일 하나(처리 함수 + 클래스의 ROUTES)를 만들고 **여기에만** 더한다 —
 # 핸들러의 부모와 전체 경로 표가 모두 이 목록에서 나온다(한쪽만 잇다가 404나 500이 되지 않게).
-AREAS: tuple[type[HandlerBase], ...] = (UsageRoutes, LaunchRoutes, GoalRoutes, ReportRoutes, AccountRoutes, AppRoutes)
+AREAS: tuple[type[HandlerBase], ...] = (UsageRoutes, LaunchRoutes, GoalRoutes, ReportRoutes, AccountRoutes, AppRoutes, UiRoutes)
 
 # 경로 → 처리 함수(영역 표의 합). 전체 일치로 비교하고 경로끼리 겹치지 않아 순서는 상관없다. 예상 못 한 예외는 _dispatch가 500으로 답한다.
 # 영역의 표는 그 클래스에 직접 적힌 것만 읽는다(표를 빠뜨린 영역은 불러올 때 KeyError로 멈춘다).
@@ -133,17 +137,23 @@ def _find_route(method: str, path: str) -> tuple[Route | None, re.Match[str] | N
 
 
 class _Handler(*AREAS):
-    """/api/* 요청을 집계 함수로 넘기고 JSON으로 응답한다."""
+    """/api/* 요청을 집계 함수로 넘기고 JSON으로 응답한다. 그 밖의 GET은 빌드된 화면 파일이다."""
 
     # 요청을 읽는 소켓의 제한 시간. 본문을 끝까지 보내지 않고 연결만 열어 두는 클라이언트가 처리 스레드를
     # 무기한 붙잡지 못하게 한다(쓰기 응답이나 아이콘 전송에는 영향이 없다).
     timeout = 15
+    # 응답의 Server 헤더. 창(desktop)이 8787에서 답한 것이 이 hub인지(다른 프로그램이 그 포트를 쓰는지) 이것으로 알아본다 — `common.ports.HUB_SERVER_NAME`.
+    server_version = HUB_SERVER_NAME
+
+    def version_string(self) -> str:
+        """Server 헤더 값: hub의 이름만(파이썬 버전을 알리지 않는다)."""
+        return self.server_version
 
     db_path: Path = DEFAULT_DB_PATH
     goals_db_path: Path = DEFAULT_GOALS_DB_PATH
     sync_db_path: Path = DEFAULT_SYNC_DB_PATH
-    # 읽기·쓰기를 허용하는 UI의 origin(정확히 일치). main()이 --allowed-origin으로 바꾼다.
-    allowed_origins: frozenset[str] = frozenset(DEFAULT_ALLOWED_ORIGINS)
+    # 읽기·쓰기를 허용하는 UI의 origin(정확히 일치): hub 자신의 주소와 개발용 Vite. main()이 포트와 --allowed-origin에 맞춰 바꾼다.
+    allowed_origins: frozenset[str] = frozenset(DEFAULT_ALLOWED_ORIGINS) | hub_origins(DEFAULT_PORT)
     icon_store: IconStore = IconStore(DEFAULT_ICON_CACHE_DIR)
     site_icon_store: SiteIconStore = SiteIconStore()
     # 로그인 상태·진행. `cloud`는 처음 계정 API가 불릴 때에야 불러온다(없거나 깨져도 hub의 나머지는 그대로 뜬다).
@@ -161,6 +171,9 @@ class _Handler(*AREAS):
     # 알림 에이전트의 박동 파일과, "오늘"을 정하는 지금 시각. 시각은 늘 **이 PC의 시간대**로 준다(오늘 0시를 이 PC의 시간대로 구한다). 테스트가 바꾼다.
     notifier_heartbeat: Path = notifier_heartbeat_path()
     local_now = staticmethod(lambda: datetime.now().astimezone())
+    # hub가 내는 빌드된 화면(apps/ui/dist — 번들에서도 같은 자리다)과, "브라우저에서 열기"가 쓰는 기본 브라우저(테스트가 바꾼다).
+    ui_dir: Path = DEFAULT_UI_DIR
+    browser_opener = staticmethod(webbrowser.open)
 
     def do_OPTIONS(self) -> None:
         """CORS 사전 요청(preflight). 허용된 UI의 Origin에만 쓰기 메서드를 허용한다고 답한다."""
@@ -285,7 +298,7 @@ def main() -> None:
         "--allowed-origin",
         action="append",
         type=parse_origin,
-        help="읽기·쓰기를 허용할 UI의 origin(여러 번 줄 수 있다). 주면 기본값(Vite dev server)을 대체한다.",
+        help="hub 자신의 주소 밖에 읽기·쓰기를 허용할 UI의 origin(여러 번 줄 수 있다). 주면 기본값(개발용 저장소에서는 Vite dev server, 릴리스 번들에서는 없음)을 대체한다.",
     )
     args = parser.parse_args()
 
@@ -305,9 +318,15 @@ def main() -> None:
         _Handler.db_path = args.db_path
         _Handler.goals_db_path = args.goals_db_path
         _Handler.sync_db_path = args.sync_db_path
-        _Handler.allowed_origins = frozenset(args.allowed_origin or DEFAULT_ALLOWED_ORIGINS)
+        extra_origins = args.allowed_origin or default_allowed_origins(bundled=bundle_info() is not None)
+        _Handler.allowed_origins = frozenset(extra_origins) | hub_origins(args.port)
         logger.info("포트 %d에서 집계 API를 시작합니다. DB: %s", args.port, args.db_path)
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), _Handler)
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", args.port), _Handler)
+        except OSError:
+            # 다른 프로그램이 이 포트를 쓰고 있다(대부분). 창은 이때 사용자에게 알린다(desktop). supervisor는 크래시로 보고 몇 번 다시 시도한다.
+            logger.exception("포트 %d를 열지 못했습니다. 다른 프로그램이 이 포트를 쓰고 있을 수 있습니다.", args.port)
+            raise
         server.serve_forever()
     finally:
         lock.release()

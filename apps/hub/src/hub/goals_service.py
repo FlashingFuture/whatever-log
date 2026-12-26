@@ -112,6 +112,17 @@ def goal_fields(body: dict[str, Any]) -> dict[str, Any]:
     return {field: body.get(field) for field in GOAL_FIELDS}
 
 
+def take_base_revision(body: dict[str, Any]) -> int:
+    """고치기(PUT) 본문에서 `base_revision`(화면이 고치기 전에 읽은 판)을 꺼낸다. 없거나 양의 정수가 아니면 BadRequest.
+
+    판을 맞춰 보는 것은 저장소가 한다(goals.StaleRevisionError → 409). 빠뜨려도 통과시키면 다른 창의 변경을 조용히 덮을 수 있어 꼭 받는다.
+    """
+    value = body.pop("base_revision", None)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise BadRequest(400, api_error.INVALID_REQUEST, "base_revision(고치기 전에 읽은 판, 양의 정수)이 필요합니다.")
+    return value
+
+
 def _fields(body: dict[str, Any], allowed: tuple[str, ...]) -> dict[str, Any]:
     """본문에서 allowed 칸을 꺼낸다. 모르는 칸이 있으면 BadRequest, 빠진 칸은 None(검증이 칸별로 알린다)."""
     unknown = sorted(set(body) - set(allowed))
@@ -142,6 +153,7 @@ def alert_json(alert: GoalAlert) -> dict[str, Any]:
         "enabled": alert.enabled,
         "created_at": alert.created_at,
         "updated_at": alert.updated_at,
+        "revision": alert.revision,
     }
 
 
@@ -198,6 +210,7 @@ def goal_json(goal: Goal) -> dict[str, Any]:
         "end_date": None if goal.end_date is None else goal.end_date.isoformat(),
         "created_at": goal.created_at,
         "updated_at": goal.updated_at,
+        "revision": goal.revision,
     }
 
 

@@ -11,7 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from common import paths
@@ -81,8 +81,18 @@ def install(
             except ui_build.UiBuildError as error:
                 problems.append(f"화면 빌드: {error}")
 
+    # 이전 설치본의 프로그램이 아직 떠 있으면(끄지 못함) 그 폴더를 가리키는 등록을 넘겨받지 않고, 이 폴더의 프로그램도 띄우지 않는다 —
+    # 등록을 덮으면 다시 install해도 이전 폴더를 찾지 못하고, 새 프로그램이 공유 DB를 새 스키마로 올리면 남은 이전 프로그램이 그 DB를 열지 못한다.
+    still_running = {
+        scripts
+        for scripts in _previous_installs()
+        if not _stop_previous_window_and_hub(scripts, say, problems, dry_run=dry_run)
+    }
+    handed_over = not still_running
     for component in COMPONENTS:
-        _take_over_from_another_install(component, say, problems, dry_run=dry_run)
+        if not _take_over_from_another_install(component, say, problems, dry_run=dry_run, still_running=still_running):
+            handed_over = False
+            continue  # 등록을 이전 폴더 그대로 둬야 다시 install할 때 다시 끈다
         if dry_run:
             say(f"{prefix}{component.label}: 로그인할 때 자동으로 시작되게 등록합니다.")
             continue
@@ -113,7 +123,9 @@ def install(
         except (OSError, subprocess.CalledProcessError) as error:
             problems.append(f"{label} 바로가기: {error}")
 
-    if start_now:
+    if start_now and not handed_over:
+        problems.append(f"이전 설치본이 아직 떠 있어 이 폴더의 프로그램을 띄우지 않았어요 — 위의 것을 끝낸 뒤 {_install_command()}를 다시 해 주세요.")
+    elif start_now:
         for component in COMPONENTS:
             if dry_run:
                 say(f"{prefix}{component.label}: 지금 시작합니다(이미 떠 있으면 그대로 둡니다).")
@@ -127,32 +139,78 @@ def install(
     return not problems
 
 
-def _take_over_from_another_install(component: Component, say: Say, problems: list[str], *, dry_run: bool) -> None:
-    """이미 다른 폴더의 설치가 등록돼 있으면(예: 새 버전을 새 폴더에 푼 경우) 그 등록을 이 폴더로 넘겨받고, 그 설치본의 프로그램을 끈다.
+def _previous_installs() -> list[Path]:
+    """자동 시작 등록이 가리키는 다른 폴더의 설치본들(Scripts 폴더). install이 넘겨받을 대상이다."""
+    found: list[Path] = []
+    for component in COMPONENTS:
+        try:
+            registered = run_key.registered_command(component.run_key_value)
+        except OSError:
+            continue
+        scripts = components.scripts_dir_of(registered) if registered else None
+        if scripts is not None and scripts != components.this_scripts_dir() and scripts not in found:
+            found.append(scripts)
+    return found
+
+
+def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], *, dry_run: bool) -> bool:
+    """넘겨받는 이전 설치본의 창과 hub를 끈다. 다 꺼졌으면(또는 떠 있지 않았으면) True.
+
+    창을 먼저 끈다 — 1.0.0 전의 창은 hub를 자식으로 감독해서, hub만 끄면 다시 띄운다. 그 hub는 자동 시작 등록이 없어(창이 띄웠다)
+    구성 요소별 인계로는 끄지 못하는데, 같은 데이터의 lock을 쥐고 있어 이 폴더의 hub가 시작하지 못한다.
+    """
+    if dry_run:
+        say(f"[미리보기] 이전 폴더({scripts})의 창과 화면 서버가 떠 있으면 끕니다.")
+        return True
+    window = components.stop_window(scripts_dir=scripts)
+    if not window.ok:
+        problems.append(f"이전 폴더의 창: pid {', '.join(map(str, window.survivors))}를 끝내지 못했어요. 창을 닫거나 작업 관리자에서 끝내 주세요.")
+        return False
+    hub = components.stop(components.HUB, scripts_dir=scripts)
+    if not hub.ok:
+        problems.append(_stop_failure(components.HUB, hub))
+        return False
+    if window.stopped or hub.stopped:
+        say("이전 폴더에서 열려 있던 창과 화면 서버를 껐어요.")
+    return True
+
+
+def _take_over_from_another_install(
+    component: Component, say: Say, problems: list[str], *, dry_run: bool, still_running: Collection[Path] = ()
+) -> bool:
+    """이미 다른 폴더의 설치가 등록돼 있으면(예: 새 버전을 새 폴더에 푼 경우) 그 설치본의 프로그램을 끄고, 등록을 넘겨받아도 되는지 알린다.
 
     이전 폴더의 프로그램이 떠 있으면 같은 데이터의 lock을 잡고 있어서 이 폴더의 프로그램이 시작하지 못한다 — 예전에는 사용자가
     이전 폴더에서 `whatever-log stop`을 직접 해야 했다. 끄는 것은 **등록이 가리키던 가상환경의 프로세스뿐**이고, 그 밖의 설치본은
-    건드리지 않는다.
+    건드리지 않는다. 끄지 못했으면 False — 등록을 덮으면 이전 폴더를 다시 찾을 길이 없어져, 다시 install해도 끄기를 다시 하지 못한다.
+    `still_running`은 창·hub를 끄지 못한 이전 폴더들이다 — 그 폴더를 가리키는 등록은 끄려 하지 않고 그대로 둔다(False).
     """
     try:
         previous = run_key.registered_command(component.run_key_value)
     except OSError:
-        return
+        return True
     if previous is None or previous == component.autostart_command():
-        return
+        return True
     prefix = "[미리보기] " if dry_run else ""
     say(f"{prefix}{component.label}: 다른 폴더의 설치({previous})가 등록돼 있었어요. 이 폴더로 바꿉니다.")
     previous_scripts = components.scripts_dir_of(previous)
     if previous_scripts is None or previous_scripts == components.this_scripts_dir():
-        return
+        return True
+    if previous_scripts in still_running:
+        say(f"{component.label}: 그 폴더의 창·화면 서버가 아직 떠 있어 등록을 그대로 뒀어요.")
+        return False
     if dry_run:
         say(f"{prefix}{component.label}: 그 폴더의 프로그램이 떠 있으면 끕니다.")
-        return
+        return True
     result = components.stop(component, scripts_dir=previous_scripts)
     if not result.ok:
-        problems.append(_stop_failure(component, result))
-    elif result.stopped:
+        problems.append(
+            f"{_stop_failure(component, result)} 자동 시작은 이전 폴더를 가리키게 그대로 뒀어요 — 끝낸 뒤 {_install_command()}를 다시 해 주세요."
+        )
+        return False
+    if result.stopped:
         say(f"{component.label}: 이전 폴더에서 실행 중이던 것을 껐어요.")
+    return True
 
 
 def _unregister(component: Component, say: Say, problems: list[str]) -> None:
@@ -202,7 +260,7 @@ def _remove_shortcut(label: str, directory: Callable[[], Path], say: Say, proble
 
 
 def uninstall(say: Say, *, dry_run: bool = False, remove_data: bool = False) -> bool:
-    """앱을 지우기 전 정리: 실행 중인 것(백그라운드 구성 요소, 창과 hub)을 끄고 이 설치본이 설치 폴더 밖에 남긴 등록을 지운다
+    """앱을 지우기 전 정리: 실행 중인 것(백그라운드 구성 요소와 창)을 끄고 이 설치본이 설치 폴더 밖에 남긴 등록을 지운다
     (목록은 docs/install-and-run.md의 "설치 폴더 밖에 남기는 것"). 설치 폴더 자체는 지우지 않는다(설치 프로그램이나 사용자가 지운다).
 
     기록·목표 같은 데이터와 로그인 정보는 기본으로 남긴다. remove_data면 그것까지 지운다 — 로그인 정보는 서버 토큰 폐기를 시도하고 지운다.
@@ -357,19 +415,20 @@ def _install_command() -> str:
 
 def _desktop_log() -> Path:
     """창(desktop)의 로그 파일 위치. 번들에서는 사용자 데이터 폴더의 logs/, 개발용 저장소에서는 apps/desktop/ 안이다(common.paths와 같은 규칙)."""
-    return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "hub-supervisor.log", subdir="logs")
+    return paths.data_path(components.REPO_ROOT / "apps" / "desktop", "desktop.log", subdir="logs")
 
 
 def start(say: Say, *, open_window: bool = True, route: str = HOME_ROUTE, background: bool = True) -> bool:
-    """꺼져 있는 백그라운드 구성 요소를 띄우고(background), 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
+    """꺼져 있는 백그라운드 구성 요소를 띄우고(background — 아니어도 창을 열면 hub는 띄운다), 창을 route 화면으로 연다(창이 닫힐 때까지 기다린다). 잘 됐으면 True.
 
     이미 창이 떠 있으면 창(desktop)이 그 창을 앞으로 가져와 route로 옮기고 바로 끝난다(창은 하나만). 화면이 빌드되어 있지 않거나 창이 오류로 끝나면
     그 사실과 복구 방법을 알린다 — 콘솔이 없으면 대화 상자로.
     """
     problems: list[str] = []
-    if background:
-        for component in COMPONENTS:
-            _report_start(component, say, problems)
+    # 창은 hub의 주소를 연다 — 백그라운드를 켜지 않을 때(알림을 누름)도 hub만은 켠다. hub는 기록을 하지 않고 읽기만 한다.
+    to_start = COMPONENTS if background else (components.HUB,) if open_window else ()
+    for component in to_start:
+        _report_start(component, say, problems)
     if open_window:
         if not ui_build.is_built():
             if paths.bundle_info() is not None:
@@ -394,15 +453,16 @@ def open_address(say: Say, address: str) -> bool:
 
     백그라운드 구성 요소(기록기·동기화·알림)는 켜지 않는다 — 이 주소는 웹 페이지의 링크로도 열 수 있어서, 켜면 사용자가 `stop`으로 멈춰 둔 기록을
     밖에서 다시 켤 수 있다. 알림을 누른 경우에는 알림 에이전트가 이미 떠 있고, 백그라운드를 켜는 길은 시작 메뉴(`start`)와 자동 시작뿐이다.
+    창이 여는 hub만은 켠다(기록하지 않고 읽기만 한다).
     """
     return start(say, route=route_from_url(address), background=False)
 
 
 def stop(say: Say, *, with_window: bool = False) -> bool:
-    """백그라운드 구성 요소(기록기, 동기화·알림 에이전트)를 끈다. 다 껐으면 True.
+    """백그라운드 구성 요소(기록기, 동기화·알림 에이전트, 화면 서버 hub)를 끈다. 다 껐으면 True.
 
-    열려 있는 창은 보통 그대로 둔다(창을 닫으면 hub도 함께 끝난다). with_window면 창과 hub도 끈다 — 설치 프로그램이 업데이트로 파일을
-    덮어쓰기 전에 부른다(떠 있는 프로세스가 설치 폴더의 파일을 잡고 있으면 덮어쓰지 못한다).
+    열려 있는 창은 보통 그대로 둔다(hub가 꺼졌으니 다시 켤 때까지 화면은 내용을 불러오지 못한다). with_window면 창도 끈다 — 설치 프로그램이
+    업데이트로 파일을 덮어쓰기 전에 부른다(떠 있는 프로세스가 설치 폴더의 파일을 잡고 있으면 덮어쓰지 못한다).
     """
     ok = True
     for component in COMPONENTS:

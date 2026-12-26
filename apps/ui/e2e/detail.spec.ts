@@ -118,6 +118,38 @@ test.describe("목표 화면", () => {
     ).toEqual([]);
   });
 
+  test("화면을 연 사이 다른 곳이 목표를 고쳤어도, 연결을 바꾸면 그 변경을 지우지 않고 얹는다", async ({
+    page,
+  }) => {
+    const hub = await open(page, "#/goal/1");
+    await openPart(page, "연결");
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결", exact: true }),
+    ).toBeVisible();
+    // 다른 창(또는 동기화)이 그사이 연결을 하나 더하고 판을 올렸다.
+    const goal = hub.state.goals.find((row) => row.id === 1);
+    if (goal === undefined) throw new Error("시험 준비: 목표 1이 없어요");
+    goal.processes = [...goal.processes, "Slack.exe"];
+    goal.revision = 2;
+
+    await page
+      .getByRole("button", { name: "chrome.exe 연결", exact: true })
+      .click();
+
+    await expect(
+      page.getByRole("button", { name: "chrome.exe 연결 해제" }),
+    ).toBeVisible();
+    expect(hub.bodies.at(-1)).toMatchObject({
+      base_revision: 2,
+      processes: expect.arrayContaining([
+        "Code.exe",
+        "Slack.exe",
+        "chrome.exe",
+      ]),
+    });
+    expect(goal.revision).toBe(3);
+  });
+
   test("연결 구역에서 프로세스를 연결하면 저장하고, 현황 차트에 나타난다", async ({
     page,
   }) => {
@@ -174,6 +206,55 @@ test.describe("목표 화면", () => {
       enabled: true,
     });
     await expect(page.getByText(/21:30/)).toBeVisible();
+  });
+
+  test("다른 창이 먼저 고친 알림을 저장하면 폼에 그렇다고 알리고, 다시 열면 바뀐 내용으로 열어 저장할 수 있다", async ({
+    page,
+  }) => {
+    const state = defaultState();
+    state.rules = [
+      {
+        id: 1,
+        goal_id: 1,
+        target_process: null,
+        deadline: "21:00",
+        min_minutes: 30,
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        enabled: true,
+      },
+    ];
+    await open(page, "#/goal/1/alerts", state);
+    const edit = (deadline: string) =>
+      page.getByRole("button", {
+        name: new RegExp(`^알림 수정: ${deadline}까지`),
+      });
+    await edit("21:00").click();
+    // 폼을 연 사이 다른 창이 마감을 바꿨다.
+    Object.assign(state.rules[0], { deadline: "22:00", revision: 2 });
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("이 시간(분) 이상 못 하면 알림").fill("45");
+    await dialog.getByRole("button", { name: "저장" }).click();
+
+    await expect(
+      dialog.getByText(/다른 창에서 이 알림을 먼저 고쳤어요/),
+    ).toBeVisible();
+    expect(state.rules[0]).toMatchObject({
+      deadline: "22:00",
+      min_minutes: 30,
+    });
+
+    await dialog.getByRole("button", { name: "취소" }).click();
+    await edit("22:00").click();
+    await expect(dialog.getByLabel("마감 시각")).toHaveValue("22:00");
+    await dialog.getByLabel("이 시간(분) 이상 못 하면 알림").fill("45");
+    await dialog.getByRole("button", { name: "저장" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    expect(state.rules[0]).toMatchObject({
+      deadline: "22:00",
+      min_minutes: 45,
+      revision: 3,
+    });
   });
 
   test("구역이 붙은 주소로 열면 그 구역을 열고, 구역을 바꾸면 주소도 바뀐다(기록은 늘지 않는다)", async ({

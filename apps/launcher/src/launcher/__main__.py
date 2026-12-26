@@ -58,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--check", action="store_true", required=True, help="GitHub에 새 버전이 있는지 묻는다")
 
     stop = sub.add_parser("stop", help="기록기·동기화·알림 에이전트를 끈다(창은 그대로)")
-    stop.add_argument("--with-window", action="store_true", help="창과 hub도 끈다(설치 프로그램이 업데이트 전에 부른다)")
+    stop.add_argument("--with-window", action="store_true", help="창도 끈다(설치 프로그램이 업데이트 전에 부른다)")
     sub.add_parser("status", help="실행·등록 상태를 본다")
     return parser
 

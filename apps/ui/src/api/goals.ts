@@ -1,4 +1,5 @@
 import {
+  ApiError,
   getJson,
   requestTimeoutMs,
   SHORT_REQUEST_TIMEOUT_MS,
@@ -26,9 +27,49 @@ export function createGoal(input: GoalInput): Promise<Goal> {
   return sendJson("POST", "/api/goals", input, SHORT_REQUEST_TIMEOUT_MS);
 }
 
-/** 목표를 통째로 바꾼다(모든 칸을 보낸다 — 연결 프로세스를 바꿀 때도 나머지 칸은 그대로 다시 보낸다). */
-export function updateGoal(id: number, input: GoalInput): Promise<Goal> {
-  return sendJson("PUT", `/api/goals/${id}`, input, SHORT_REQUEST_TIMEOUT_MS);
+/**
+ * 목표를 통째로 바꾼다(모든 칸을 보낸다 — 연결 프로세스를 바꿀 때도 나머지 칸은 그대로 다시 보낸다). baseRevision은 고치기 전에 읽은 판이다 —
+ * 그사이 다른 창·탭(또는 동기화)이 먼저 바꿨으면 hub가 409(`conflict`)로 거절한다. 화면은 보통 `reviseGoal`을 쓴다.
+ */
+export function updateGoal(
+  id: number,
+  input: GoalInput,
+  baseRevision: number,
+): Promise<Goal> {
+  return sendJson(
+    "PUT",
+    `/api/goals/${id}`,
+    { ...input, base_revision: baseRevision },
+    SHORT_REQUEST_TIMEOUT_MS,
+  );
+}
+
+/** 판이 엇갈려 거절당했을 때 다시 읽어 다시 해 보는 횟수(첫 시도 포함). */
+export const REVISE_ATTEMPTS = 3;
+
+/**
+ * 목표를 고친다: 지금 목표를 읽어 change로 보낼 값을 만들고, 읽은 판과 함께 저장한다. 그사이 다른 창·탭이 먼저 고쳐 409가 오면 다시 읽어
+ * change를 새 값 위에 다시 얹는다 — 바꾸려던 것(연결 하나 더하기, 폼의 칸들)만 얹으므로 다른 창의 변경이 지워지지 않는다(docs/goals.md "동시에 고치기").
+ * 목표가 그새 지워졌으면 null. 몇 번 해도 엇갈리면 마지막 409를 그대로 올린다.
+ */
+export async function reviseGoal(
+  id: number,
+  change: (latest: Goal) => GoalInput,
+): Promise<Goal | null> {
+  for (let attempt = 1; ; attempt++) {
+    const latest = (await fetchGoals()).find((goal) => goal.id === id);
+    if (latest === undefined) {
+      return null;
+    }
+    try {
+      return await updateGoal(id, change(latest), latest.revision);
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.code === "conflict";
+      if (!conflict || attempt >= REVISE_ATTEMPTS) {
+        throw error;
+      }
+    }
+  }
 }
 
 /** 목표를 지운다(연결 정보도 같이). */

@@ -96,7 +96,7 @@ def test_an_alert_is_replaced_and_deleted(goals_server, goal_id) -> None:
     _, created, _ = _call(goals_server, "POST", path, ALERT)
     item = f"{path}/{created['id']}"
 
-    status, updated, _ = _call(goals_server, "PUT", item, {**ALERT, "deadline": "22:30", "enabled": False})
+    status, updated, _ = _call(goals_server, "PUT", item, {**ALERT, "deadline": "22:30", "enabled": False, "base_revision": 1})
     assert status == 200 and (updated["deadline"], updated["enabled"]) == ("22:30", False)
 
     assert _call(goals_server, "DELETE", item)[0] == 204
@@ -131,7 +131,7 @@ def test_an_alert_cannot_be_reached_through_another_goal(goals_server, goal_id) 
     _, created, _ = _call(goals_server, "POST", f"/api/goals/{goal_id}/alerts", ALERT)
     wrong = f"/api/goals/{other['id']}/alerts/{created['id']}"
 
-    assert _call(goals_server, "PUT", wrong, ALERT)[0] == 404
+    assert _call(goals_server, "PUT", wrong, {**ALERT, "base_revision": 1})[0] == 404
     assert _call(goals_server, "DELETE", wrong)[0] == 404
     assert len(_call(goals_server, "GET", f"/api/goals/{goal_id}/alerts")[1]["alerts"]) == 1
 
@@ -197,3 +197,16 @@ def test_writes_need_a_json_body_and_deletes_must_not_have_one(goals_server, goa
     assert _call(goals_server, "POST", path, ALERT, content_type="text/plain")[0] == 415
     _, created, _ = _call(goals_server, "POST", path, ALERT)
     assert _call(goals_server, "DELETE", f"{path}/{created['id']}", {"x": 1})[0] == 400
+
+
+def test_an_alert_edit_from_a_stale_read_is_409(goals_server, goal_id) -> None:
+    """다른 창이 끈 알림을 모르고 예전 값으로 켜지 않는다."""
+    path = f"/api/goals/{goal_id}/alerts"
+    _, created, _ = _call(goals_server, "POST", path, ALERT)
+    item = f"{path}/{created['id']}"
+    _call(goals_server, "PUT", item, {**ALERT, "enabled": False, "base_revision": created["revision"]})
+
+    status, payload, _ = _call(goals_server, "PUT", item, {**ALERT, "enabled": True, "base_revision": created["revision"]})
+
+    assert status == 409 and payload["error"]["code"] == "conflict"
+    assert _call(goals_server, "GET", path)[1]["alerts"][0]["enabled"] is False

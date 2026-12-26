@@ -8,9 +8,9 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | 위치 | 하는 일 | 문서 |
 | --- | --- | --- |
 | `apps/recorder` | 15초마다 활성 창·창 목록·입력 여부·사이트를 `recorder.db`에 쓴다 | [recorder.md](recorder.md) |
-| `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 준다 | [hub.md](hub.md) |
+| `apps/hub` | 로컬 HTTP API(127.0.0.1:8787): 집계·목표·계정·동기화·알림 상태·실행을 화면에 주고, 빌드된 화면 파일도 낸다(상시 구성 요소) | [hub.md](hub.md) |
 | `apps/ui` | 화면(Vite + TypeScript, 프레임워크 없음) | [ui.md](ui.md) |
-| `apps/desktop` | 화면을 네이티브 창(pywebview)으로 띄우고, 창이 떠 있는 동안 hub를 자식 프로세스로 감독한다 | [install-and-run.md](install-and-run.md) |
+| `apps/desktop` | hub가 내는 화면을 네이티브 창(pywebview)으로 연다(창 하나·아이콘) | [install-and-run.md](install-and-run.md) |
 | `apps/notifier` | 알림 규칙을 1분마다 확인해 Windows 알림을 띄우고, 정한 시각에 어제 보고서를 작성해 "준비됐다" 알림을 띄운다 | [goals.md](goals.md) |
 | `apps/sync` | 로그인한 사용자의 목표·달성 분을 5분마다 서버와 맞춘다 | [account-and-sync.md](account-and-sync.md) |
 | `apps/launcher` | `whatever-log` 명령: 설치·시작·종료·상태·데이터 가져오기 | [install-and-run.md](install-and-run.md) |
@@ -31,12 +31,14 @@ flowchart TD
   Run["로그인 때 자동 시작(Run 키)"] --> RS[recorder.supervisor] --> R[recorder]
   Run --> SS[sync_agent.supervisor] --> S[sync_agent]
   Run --> NS[notifier.supervisor] --> N[notifier]
-  Menu["시작 메뉴 → whatever-log start"] -->|꺼져 있으면 띄움| RS & SS & NS
-  Menu --> D["desktop(창)"] -->|창이 떠 있는 동안 감독| H[hub]
+  Run --> HS[hub.supervisor] --> H[hub]
+  Menu["시작 메뉴 → whatever-log start"] -->|꺼져 있으면 띄움| RS & SS & NS & HS
+  Menu --> D["desktop(창)"] -->|화면을 연다 127.0.0.1:8787| H
+  B["브라우저 탭"] -->|같은 주소| H
 ```
 
 - 백그라운드 프로그램은 모두 **supervisor 아래에서** 돈다. 감시·종료·재시작·포기(크래시 루프)는 `supervision.supervise()` 한 곳의 책임이다.
-- hub는 창이 떠 있을 때만 필요해서 desktop이 띄우고 창이 닫히면 함께 끈다.
+- hub는 화면(앱 창·브라우저 탭)이 여는 고정 주소에서 늘 응답해야 해서 다른 구성 요소처럼 로그인 때 뜬다. 창을 닫아도 hub는 그대로 돈다(`whatever-log stop`이 끈다).
 
 ## 데이터
 
@@ -61,7 +63,7 @@ flowchart TD
 
 - **종료 코드**: `EXIT_ARGUMENT_ERROR = 2`, `EXIT_ALREADY_RUNNING = 3`. 앱 고유 코드는 4 이상. supervisor는 `supervision.standard_exit_classifier`로
   정상 종료(0)·인자 오류·이미 실행 중을 "재시작해도 소용없음"으로 보고, 그 밖은 크래시로 보고 다시 띄운다.
-- **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`unavailable`·`internal`,
+- **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`conflict`(읽은 뒤 다른 곳이 먼저 바꿈 — 다시 읽고 다시 한다)·`unavailable`·`internal`,
   `message`는 사용자에게 보여도 되는 문장(내부 경로·스택을 싣지 않는다). TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
 
 ## 오류 처리 원칙

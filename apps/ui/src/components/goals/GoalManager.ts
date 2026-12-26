@@ -1,10 +1,11 @@
 import {
+  ApiError,
   createGoal,
   deleteGoal,
   fetchGoals,
   type Goal,
   type GoalInput,
-  updateGoal,
+  reviseGoal,
 } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import type { SerialQueue } from "../../lib/serialQueue";
@@ -142,20 +143,17 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
           if (goal) {
             // 폼은 연결(프로세스·사이트)을 고치지 않는다. 폼을 연 뒤 연결 구역에서 바꾼 연결을 되돌리지 않게, 연결은 저장 직전의 최신 값을 쓴다
             // — 연결 구역의 저장과 같은 줄에서 읽고 써서, 진행 중인 연결 저장이 끝난 뒤의 값을 읽는다.
+            // 다른 창이 그사이 고쳤으면 다시 읽어 폼의 칸들만 다시 얹는다(reviseGoal) — 연결은 늘 저장 직전의 최신 값이다.
             await props.saves(async () => {
-              const latest = (await fetchGoals()).find(
-                (candidate) => candidate.id === goal.id,
-              );
-              await updateGoal(
-                goal.id,
-                latest
-                  ? {
-                      ...input,
-                      processes: latest.processes,
-                      sites: latest.sites,
-                    }
-                  : input,
-              );
+              const saved = await reviseGoal(goal.id, (latest) => ({
+                ...input,
+                processes: latest.processes,
+                sites: latest.sites,
+              }));
+              if (saved === null) {
+                // hub가 404로 답한 것과 같게 — 일반 Error면 오류 문장이 "hub에 닿지 못했습니다"가 된다.
+                throw new ApiError(404, "not_found", "목표가 그새 지워졌어요.");
+              }
             });
             notifyChange();
             if (id === sceneId) {

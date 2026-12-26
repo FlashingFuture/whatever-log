@@ -4,17 +4,18 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `install` | 화면 빌드(없을 때만) → 기록기·동기화·알림 supervisor를 로그인 시 자동 시작에 등록 → `whatever-log://` 주소 등록(알림을 누르면 열기) → 시작 메뉴 바로가기 → 지금 시작. 여러 번 해도 같다 |
+| `install` | 화면 빌드(없을 때만) → 기록기·동기화·알림·화면 서버(hub) supervisor를 로그인 시 자동 시작에 등록 → `whatever-log://` 주소 등록(알림을 누르면 열기) → 시작 메뉴 바로가기 → 지금 시작. 여러 번 해도 같다 |
 | `start` | 꺼져 있는 구성 요소를 띄우고 창을 연다(시작 메뉴 바로가기가 하는 일) |
-| `stop` / `status` | 끈다(supervisor 먼저) / 무엇이 떠 있고 등록됐는지, 알림 에이전트의 마지막 박동 |
-| `open <주소>` | `whatever-log://goal/<id>`·`whatever-log://report/<날짜>`(알림을 누르면 Windows가 넘긴다)를 연다: **창만** 그 화면으로 연다(모르는 주소는 홈). 백그라운드 구성 요소는 켜지 않는다 — 이 주소는 웹 페이지의 링크로도 열려서, 켜면 사용자가 멈춰 둔 기록을 밖에서 다시 켤 수 있다 |
-| `uninstall` | 끄고(백그라운드 구성 요소와 창·hub) 아래 "설치 폴더 밖에 남기는 것"의 등록을 지운다(자동 시작·주소는 이 설치본의 것만). **데이터는 지우지 않는다**. `--remove-data`면 데이터 폴더와 로그인 정보까지 지운다(로그인은 `-m cloud logout`을 실행해 지운다 — launcher는 `cloud`를 import하지 않는다). 설치 폴더 자체는 지우지 않는다 |
+| `stop` / `status` | 끈다(supervisor 먼저 — hub도 꺼지니 열린 창은 다시 켤 때까지 내용을 불러오지 못한다. `--with-window`면 창도) / 무엇이 떠 있고 등록됐는지, 알림 에이전트의 마지막 박동 |
+| `open <주소>` | `whatever-log://goal/<id>`·`whatever-log://report/<날짜>`(알림을 누르면 Windows가 넘긴다)를 연다: **창만** 그 화면으로 연다(모르는 주소는 홈). 창이 여는 hub만 켜고(기록하지 않는다) 나머지 백그라운드 구성 요소는 켜지 않는다 — 이 주소는 웹 페이지의 링크로도 열려서, 켜면 사용자가 멈춰 둔 기록을 밖에서 다시 켤 수 있다 |
+| `uninstall` | 끄고(백그라운드 구성 요소와 창) 아래 "설치 폴더 밖에 남기는 것"의 등록을 지운다(자동 시작·주소는 이 설치본의 것만). **데이터는 지우지 않는다**. `--remove-data`면 데이터 폴더와 로그인 정보까지 지운다(로그인은 `-m cloud logout`을 실행해 지운다 — launcher는 `cloud`를 import하지 않는다). 설치 폴더 자체는 지우지 않는다 |
 | `import-data --from <폴더>` | 개발 폴더의 DB를 SQLite backup API로 데이터 폴더에 복사(번들로 옮길 때) |
 | `update --check` | 새 버전 확인 |
 
-- 구성 요소 표(`launcher/components.py`)가 이름·supervisor 모듈·**자동 시작 값 이름**(`WhateverLogRecorder`·`WhateverLogSync`·`WhateverLogNotifier`)의 유일한 자리다.
+- 구성 요소 표(`launcher/components.py`)가 이름·supervisor 모듈·**자동 시작 값 이름**(`WhateverLogRecorder`·`WhateverLogSync`·`WhateverLogNotifier`·`WhateverLogHub`)의 유일한 자리다.
 - 프로세스는 "이 가상환경의 파이썬이 `-m <모듈>`을 실행 중인 것"으로만 알아본다(다른 폴더의 설치본은 건드리지 않는다). 예외: `install`은 자동 시작 등록이
-  가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다.
+  가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다. 끄지 못한 것이 있으면(이전 창·hub 포함) 그 폴더를 가리키는 등록을 그대로 두고 이 폴더의 프로그램도 띄우지 않는다 —
+  그래야 끝낸 뒤 `install`을 다시 하면 다시 찾아 끄고, 두 버전이 같은 DB를 함께 쓰지 않는다(새 버전이 스키마를 올리면 남은 이전 버전이 그 DB를 열지 못한다).
 - 시작 전에 중복 실행 lock을 다른 설치본이 잡고 있으면 띄우지 않고 그 폴더에서 `stop`하라고 알린다.
 
 ## 설치 폴더 밖에 남기는 것
@@ -23,7 +24,7 @@
 
 | 흔적 | 만드는 곳 | `uninstall` | `--remove-data` |
 | --- | --- | --- | --- |
-| 자동 시작 Run 키 3개(`HKCU\...\Run`의 `WhateverLog*`) | `install` | 지움(이 설치본의 것만) | 지움 |
+| 자동 시작 Run 키 4개(`HKCU\...\Run`의 `WhateverLog*`) | `install` | 지움(이 설치본의 것만) | 지움 |
 | `whatever-log://` 주소(`HKCU\Software\Classes\whatever-log`) | `install` | 지움(이 설치본의 것만) | 지움 |
 | 알림 앱 이름(`HKCU\Software\Classes\AppUserModelId\whatever.log`) | 알림을 처음 띄울 때(notifier) | 지움(다른 설치본은 다음 알림 때 다시 등록) | 지움 |
 | 시작 메뉴·바탕화면 바로가기 | `install` | 지움(이 설치본의 것만) | 지움 |
@@ -46,12 +47,15 @@
 
 ## 창 (`apps/desktop`)
 
-- 빌드된 화면(`apps/ui/dist`)을 로컬 HTTP로 띄우고 그 origin을 `--allowed-origin`으로 넘겨 hub를 자식으로 띄운다(창이 떠 있는 동안만 감독).
-  hub가 늦게 떠도 창은 연다(화면이 연결 실패를 보여 준다). `--dev`는 Vite dev server를 가리킨다. `--route #/goal/<id>`로 처음 화면을 정한다.
+- 창 열기·창 하나·아이콘만 맡는다. hub가 내는 화면(`http://127.0.0.1:8787/?window=app#/...`)을 연다 — 브라우저 탭과 같은 주소다([ui.md](ui.md)).
+  hub는 launcher가 창을 열기 전에 켠다. 창은 hub가 답하기를 20초까지 기다리고(응답의 `Server` 헤더로 hub인지 안다), 못 열면 까닭을 창 안에 보인다:
+  - 8787에서 다른 프로그램이 답하면: "127.0.0.1:8787을 다른 프로그램이 쓰고 있어요. 그 프로그램을 끈 뒤 whatever.log를 다시 열어 주세요."
+  - 아무도 답하지 않으면: "화면 서버(hub)가 아직 답하지 않아요" + 같은 주소로 **다시 시도** 링크(로그 `hub-supervisor.log`·`hub.log`를 안내한다).
+- `--dev`는 Vite dev server를 가리킨다(hub는 따로 띄운다). `--route #/goal/<id>`로 처음 화면을 정한다. 로그는 `desktop.log`.
 - **창은 하나만**: 창은 중복 실행 lock(`desktop.lock`)을 잡고 **바로** 넘겨받는 통로(이 PC 안의 임시 포트, `desktop.port`에 포트와 pid)를 연다. 이미 창이 있으면
   두 번째 실행은 첫 창에 화면 주소를 넘기고(10초까지 다시 시도) 끝난다 — 그 pid에만 `AllowSetForegroundWindow`로 앞으로 올 권한을 준다. 첫 창은 받은 화면을
   작업 스레드에서 처리하므로(창이 아직 뜨는 중이면 뜬 뒤에) 통로가 막히지 않는다. 넘기지 못했는데 그사이 첫 창이 닫혔으면 두 번째 실행이 창을 연다.
-  창이 둘이면 두 번째 창의 화면은 첫 hub의 허용 출처에 없어 동작하지 않는다. 통로는 홈·목표(`#/goal/<id>`) 주소만 받는다.
+  앱 창은 하나만 두고, 여러 개를 보고 싶으면 브라우저 탭으로 연다. 통로는 `common.app_links.is_valid_route`의 주소(홈·목표·그날의 보고서)만 받는다.
 - WebView2는 `--disable-gpu`(사용자가 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`를 정했으면 따른다). 창 아이콘은 `WM_SETICON`으로 붙인다(exe를 고치면 서명이 깨진다).
 
 ## 데이터 위치 (`common.paths`)

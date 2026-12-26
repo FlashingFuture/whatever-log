@@ -18,6 +18,7 @@ from goals import (
     GoalStore,
     GoalValidationError,
     SchemaVersionError,
+    StaleRevisionError,
     alert_states,
     compute_progress,
     counting_segments,
@@ -44,6 +45,7 @@ from hub.goals_service import (
     reject_body,
     schedule_fields,
     schedule_json,
+    take_base_revision,
     today_alerts_payload,
     validation_error_body,
 )
@@ -151,10 +153,14 @@ class GoalRoutes(HandlerBase):
         self._send_json(200, payload)
 
     def _write_alert(self, goal_id: int, alert_id: int | None) -> None:
-        """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다."""
+        """알림 규칙 만들기(alert_id가 None, 201)·통째로 바꾸기(200). 출처·본문 형식을 먼저 검사하고 입력은 goals가 검증한다.
+
+        바꾸기는 읽은 판(`base_revision`)이 필요하고, 그사이 다른 곳이 먼저 바꿨으면 409(덮지 않는다 — docs/goals.md "동시에 고치기")."""
         try:
             check_write_origin(self.headers.get("Origin"), self.allowed_origins)
-            fields = alert_fields(read_json_object(self.headers, self.rfile))
+            body = read_json_object(self.headers, self.rfile)
+            revision = None if alert_id is None else take_base_revision(body)
+            fields = alert_fields(body)
         except BadRequest as error:
             self._send_bad_request(error)
             return
@@ -165,9 +171,12 @@ class GoalRoutes(HandlerBase):
                     if current is None or current.goal_id != goal_id:
                         self._not_found("alert")
                         return
-                    alert = store.update_alert(alert_id, **fields)
+                    alert = store.update_alert(alert_id, **fields, base_revision=revision)
                 else:
                     alert = store.create_alert(goal_id, **fields)
+        except StaleRevisionError:
+            self._send_error(409, api_error.CONFLICT, "다른 창에서 이 알림을 먼저 고쳤어요. 창을 닫고 다시 열어 바뀐 내용을 확인해 주세요.")
+            return
         except GoalValidationError as error:
             self._send_json(400, validation_error_body(error))
             return
@@ -333,11 +342,14 @@ class GoalRoutes(HandlerBase):
         """목표 생성(goal_id가 None)·교체. 출처·본문 형식을 먼저 검사하고, 입력은 goals가 엄격하게 검증한다.
 
         연결할 프로세스는 recorder가 기록한 이름이어야 한다(기록된 적 없는 이름을 연결해 수행 시간이
-        영원히 0이 되는 일을 막는다).
+        영원히 0이 되는 일을 막는다). 교체는 읽은 판(`base_revision`)이 필요하고, 그사이 다른 곳(다른 창·탭, 동기화 에이전트)이 먼저
+        바꿨으면 409 — 화면이 다시 읽고 바꾸려던 것을 다시 얹는다(docs/goals.md "동시에 고치기").
         """
         try:
             check_write_origin(self.headers.get("Origin"), self.allowed_origins)
-            fields = goal_fields(read_json_object(self.headers, self.rfile))
+            body = read_json_object(self.headers, self.rfile)
+            revision = None if goal_id is None else take_base_revision(body)
+            fields = goal_fields(body)
         except BadRequest as error:
             self._send_bad_request(error)
             return
@@ -364,7 +376,10 @@ class GoalRoutes(HandlerBase):
                 if goal_id is None:
                     goal = store.create(**fields, **known)
                 else:
-                    goal = store.update(goal_id, **fields, **known)
+                    goal = store.update(goal_id, **fields, **known, base_revision=revision)
+        except StaleRevisionError:
+            self._send_error(409, api_error.CONFLICT, "다른 곳에서 이 목표를 먼저 고쳤어요. 다시 불러와 주세요.")
+            return
         except GoalValidationError as error:
             self._send_json(400, validation_error_body(error))
             return

@@ -191,9 +191,17 @@ export function createGoalSettings(goalId: number): GoalSettings {
         onCancel: () => modal.close(),
         onSubmit: async (input) => {
           const startedScene = scene;
-          await (alert
-            ? updateAlert(goalId, alert.id, input)
-            : createAlert(goalId, input));
+          try {
+            await (alert
+              ? updateAlert(goalId, alert.id, input, alert.revision)
+              : createAlert(goalId, input));
+          } catch (error) {
+            // 다른 창이 먼저 고쳤다(409) — 폼은 그대로 두고 문장을 보이되, 목록을 새로 받아 둔다. 그래야 다시 열면 최신 값과 판으로 연다.
+            if (error instanceof ApiError && error.code === "conflict") {
+              void reload();
+            }
+            throw error;
+          }
           await done(startedScene);
         },
       }),

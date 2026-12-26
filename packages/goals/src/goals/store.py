@@ -35,7 +35,7 @@ from goals.daily_report import (
     validate_reflection,
     validate_settings,
 )
-from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleSyncError
+from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleRevisionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, SiteTarget, SyncLink
 from goals.validation import (
     MAX_GOALS,
@@ -55,8 +55,9 @@ from goals.validation import (
 # 4: 알림 규칙(goal_alerts)·알린 기록(goal_alert_log)·보고서 일정(goal_report_schedules)을 더했다. 새 테이블뿐이라 옛 파일은 열 때 테이블이 추가된다.
 # 6: 하루 보고서 — 알림 설정(daily_report_settings)·보고서(daily_reports)·목표 칸(daily_report_goals)을 더했다. 4와 같이 새 테이블뿐이다.
 #    보고서 두 테이블에는 고치기·지우기를 막는 트리거가 있다 — 나중에 이 테이블을 다시 만들 때(새 테이블로 복사한 뒤 DROP)는 트리거부터 지워야 한다.
+# 8: 목표·알림 규칙에 이 PC 안의 판 번호(revision)를 더했다 — 여러 창·탭이 같은 것을 고칠 때 낡은 값으로 덮지 않게. 기존 것은 모두 1이다.
 # 7: 보고서 칸을 지표만으로 — daily_report_goals에서 단계(tier)·문장(sentence)·문장 id(template_ids)를 지웠다(ALTER TABLE … DROP COLUMN, 남은 칸과 행은 그대로).
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # sync_meta의 키: 동기화를 켰는지, 연결한 계정의 이메일(계정이 바뀌면 연결을 끊는 데 쓴다).
 META_SYNC_ENABLED = "sync_enabled"
@@ -95,6 +96,8 @@ CREATE TABLE IF NOT EXISTS goal_snapshot_targets (
     FOREIGN KEY (day, goal_id) REFERENCES goal_snapshots(day, goal_id) ON DELETE CASCADE
 )"""
 
+_REVISION_COLUMN = "INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision) = 'integer' AND revision >= 1)"
+
 # 숫자 칸의 CHECK는 범위뿐 아니라 저장 타입도 확인한다: SQLite는 INTEGER 열에 1.5 같은 값이 들어오면
 # REAL로 그대로 보관해 범위 CHECK를 통과시키고, 읽을 때 정수를 기대하는 코드가 깨진다.
 _SCHEMA = f"""
@@ -114,7 +117,9 @@ CREATE TABLE IF NOT EXISTS goals (
     remote_id TEXT,
     remote_revision INTEGER,
     sync_state TEXT NOT NULL DEFAULT 'ask' CHECK (sync_state IN ({_SYNC_STATES_SQL})),
-    dirty INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1))
+    dirty INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
+    -- 이 PC 안의 판 번호(내용이 바뀔 때마다 1씩). 서버의 판(remote_revision)과 따로다.
+    revision {_REVISION_COLUMN}
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_goals_remote_id ON goals(remote_id) WHERE remote_id IS NOT NULL;
@@ -174,6 +179,7 @@ CREATE TABLE IF NOT EXISTS goal_alerts (
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    revision {_REVISION_COLUMN},
     CHECK ((target_name IS NULL) = (target_key IS NULL))
 );
 
@@ -377,6 +383,8 @@ class GoalStore:
             self._migrate_4_to_5()
         if version == 6:
             self._migrate_6_to_7()
+        if 1 <= version <= 7:
+            self._migrate_7_to_8()
         self._conn.executescript(_SCHEMA)
         self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -425,6 +433,14 @@ class GoalStore:
                 if column in existing:
                     self._conn.execute(f"ALTER TABLE daily_report_goals DROP COLUMN {column}")
 
+    def _migrate_7_to_8(self) -> None:
+        """목표·알림 규칙에 판 번호 칸을 더한다(기존 것은 1). 알림 테이블이 아직 없는 옛 파일(4 전)은 뒤의 스키마가 칸째로 만든다. 한 트랜잭션이다."""
+        with self._write():
+            for table in ("goals", "goal_alerts"):
+                existing = {row[1] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+                if existing and "revision" not in existing:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN revision {_REVISION_COLUMN}")
+
     @contextmanager
     def _write(self, expect_generation: int | None = None) -> Iterator[None]:
         """쓰기 트랜잭션. 다른 프로세스의 쓰기와 겹치지 않게 시작 때 잠그고, 실패하면 전부 되돌린다.
@@ -460,14 +476,14 @@ class GoalStore:
         """모든 목표(만든 순서). 목표와 연결 대상을 한 문장으로 읽어, 다른 프로세스의 쓰기가 끼어도
         한쪽만 바뀐 결과를 보지 않는다."""
         rows = self._conn.execute(
-            "SELECT g.id, g.name, g.daily_target_minutes, g.weekdays, g.created_at, g.updated_at, g.start_date, g.end_date, t.kind, t.name "
+            "SELECT g.id, g.name, g.daily_target_minutes, g.weekdays, g.created_at, g.updated_at, g.start_date, g.end_date, g.revision, t.kind, t.name "
             "FROM goals g LEFT JOIN goal_targets t ON t.goal_id = g.id "
             "ORDER BY g.id"
         ).fetchall()
         goals: dict[int, tuple[tuple, list[str], list[str]]] = {}
-        for goal_id, name, minutes, weekdays, created_at, updated_at, start_date, end_date, kind, target in rows:
+        for goal_id, name, minutes, weekdays, created_at, updated_at, start_date, end_date, revision, kind, target in rows:
             _, processes, sites = goals.setdefault(
-                goal_id, ((goal_id, name, minutes, weekdays, created_at, updated_at, start_date, end_date), [], [])
+                goal_id, ((goal_id, name, minutes, weekdays, created_at, updated_at, start_date, end_date, revision), [], [])
             )
             if kind == _KIND_PROCESS:
                 processes.append(target)
@@ -485,6 +501,7 @@ class GoalStore:
                 sites=_sites_from_names(sites),
                 start_date=None if head[6] is None else date.fromisoformat(head[6]),
                 end_date=None if head[7] is None else date.fromisoformat(head[7]),
+                revision=head[8],
             )
             for head, processes, sites in goals.values()
         ]
@@ -572,17 +589,21 @@ class GoalStore:
         start_date: Any = None,
         end_date: Any = None,
         today: date | None = None,
+        base_revision: int | None = None,
     ) -> Goal:
-        """목표를 통째로 바꾼다(모든 칸이 필요하다 — 일부만 바꾸는 입력은 받지 않는다).
+        """목표를 통째로 바꾼다(모든 칸이 필요하다 — 일부만 바꾸는 입력은 받지 않는다). 판 번호가 1 오른다.
 
-        없는 id면 GoalNotFoundError(입력 검사보다 먼저), 입력이 틀리거나 충돌하면 오류를 모아 GoalValidationError.
+        없는 id면 GoalNotFoundError(입력 검사보다 먼저), base_revision(고치는 쪽이 읽은 판)을 주었는데 지금 판과 다르면 StaleRevisionError
+        (그다음), 입력이 틀리거나 충돌하면 오류를 모아 GoalValidationError.
         기간을 정하면 today가 필요하다. 지금 저장된 기간과 같은 값은 과거여도 그대로 둘 수 있다(이미 시작한 목표의 다른 칸을 고칠 수 있게).
         """
         self._require_today(start_date, end_date, today)
         with self._write():
-            row = self._conn.execute("SELECT start_date, end_date FROM goals WHERE id = ?", (goal_id,)).fetchone()
+            row = self._conn.execute("SELECT start_date, end_date, revision FROM goals WHERE id = ?", (goal_id,)).fetchone()
             if row is None:
                 raise GoalNotFoundError(goal_id)
+            if base_revision is not None and base_revision != row[2]:
+                raise StaleRevisionError(f"목표 {goal_id}의 판이 {base_revision}에서 {row[2]}로 바뀌었습니다.")
             self._freeze_past_days()
             spec, errors = self._validate(
                 name,
@@ -611,8 +632,8 @@ class GoalStore:
                 "dirty = CASE WHEN remote_id IS NOT NULL AND "
                 "(name != ? OR daily_target_minutes != ? OR weekdays != ? OR start_date IS NOT ? OR end_date IS NOT ?) "
                 "THEN 1 ELSE dirty END, "
-                "name = ?, name_key = ?, daily_target_minutes = ?, weekdays = ?, start_date = ?, end_date = ?, updated_at = ? "
-                "WHERE id = ?",
+                "name = ?, name_key = ?, daily_target_minutes = ?, weekdays = ?, start_date = ?, end_date = ?, updated_at = ?, "
+                "revision = revision + 1 WHERE id = ?",
                 (
                     spec.name,
                     spec.daily_target_minutes,
@@ -656,10 +677,12 @@ class GoalStore:
 
     def _alert_from_row(self, row: tuple[Any, ...]) -> GoalAlert:
         """goal_alerts 한 줄을 값 객체로."""
-        alert_id, goal_id, target, deadline, minutes, mask, enabled, created, updated = row
-        return GoalAlert(alert_id, goal_id, target, deadline, minutes, _weekdays_from_mask(mask), bool(enabled), created, updated)
+        alert_id, goal_id, target, deadline, minutes, mask, enabled, created, updated, revision = row
+        return GoalAlert(
+            alert_id, goal_id, target, deadline, minutes, _weekdays_from_mask(mask), bool(enabled), created, updated, revision
+        )
 
-    _ALERT_COLUMNS = "id, goal_id, target_name, deadline, min_minutes, weekdays, enabled, created_at, updated_at"
+    _ALERT_COLUMNS = "id, goal_id, target_name, deadline, min_minutes, weekdays, enabled, created_at, updated_at, revision"
 
     def list_alerts(self, goal_id: int | None = None) -> list[GoalAlert]:
         """알림 규칙들(만든 순서). goal_id를 주면 그 목표의 것만."""
@@ -721,9 +744,18 @@ class GoalStore:
         return created
 
     def update_alert(
-        self, alert_id: int, *, target_process: Any, deadline: Any, min_minutes: Any, weekdays: Any, enabled: Any
+        self,
+        alert_id: int,
+        *,
+        target_process: Any,
+        deadline: Any,
+        min_minutes: Any,
+        weekdays: Any,
+        enabled: Any,
+        base_revision: int | None = None,
     ) -> GoalAlert:
-        """알림 규칙을 통째로 바꾼다(모든 칸을 다시 받는다). 없는 id는 GoalNotFoundError.
+        """알림 규칙을 통째로 바꾼다(모든 칸을 다시 받는다). 판 번호가 1 오른다. 없는 id는 GoalNotFoundError,
+        base_revision(고치는 쪽이 읽은 판)을 주었는데 지금 판과 다르면 StaleRevisionError.
 
         마감 시각이나 조건이 바뀌면 오늘 이미 알린 기록은 지운다 — 고친 규칙이 오늘 다시 평가받는다. 켜짐 여부만 바뀐 경우에는 지우지 않는다.
         """
@@ -739,10 +771,12 @@ class GoalStore:
             goal = None if current is None else self.get(current.goal_id)
             if current is None or goal is None:
                 raise GoalNotFoundError(alert_id)
+            if base_revision is not None and base_revision != current.revision:
+                raise StaleRevisionError(f"알림 규칙 {alert_id}의 판이 {base_revision}에서 {current.revision}로 바뀌었습니다.")
             spec = self._alert_spec(goal, fields)
             self._conn.execute(
                 "UPDATE goal_alerts SET target_name = ?, target_key = ?, deadline = ?, min_minutes = ?, weekdays = ?, "
-                "enabled = ?, updated_at = ? WHERE id = ?",
+                "enabled = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                 (
                     spec.target_process,
                     spec.target_key,
@@ -1082,7 +1116,7 @@ class GoalStore:
             try:
                 self._conn.execute(
                     "UPDATE goals SET name = ?, name_key = ?, daily_target_minutes = ?, weekdays = ?, start_date = ?, end_date = ?, "
-                    "remote_revision = ?, dirty = 0, updated_at = ? WHERE id = ?",
+                    "remote_revision = ?, dirty = 0, updated_at = ?, revision = revision + 1 WHERE id = ?",
                     (name, name_key(name), daily_target_minutes, mask, start, end, revision, self._timestamp(), goal_id),
                 )
             except sqlite3.IntegrityError as error:

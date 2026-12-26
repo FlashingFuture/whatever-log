@@ -1,4 +1,4 @@
-"""hub API: 새 버전 확인과 바깥 링크 열기 — `/api/update`·`/api/update/check`·`/api/update/settings`·`/api/links/open`.
+"""hub API: 새 버전 확인과 바깥 링크 열기 — `/api/update`·`/api/update/check`·`/api/update/settings`·`/api/links/open`·`/api/app/open-in-browser`.
 
 처리 함수와 경로 표(클래스의 `ROUTES`) — `AppRoutes`). `__main__`의 `_Handler`가 영역들을 모아 하나의 핸들러로 쓴다(docs/hub.md)."""
 
@@ -15,6 +15,7 @@ from hub.goals_service import (
     read_json_object,
 )
 from hub.http_base import HandlerBase, Route, exact
+from hub.ui_files import page_url
 
 
 class AppRoutes(HandlerBase):
@@ -80,6 +81,28 @@ class AppRoutes(HandlerBase):
         else:
             self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
 
+    def _open_in_browser(self) -> None:
+        """POST /api/app/open-in-browser {"route"} — 앱 창의 지금 화면을 같은 주소(hub)로 기본 브라우저에서 연다(메뉴의 "브라우저에서 열기").
+
+        여는 주소는 이 hub의 주소뿐이고 화면 주소(해시)만 받는다 — 화면이 임의의 주소를 열게 하지 않는다.
+        """
+        body = self._check_write(json_body=True)
+        if body is None:
+            return
+        route = body.get("route")
+        url = page_url(self.server.server_address[1], route) if set(body) == {"route"} and isinstance(route, str) else None
+        if url is None:
+            self._send_error(400, api_error.INVALID_REQUEST, "route(화면 주소, `#/`로 시작) 칸 하나만 보내야 합니다.")
+            return
+        try:
+            opened = self.browser_opener(url)
+        except Exception:  # 브라우저 실행기 자체가 실패해도 hub가 오류로 끊기지 않게
+            opened = False
+        if opened:
+            self._send_empty(204)
+        else:
+            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
+
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 새 버전 알림과 바깥 링크 열기
@@ -87,4 +110,5 @@ class AppRoutes(HandlerBase):
         Route("POST", exact("/api/update/check"), lambda h, m, q: h._check_update()),
         Route("POST", exact("/api/update/settings"), lambda h, m, q: h._set_update_settings()),
         Route("POST", exact("/api/links/open"), lambda h, m, q: h._open_link()),
+        Route("POST", exact("/api/app/open-in-browser"), lambda h, m, q: h._open_in_browser()),
     )

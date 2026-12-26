@@ -1,144 +1,117 @@
 import socket
 import sys
 import threading
-import urllib.error
-import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import MagicMock, patch
 
 import pytest
-from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
+from common.ports import HUB_SERVER_NAME
 
 from desktop.__main__ import (
     DEV_SERVER_URL,
-    _classify_hub_exit,
+    HUB_READY,
+    NO_ANSWER,
+    OTHER_PROGRAM,
     _dev_server_is_up,
-    _resolve_url,
-    _wait_for_hub_port,
+    probe_hub,
+    wait_for_hub,
+    window_url,
 )
 
 
 @pytest.fixture(autouse=True)
-def _isolated_window_lock(tmp_path, monkeypatch) -> None:
-    """창 lock·통로 파일을 임시 폴더로 돌린다 — 이 PC에 앱 창이 떠 있으면 main()이 실제 창에 화면을 넘기고 끝나 버린다."""
+def _isolated_window_files(tmp_path, monkeypatch):
+    """창 lock·통로 파일·로그를 임시 폴더로 돌린다 — 이 PC에 앱 창이 떠 있으면 main()이 실제 창에 화면을 넘기고 끝나 버린다."""
     import desktop.__main__ as main_module
 
     monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
     monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
+    monkeypatch.setattr(main_module, "DEFAULT_LOG_PATH", tmp_path / "desktop.log")
+    yield
+    main_module.logger.handlers.clear()
 
 
-def test_dev_flag_returns_dev_server_url() -> None:
-    """--dev를 주면 빌드 결과 존재 여부와 무관하게 Vite dev server를 가리켜야 한다."""
-    assert _resolve_url(use_dev_server=True) == DEV_SERVER_URL
+def _answering_server(server_name: str) -> HTTPServer:
+    """GET에 그 Server 헤더로 답하는 작은 서버(임시 포트). hub인 척하거나 다른 프로그램인 척한다."""
+
+    class _Handler(BaseHTTPRequestHandler):
+        server_version = server_name
+        sys_version = ""
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
-def test_missing_build_raises_a_clear_error(monkeypatch) -> None:
-    """빌드를 안 한 채로 띄우면, webview가 빈 화면을 보여주는 대신 바로 에러로
-    "pnpm run build를 먼저 하라"고 알려줘야 한다."""
-    import desktop.__main__ as main_module
-
-    monkeypatch.setattr(main_module, "_UI_DIST_INDEX", main_module._UI_DIST_INDEX.parent / "missing.html")
-
-    with pytest.raises(FileNotFoundError):
-        _resolve_url(use_dev_server=False)
+# --- 창이 여는 주소와 hub 확인 ---
 
 
-def test_build_is_served_over_http_not_file(tmp_path, monkeypatch) -> None:
-    """file://로 직접 열면 Chromium 계열에서 ES 모듈 스크립트가 fetch()의 file://
-    차단으로 안 돌 수 있다 — 빌드 결과는 로컬 HTTP로 띄워서 열어야 한다."""
-    import desktop.__main__ as main_module
-
-    dist_dir = tmp_path / "dist"
-    dist_dir.mkdir()
-    (dist_dir / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
-
-    monkeypatch.setattr(main_module, "_UI_DIST_DIR", dist_dir)
-    monkeypatch.setattr(main_module, "_UI_DIST_INDEX", dist_dir / "index.html")
-
-    url = _resolve_url(use_dev_server=False)
-
-    assert url.startswith("http://127.0.0.1:")
-    with urllib.request.urlopen(url, timeout=2) as response:
-        assert "ok" in response.read().decode("utf-8")
+def test_window_opens_the_hub_address_marked_as_the_app_window() -> None:
+    """창은 hub가 내는 화면을 연다 — 브라우저 탭과 같은 주소에 `?window=app`만 붙여 화면이 앱 창인 것을 안다."""
+    assert window_url(False, "#/goal/3") == "http://127.0.0.1:8787/?window=app#/goal/3"
+    assert window_url(True, "#/") == f"{DEV_SERVER_URL}/?window=app#/"
 
 
-def test_build_is_served_without_stderr(tmp_path, monkeypatch) -> None:
-    """콘솔 없이 뜬 창(번들의 whatever-log.exe)은 sys.stderr가 None이다 — 그래도 화면 파일을 내줘야 한다.
-
-    1.0.0-beta.3에서 기본 핸들러가 요청 로그를 None인 stderr에 쓰다 예외가 나, 창이 ERR_EMPTY_RESPONSE만 보였다.
-    없는 파일(404) 요청처럼 오류 로그를 남기는 경로도 연결을 끊지 않고 응답해야 한다.
-    """
-    from desktop.__main__ import _serve_dist
-
-    dist_dir = tmp_path / "dist"
-    dist_dir.mkdir()
-    (dist_dir / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
-    monkeypatch.setattr(sys, "stderr", None)
-    monkeypatch.setattr(sys, "stdout", None)
-
-    url = _serve_dist(dist_dir)
-
-    with urllib.request.urlopen(url, timeout=2) as response:
-        assert response.status == 200
-        assert "ok" in response.read().decode("utf-8")
-    with pytest.raises(urllib.error.HTTPError) as missing:
-        urllib.request.urlopen(url + "missing.js?v=1", timeout=2)
-    assert missing.value.code == 404
-
-
-def test_missing_file_is_logged_with_its_path(tmp_path, caplog) -> None:
-    """콘솔 없는 창에서는 hub-supervisor.log가 유일한 단서다 — 404가 나면 어느 화면 파일이 없는지(쿼리 제외) 남겨야 한다."""
-    from desktop.__main__ import _serve_dist
-
-    url = _serve_dist(tmp_path)
-
-    with caplog.at_level("WARNING", logger="desktop.hub_supervisor"):
-        with pytest.raises(urllib.error.HTTPError):
-            urllib.request.urlopen(url + "assets/missing.js?v=1", timeout=2)
-
-    assert any("'/assets/missing.js'" in message and "v=1" not in message for message in caplog.messages)
-
-
-def test_wait_for_hub_port_returns_once_port_is_listening() -> None:
-    """포트가 열리면(hub가 준비되면) 바로 리턴해야 한다."""
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    port = server.getsockname()[1]
-    threading.Thread(target=server.accept, daemon=True).start()
-
+@pytest.mark.parametrize(("server_name", "expected"), [(HUB_SERVER_NAME, HUB_READY), ("SomethingElse/1.0", OTHER_PROGRAM)])
+def test_probe_tells_the_hub_from_another_program(server_name, expected) -> None:
+    server = _answering_server(server_name)
     try:
-        _wait_for_hub_port(port, timeout=2.0)
+        assert probe_hub(server.server_address[1]) == expected
     finally:
-        server.close()
+        server.shutdown()
+        server.server_close()
 
 
-def test_wait_for_hub_port_times_out_when_port_never_opens() -> None:
-    """포트가 안 열리는 상태가 계속되면(hub가 계속 크래시하는 경우 등)
-    타임아웃으로 알려야 한다 — 왜 못 떴는지는 supervise()가 로그에 남긴다."""
+def test_probe_decides_by_the_header_without_waiting_for_the_body() -> None:
+    """다른 프로그램이 헤더 뒤 본문을 늦게 보내도 "답이 없다"(다시 기다림)가 아니라 "다른 프로그램"이다."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    release = threading.Event()
+
+    def stall() -> None:
+        connection, _ = listener.accept()
+        connection.recv(4096)
+        connection.sendall(b"HTTP/1.1 200 OK\r\nServer: Other\r\nContent-Length: 10\r\n\r\n")
+        release.wait(5)  # 본문은 보내지 않고 붙잡아 둔다
+        connection.close()
+
+    threading.Thread(target=stall, daemon=True).start()
+    try:
+        assert probe_hub(listener.getsockname()[1], timeout=0.3) == OTHER_PROGRAM
+    finally:
+        release.set()
+        listener.close()
+
+
+def test_probe_reports_no_answer_when_nothing_listens() -> None:
     # 65535는 실제로 열려 있을 가능성이 거의 없는 포트라 연결이 계속 거부된다.
-    with pytest.raises(TimeoutError):
-        _wait_for_hub_port(port=65535, timeout=0.3)
+    assert probe_hub(65535, timeout=0.3) == NO_ANSWER
 
 
-@pytest.mark.parametrize(
-    ("exit_code", "expected_fragment"),
-    [
-        (0, "정상 종료"),
-        (EXIT_ARGUMENT_ERROR, "인자가 잘못되었습니다"),
-        (EXIT_ALREADY_RUNNING, "이미 실행 중"),
-    ],
-)
-def test_classify_hub_exit_recognizes_known_codes(exit_code, expected_fragment) -> None:
-    """알고 있는 종료 코드는 재시작하지 않을 사유를 돌려줘야 한다."""
-    reason = _classify_hub_exit(exit_code)
-    assert reason is not None
-    assert expected_fragment in reason
+def test_wait_for_hub_keeps_asking_until_the_hub_answers() -> None:
+    """launcher가 막 켠 hub는 몇 초 뒤에 뜬다 — 그동안 다시 묻는다."""
+    answers = iter([NO_ANSWER, NO_ANSWER, HUB_READY])
+    assert wait_for_hub(1, timeout=5.0, probe=lambda port: next(answers)) == HUB_READY
 
 
-def test_classify_hub_exit_treats_unknown_codes_as_crashes() -> None:
-    """모르는 종료 코드는 크래시로 보고 None을 돌려줘서 supervise()가
-    재시도하게 해야 한다."""
-    assert _classify_hub_exit(1) is None
+def test_wait_for_hub_stops_at_once_when_another_program_answers() -> None:
+    """다른 프로그램이 포트를 쓰고 있으면 기다려도 hub가 그 포트를 쓰지 못한다 — 바로 알린다."""
+    probe = MagicMock(return_value=OTHER_PROGRAM)
+    assert wait_for_hub(1, timeout=5.0, probe=probe) == OTHER_PROGRAM
+    probe.assert_called_once()
+
+
+def test_wait_for_hub_gives_up_after_the_timeout() -> None:
+    assert wait_for_hub(1, timeout=0.05, probe=lambda port: NO_ANSWER) == NO_ANSWER
 
 
 def test_dev_server_is_up_detects_a_listening_port(monkeypatch) -> None:
@@ -168,20 +141,21 @@ def test_dev_server_is_up_returns_false_when_nothing_is_listening(monkeypatch) -
     assert _dev_server_is_up(timeout=0.3) is False
 
 
-def test_main_exits_without_launching_hub_when_dev_server_is_down(monkeypatch) -> None:
-    """--dev인데 Vite dev server가 안 떠 있으면, hub/webview를 띄우기 전에
-    바로 종료해서 안내 메시지가 보이게 해야 한다."""
+def test_main_exits_without_opening_the_app_when_dev_server_is_down(monkeypatch) -> None:
+    """--dev인데 Vite dev server가 안 떠 있으면, 화면 창을 열기 전에 바로 종료해서 안내 메시지가 보이게 해야 한다."""
     import desktop.__main__ as main_module
 
     monkeypatch.setattr(sys, "argv", ["desktop", "--dev"])
     monkeypatch.setattr(main_module, "DEV_SERVER_URL", "http://127.0.0.1:65535")
-    monkeypatch.setattr(main_module, "supervise", MagicMock())
+    probe = MagicMock()
+    monkeypatch.setattr(main_module, "probe_hub", probe)
 
-    with patch("desktop.__main__.webview"), pytest.raises(SystemExit) as exc_info:
+    with patch("desktop.__main__.webview") as mock_webview, pytest.raises(SystemExit) as exc_info:
         main_module.main()
 
     assert exc_info.value.code == 1
-    main_module.supervise.assert_not_called()
+    probe.assert_not_called()
+    assert "html" in mock_webview.create_window.call_args.kwargs
 
 
 def test_dev_server_missing_message_is_shown_in_window_without_console(monkeypatch) -> None:
@@ -192,7 +166,6 @@ def test_dev_server_missing_message_is_shown_in_window_without_console(monkeypat
     monkeypatch.setattr(sys, "argv", ["desktop", "--dev"])
     monkeypatch.setattr(sys, "stderr", None)
     monkeypatch.setattr(main_module, "DEV_SERVER_URL", "http://127.0.0.1:65535")
-    monkeypatch.setattr(main_module, "supervise", MagicMock())
 
     with patch("desktop.__main__.webview") as mock_webview, pytest.raises(SystemExit):
         main_module.main()
@@ -202,114 +175,92 @@ def test_dev_server_missing_message_is_shown_in_window_without_console(monkeypat
     mock_webview.start.assert_called_once()
 
 
-def test_main_enables_devtools_in_dev_mode(tmp_path, monkeypatch) -> None:
+def _hub_answers(monkeypatch, answer: str) -> None:
+    import desktop.__main__ as main_module
+
+    monkeypatch.setattr(main_module, "probe_hub", lambda port: answer)
+    monkeypatch.setattr(main_module, "_HUB_READY_TIMEOUT_SECONDS", 0.05)
+
+
+def _run_main(argv: list[str]) -> MagicMock:
+    """webview를 가짜로 바꿔 main()을 돌리고 그 가짜를 돌려준다."""
+    import desktop.__main__ as main_module
+
+    sys.argv = argv
+    with patch("desktop.__main__.webview") as mock_webview:
+        main_module.main()
+    return mock_webview
+
+
+def test_main_opens_the_hub_screen_when_the_hub_answers(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "argv", sys.argv)
+    _hub_answers(monkeypatch, HUB_READY)
+
+    mock_webview = _run_main(["desktop", "--route", "#/goal/3"])
+
+    mock_webview.create_window.assert_called_once_with("whatever.log", "http://127.0.0.1:8787/?window=app#/goal/3")
+    assert mock_webview.start.call_args.kwargs == {"debug": False}
+
+
+def test_main_enables_devtools_in_dev_mode(monkeypatch) -> None:
     """--dev일 때는 DevTools를 켜야 한다 — pythonw.exe의 콘솔 없는 환경에서
     브라우저 개발자 도구 없이는 디버깅할 방법이 없다."""
     import desktop.__main__ as main_module
 
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    port = server.getsockname()[1]
-    threading.Thread(target=server.accept, daemon=True).start()
+    monkeypatch.setattr(sys, "argv", sys.argv)
+    monkeypatch.setattr(main_module, "_dev_server_is_up", lambda timeout: True)
+    _hub_answers(monkeypatch, HUB_READY)
+    shown_handlers: list = []
 
-    try:
-        monkeypatch.setattr(sys, "argv", ["desktop", "--dev"])
-        monkeypatch.setattr(main_module, "DEV_SERVER_URL", f"http://127.0.0.1:{port}")
-        monkeypatch.setattr(main_module, "HUB_PORT", 65535)
-        monkeypatch.setattr(main_module, "_HUB_READY_TIMEOUT_SECONDS", 0.05)
-        monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
-        monkeypatch.setattr(main_module, "supervise", MagicMock())
+    class _Event:
+        def __iadd__(self, handler):
+            shown_handlers.append(handler)
+            return self
 
-        try:
-            shown_handlers: list = []
+    with patch("desktop.__main__.webview") as mock_webview:
+        mock_webview.create_window.return_value.events.shown = _Event()
+        sys.argv = ["desktop", "--dev"]
+        main_module.main()
 
-            class _Event:
-                def __iadd__(self, handler):
-                    shown_handlers.append(handler)
-                    return self
-
-            with patch("desktop.__main__.webview") as mock_webview:
-                mock_webview.create_window.return_value.events.shown = _Event()
-                main_module.main()
-        finally:
-            main_module.hub_supervisor_logger.handlers.clear()
-
-        mock_webview.start.assert_called_once()
-        assert mock_webview.start.call_args.kwargs == {"debug": True}
-        # 아이콘은 창이 실제로 보일 때(shown 이벤트) 붙인다 — 시간을 정해 두고 기다리지 않는다
-        assert len(shown_handlers) == 1
-    finally:
-        server.close()
+    mock_webview.start.assert_called_once()
+    assert mock_webview.start.call_args.kwargs == {"debug": True}
+    # 아이콘은 창이 실제로 보일 때(shown 이벤트) 붙인다 — 시간을 정해 두고 기다리지 않는다
+    assert len(shown_handlers) == 1
 
 
-def test_main_opens_window_even_when_hub_is_not_ready_in_time(tmp_path, monkeypatch) -> None:
-    """hub가 제때 안 뜨면(콜드 스타트 등) 로그만 남기고도 창은 열어야 한다 —
-    안 그러면 webview.create_window가 전혀 호출되지 않아 창이 아예 안 뜨고,
-    pythonw.exe 환경이라 traceback도 안 보여서 사용자는 아무것도 못 본다."""
-    import desktop.__main__ as main_module
+def test_main_explains_in_the_window_when_the_hub_does_not_answer(monkeypatch) -> None:
+    """hub가 끝내 답하지 않으면 창을 아예 안 띄우지 않고(콘솔이 없어 아무것도 못 본다) 까닭과 '다시 시도'를 창 안에 보인다."""
+    monkeypatch.setattr(sys, "argv", sys.argv)
+    _hub_answers(monkeypatch, NO_ANSWER)
 
-    monkeypatch.setattr(sys, "argv", ["desktop"])
-    monkeypatch.setattr(main_module, "_HUB_READY_TIMEOUT_SECONDS", 0.05)
-    monkeypatch.setattr(main_module, "HUB_PORT", 65535)
-    monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
-    monkeypatch.setattr(main_module, "supervise", MagicMock())
-    monkeypatch.setattr(main_module, "_resolve_url", lambda use_dev_server: "http://example.test")
+    mock_webview = _run_main(["desktop"])
 
-    try:
-        with patch("desktop.__main__.webview") as mock_webview:
-            main_module.main()
-    finally:
-        main_module.hub_supervisor_logger.handlers.clear()
-
-    mock_webview.create_window.assert_called_once()
+    page = mock_webview.create_window.call_args.kwargs["html"]
+    assert "화면 서버(hub)가 아직 답하지 않아요" in page
+    assert 'href="http://127.0.0.1:8787/?window=app#/"' in page
     mock_webview.start.assert_called_once()
 
 
-def test_hub_is_told_the_real_ui_origin() -> None:
-    """hub는 desktop이 서빙하는 UI(임의 포트)의 origin만 허용해야 한다 — 이 PC의 다른 로컬 웹 서버가 목표를
-    읽거나 바꾸지 못하게."""
-    from desktop.__main__ import _hub_command, _origin_of
+def test_main_says_which_port_is_taken_when_another_program_answers(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "argv", sys.argv)
+    _hub_answers(monkeypatch, OTHER_PROGRAM)
 
-    assert _origin_of("http://127.0.0.1:53412/") == "http://127.0.0.1:53412"
-    assert _origin_of("http://localhost:5173") == "http://localhost:5173"
-    command = _hub_command("http://127.0.0.1:53412/")
-    assert command[-2:] == ["--allowed-origin", "http://127.0.0.1:53412"]
-    assert command[1:3] == ["-m", "hub"]
+    mock_webview = _run_main(["desktop"])
 
-
-def test_main_starts_hub_with_the_origin_of_the_served_ui(tmp_path, monkeypatch) -> None:
-    import desktop.__main__ as main_module
-
-    monkeypatch.setattr(sys, "argv", ["desktop"])
-    monkeypatch.setattr(main_module, "_HUB_READY_TIMEOUT_SECONDS", 0.05)
-    monkeypatch.setattr(main_module, "HUB_PORT", 65535)
-    monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
-    monkeypatch.setattr(main_module, "supervise", MagicMock())
-    monkeypatch.setattr(main_module, "_resolve_url", lambda use_dev_server: "http://127.0.0.1:40123/")
-    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
-    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
-
-    try:
-        with patch("desktop.__main__.webview") as mock_webview:
-            main_module.main()
-    finally:
-        main_module.hub_supervisor_logger.handlers.clear()
-
-    (command,) = main_module.supervise.call_args.args
-    assert command[-2:] == ["--allowed-origin", "http://127.0.0.1:40123"]
-    mock_webview.create_window.assert_called_once_with("whatever.log", "http://127.0.0.1:40123/#/")
+    page = mock_webview.create_window.call_args.kwargs["html"]
+    assert "127.0.0.1:8787을 다른 프로그램이 쓰고 있어요" in page
+    assert "다시 시도" not in page  # 그 프로그램이 비키기 전에는 다시 해도 같다
 
 
 # --- 메모리: hub 모듈을 불러오지 않고, WebView2의 GPU 프로세스를 끈다 ---
 
 
-def test_desktop_does_not_import_the_hub_just_to_know_its_port() -> None:
-    """창 프로세스가 hub 모듈(집계·목표·로그인 어댑터가 딸려 온다)을 통째로 불러오면 그만큼 메모리를 더 잡는다 — 포트 숫자는 common에 있다."""
+def test_desktop_does_not_import_the_hub() -> None:
+    """창 프로세스가 hub 모듈(집계·목표·로그인 어댑터가 딸려 온다)을 불러오면 그만큼 메모리를 더 잡는다 — 포트·이름은 common에 있다."""
     import subprocess
     import sys
 
-    code = "import sys, desktop.__main__ as m; assert 'hub.__main__' not in sys.modules, 'hub를 불러왔다'; assert m.HUB_PORT == 8787"
+    code = "import sys, desktop.__main__ as m; assert not any(n == 'hub' or n.startswith('hub.') for n in sys.modules), 'hub를 불러왔다'; assert m.HUB_PORT == 8787"
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
 
     assert result.returncode == 0, result.stderr
@@ -348,38 +299,22 @@ def test_the_dev_server_error_window_also_gets_the_webview2_arguments(monkeypatc
     assert stopped.value.code == 1 and seen["env"] == "--disable-gpu"
 
 
-def test_main_configures_webview2_before_any_window_exists(tmp_path, monkeypatch) -> None:
+def test_main_configures_webview2_before_any_window_exists(monkeypatch) -> None:
     """WebView2 환경은 첫 창을 만들 때 정해진다 — 그 전에 인자가 들어가 있어야 효과가 있다."""
-    import socket
-    import threading as _threading
-
     import desktop.__main__ as main_module
 
     seen = {}
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind(("127.0.0.1", 0))
-    server.listen(1)
-    _threading.Thread(target=server.accept, daemon=True).start()
     monkeypatch.delenv(main_module.WEBVIEW2_ARGUMENTS_ENV, raising=False)
-    # --dev로 연다: 빌드된 화면(apps/ui/dist)이 없는 환경(CI의 파이썬 작업)에서도 돌아야 한다. Vite dev server 대신 위에서 연 소켓을 가리킨다.
-    monkeypatch.setattr(sys, "argv", ["desktop", "--dev"])
-    monkeypatch.setattr(main_module, "DEV_SERVER_URL", f"http://127.0.0.1:{server.getsockname()[1]}")
-    monkeypatch.setattr(main_module, "HUB_PORT", 65535)
-    monkeypatch.setattr(main_module, "_HUB_READY_TIMEOUT_SECONDS", 0.05)
-    monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
-    monkeypatch.setattr(main_module, "supervise", lambda *a, **k: None)
-    try:
-        with patch("desktop.__main__.webview") as mock_webview:
+    monkeypatch.setattr(sys, "argv", ["desktop"])
+    _hub_answers(monkeypatch, HUB_READY)
+    with patch("desktop.__main__.webview") as mock_webview:
 
-            def create_window(*args, **kwargs):
-                seen["env"] = main_module.os.environ.get(main_module.WEBVIEW2_ARGUMENTS_ENV)  # 창을 만드는 순간에 이미 들어가 있어야 한다
-                return MagicMock()
+        def create_window(*args, **kwargs):
+            seen["env"] = main_module.os.environ.get(main_module.WEBVIEW2_ARGUMENTS_ENV)  # 창을 만드는 순간에 이미 들어가 있어야 한다
+            return MagicMock()
 
-            mock_webview.create_window.side_effect = create_window
-            main_module.main()
-    finally:
-        server.close()
-        main_module.hub_supervisor_logger.handlers.clear()
+        mock_webview.create_window.side_effect = create_window
+        main_module.main()
 
     assert seen["env"] == "--disable-gpu"
 
@@ -388,15 +323,13 @@ def test_main_configures_webview2_before_any_window_exists(tmp_path, monkeypatch
 
 
 def test_a_second_window_hands_its_route_to_the_first_and_stops(tmp_path, monkeypatch) -> None:
-    """이미 창이 있으면(lock이 잡혀 있으면) 창·hub를 만들지 않고 첫 창에 화면을 넘긴 뒤 끝난다."""
+    """이미 창이 있으면(lock이 잡혀 있으면) 창을 만들지 않고 첫 창에 화면을 넘긴 뒤 끝난다."""
     import desktop.__main__ as main_module
     from supervision.lock import acquire_lock
 
     monkeypatch.setattr(sys, "argv", ["desktop", "--route", "#/goal/7"])
-    monkeypatch.setattr(main_module, "DEFAULT_HUB_SUPERVISOR_LOG_PATH", tmp_path / "hub-supervisor.log")
-    monkeypatch.setattr(main_module, "DEFAULT_LOCK_PATH", tmp_path / "desktop.lock")
-    monkeypatch.setattr(main_module, "DEFAULT_PORT_FILE", tmp_path / "desktop.port")
-    monkeypatch.setattr(main_module, "supervise", MagicMock())
+    probe = MagicMock()
+    monkeypatch.setattr(main_module, "probe_hub", probe)
     handed = MagicMock(return_value=True)
     monkeypatch.setattr(main_module, "send_to_running_window", handed)
 
@@ -406,11 +339,10 @@ def test_a_second_window_hands_its_route_to_the_first_and_stops(tmp_path, monkey
             main_module.main()
     finally:
         first.release()
-        main_module.hub_supervisor_logger.handlers.clear()
 
     handed.assert_called_once_with(tmp_path / "desktop.port", "#/goal/7")
     mock_webview.create_window.assert_not_called()
-    main_module.supervise.assert_not_called()
+    probe.assert_not_called()
 
 
 @pytest.mark.parametrize("route", ["#/goal/abc", "javascript:alert(1)", "#/process/x.exe", ""])
@@ -443,3 +375,52 @@ def test_a_second_launch_opens_its_own_window_when_the_first_was_closing(tmp_pat
     finally:
         if lock is not None:
             lock.release()
+
+
+# --- 넘겨받은 화면 보이기 ---
+
+
+def _app_window(monkeypatch, *, showing_message: bool, hub_answer: str = HUB_READY):
+    """창이 안내(html로 연 페이지 — WebView2에서는 about:blank)나 hub의 화면을 보이는 중인 앱 창."""
+    import desktop.__main__ as main_module
+
+    monkeypatch.setattr(main_module, "bring_to_front", lambda title: True)
+    monkeypatch.setattr(main_module, "probe_hub", lambda port: hub_answer)
+    window = MagicMock()
+    window.get_current_url.return_value = "about:blank" if showing_message else "http://127.0.0.1:8787/?window=app#/"
+    return main_module.AppWindow(window, use_dev_server=False)
+
+
+def test_a_handed_route_only_changes_the_hash_of_the_hub_screen(monkeypatch) -> None:
+    app = _app_window(monkeypatch, showing_message=False)
+    app.show_route("#/goal/4")
+
+    app.window.evaluate_js.assert_called_once_with('location.hash = "#/goal/4"')
+    app.window.load_url.assert_not_called()
+
+
+def test_a_handed_route_opens_the_hub_screen_in_place_of_the_message_once_the_hub_answers(monkeypatch) -> None:
+    """안내(hub를 못 열었음)를 보이는 창은 해시만 바꿔서는 화면이 열리지 않는다 — hub가 이제 답하면 그 화면 주소를 통째로 연다."""
+    app = _app_window(monkeypatch, showing_message=True)
+    app.show_route("#/goal/4")
+
+    app.window.load_url.assert_called_once_with("http://127.0.0.1:8787/?window=app#/goal/4")
+
+
+def test_the_message_stays_while_the_hub_still_does_not_answer(monkeypatch) -> None:
+    app = _app_window(monkeypatch, showing_message=True, hub_answer=NO_ANSWER)
+    app.show_route("#/goal/4")
+
+    app.window.load_url.assert_not_called()
+    app.window.evaluate_js.assert_not_called()
+
+
+def test_a_window_recovered_by_the_retry_link_only_changes_the_hash(monkeypatch) -> None:
+    """안내의 '다시 시도'(창 안의 링크)로 화면을 연 창은 이제 화면을 보이는 중이다 — 넘긴 화면은 해시만 바꾸고,
+    그때 hub 확인이 잠깐 실패해도 넘긴 화면을 버리지 않는다."""
+    app = _app_window(monkeypatch, showing_message=True, hub_answer=NO_ANSWER)
+    app.window.get_current_url.return_value = "http://127.0.0.1:8787/?window=app#/goal/1"
+    app.show_route("#/goal/4")
+
+    app.window.evaluate_js.assert_called_once_with('location.hash = "#/goal/4"')
+    app.window.load_url.assert_not_called()

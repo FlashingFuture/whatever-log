@@ -36,6 +36,9 @@ class Goal:
     # 목표의 기간(로컬 날짜, 양끝 포함). 둘 다 None이면 기간이 없는(무기한) 목표다 — 정하면 항상 둘 다 있다(검증이 보장한다).
     start_date: date | None = None
     end_date: date | None = None
+    # 이 PC 안의 판 번호. 내용(이름·목표 시간·요일·기간·연결)이 바뀔 때마다 1씩 오른다 — 고치는 쪽이 읽은 판을 함께 보내 그사이의 변경을 덮지 않게 한다.
+    # 서버와 맞추는 판(remote_revision)과는 다르다.
+    revision: int = 1
 
     def covers(self, day: date) -> bool:
         """그날이 목표의 기간 안인가. 기간이 없으면 항상 True."""

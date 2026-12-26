@@ -65,7 +65,8 @@
 
 집계/조회 API는 `apps/hub`(중앙 관리소)가 전담합니다(`docs/hub.md`
 참고). recorder는 수집만, hub는 recorder.db를 읽기 전용으로 열어 집계 결과를 로컬 HTTP
-API로 서빙만 합니다 — `apps/desktop`이 창을 열 때 hub를 자식 프로세스로 함께 띄웁니다.
+API로 서빙하고, 빌드된 화면(`apps/ui/dist`)도 같은 주소(`http://127.0.0.1:8787/`)에서 냅니다 — 앱 창(`apps/desktop`)과 브라우저 탭이 같은 주소를 엽니다.
+hub는 recorder처럼 로그인 시 자동으로 뜨는 상시 구성 요소입니다(`hub.supervisor`).
 집계 쿼리 자체는 `packages/aggregation`에 재사용 가능한 형태로 분리했습니다.
 하루 보고서는 **지표만** 담습니다(이 PC 시간·목표량·%·연속 달성·연결별 시간 — 규칙으로 고른 문장·단계 이름은 두지 않습니다). 글로 풀어 주는 요약은 AI 요약(Phase 3)을 붙일 때 그때 패키지를 만듭니다. 보고서 작성(이 PC 기록으로 재고 `goals.db`에 한 번 남기기)은 `packages/reports`이고 notifier와 hub가 같은 함수를 씁니다(로컬 기능이라 격리 시험 대상).
 
@@ -86,7 +87,7 @@ recorder·aggregation·goals·chromium·supervision·desktop은 `cloud`를 impor
 목표의 알림 규칙(`docs/goals.md`)도 규칙의 원본은 `packages/goals`(`alerts.py`)이고 이 PC의 `goals.db`에만 저장됩니다. **알림은 `apps/notifier`가 이 PC 안에서 판단하고 띄웁니다 — 서버를 부르지 않으며 `cloud`를 import하지 않습니다**(로컬 기능이라 격리 테스트 대상). 보고서 메일은 서버가 구독을 저장하고 보냅니다(`docs/server.md`) — `goals.db`의 보고서 일정은 서버 구독 전의 옛 값이라 신청 폼의 처음 값으로만 쓰고 신청하면 지웁니다.
 화면(`apps/ui`)의 상태는 `docs/ui.md`의 전략을 따릅니다(진실은 hub, 브라우저 저장소 미사용, 앱 전체 상태는 `state/`).
 
-설치와 전체 실행(자동 시작 등록·바로가기·화면 빌드·구성 요소 시작/종료)은 `apps/launcher`의 `whatever-log` 명령이 맡습니다(`docs/install-and-run.md`). 로그인 시 자동으로 띄우는 대상은 recorder·동기화 에이전트·알림 에이전트(`apps/notifier`)의 **supervisor**이고, Registry Run 키 등록은 `packages/supervision/autostart.py` 한 곳에 있습니다. 사용자 배포는 릴리스 번들로 만든 설치 프로그램(setup, Inno Setup — `scripts/release/whatever-log.iss`)과 zip이고(`scripts/build_release.py --setup`, 태그 `v<VERSION>`을 푸시하면 `.github/workflows/release.yml`이 설치·제거를 시험해 GitHub Release로 올린다), 버전은 루트 `VERSION` 한 곳(SemVer)입니다. **DB·로그·lock의 경로는 앱마다 정하지 말고 `common.paths.data_path`로 정하세요** — 번들에서는 `%LOCALAPPDATA%\whatever.log`로 가고, hub·recorder·sync가 같은 DB를 열기 때문에 한 곳에서 정해야 어긋나지 않습니다. 앱 아이콘 원본은 `apps/desktop/src/desktop/assets/`(`icon.svg`, `icon-mark.svg`)이고 `icon.ico`는 `apps/desktop/tools/build_icon.py`로 만듭니다.
+설치와 전체 실행(자동 시작 등록·바로가기·화면 빌드·구성 요소 시작/종료)은 `apps/launcher`의 `whatever-log` 명령이 맡습니다(`docs/install-and-run.md`). 로그인 시 자동으로 띄우는 대상은 recorder·동기화 에이전트·알림 에이전트(`apps/notifier`)·hub의 **supervisor**이고, Registry Run 키 등록은 `packages/supervision/autostart.py` 한 곳에 있습니다. 사용자 배포는 릴리스 번들로 만든 설치 프로그램(setup, Inno Setup — `scripts/release/whatever-log.iss`)과 zip이고(`scripts/build_release.py --setup`, 태그 `v<VERSION>`을 푸시하면 `.github/workflows/release.yml`이 설치·제거를 시험해 GitHub Release로 올린다), 버전은 루트 `VERSION` 한 곳(SemVer)입니다. **DB·로그·lock의 경로는 앱마다 정하지 말고 `common.paths.data_path`로 정하세요** — 번들에서는 `%LOCALAPPDATA%\whatever.log`로 가고, hub·recorder·sync가 같은 DB를 열기 때문에 한 곳에서 정해야 어긋나지 않습니다. 앱 아이콘 원본은 `apps/desktop/src/desktop/assets/`(`icon.svg`, `icon-mark.svg`)이고 `icon.ico`는 `apps/desktop/tools/build_icon.py`로 만듭니다.
 
 메모리: 쉬는 시간이 긴 **백그라운드 프로세스**(recorder·sync·notifier·hub·supervisor)는 시작할 때 `common.memory.keep_trimmed()`를 불러 안 쓰는 물리 메모리를 돌려줍니다(작업 관리자의 숫자가 크게 내려갑니다). 사용자가 보는 창 프로세스(desktop)에는 쓰지 않습니다. 앱끼리 쓰는 포트는 무거운 앱을 불러오지 않게 `common.ports`에 둡니다(desktop이 hub 모듈을 불러오지 않는다). WebView2는 `--disable-gpu`로 띄웁니다. 숫자와 작업 관리자에 이름이 `pythonw`로 보이는 이유는 `docs/install-and-run.md`.
 

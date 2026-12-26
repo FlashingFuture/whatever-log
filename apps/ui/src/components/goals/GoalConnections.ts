@@ -3,8 +3,8 @@ import {
   fetchTrackedProcesses,
   fetchTrackedSites,
   type Goal,
+  reviseGoal,
   type SiteLink,
-  updateGoal,
 } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import {
@@ -153,32 +153,29 @@ export function createGoalConnections(
     const scroll = readScroll(element);
     try {
       await props.saves(async () => {
-        const goal = (await fetchGoals()).find(
-          (candidate) => candidate.id === props.goalId,
-        );
-        if (!goal) {
-          return; // 그새 지워졌다 — 다시 그리면 구역이 빈다
-        }
-        let processes = goal.processes;
-        let sites = goal.sites;
-        if (target.kind === "process") {
-          processes = link
-            ? addProcess(processes, target.process)
-            : removeProcess(processes, target.process);
-        } else {
-          sites = link
-            ? addSite(sites, target.site)
-            : removeSite(sites, target.site);
-        }
-        await updateGoal(goal.id, {
-          name: goal.name,
-          daily_target_minutes: goal.daily_target_minutes,
-          weekdays: goal.weekdays,
-          processes,
-          sites,
-          // 연결만 바꾸는 수정이라 기간은 지금 값을 그대로 보낸다(서버는 같은 값을 과거여도 받는다).
-          start_date: goal.start_date,
-          end_date: goal.end_date,
+        // 그새 지워졌으면 null — 다시 그리면 구역이 빈다. 다른 창이 먼저 고쳤으면 다시 읽어 이 연결 하나만 다시 얹는다(reviseGoal).
+        await reviseGoal(props.goalId, (goal) => {
+          let processes = goal.processes;
+          let sites = goal.sites;
+          if (target.kind === "process") {
+            processes = link
+              ? addProcess(processes, target.process)
+              : removeProcess(processes, target.process);
+          } else {
+            sites = link
+              ? addSite(sites, target.site)
+              : removeSite(sites, target.site);
+          }
+          return {
+            name: goal.name,
+            daily_target_minutes: goal.daily_target_minutes,
+            weekdays: goal.weekdays,
+            processes,
+            sites,
+            // 연결만 바꾸는 수정이라 기간은 지금 값을 그대로 보낸다(서버는 같은 값을 과거여도 받는다).
+            start_date: goal.start_date,
+            end_date: goal.end_date,
+          };
         });
       });
     } catch (error) {

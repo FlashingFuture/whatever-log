@@ -40,16 +40,20 @@ export function createAlert(
   );
 }
 
-/** 알림 규칙을 통째로 바꾼다(모든 칸을 다시 보낸다). */
+/**
+ * 알림 규칙을 통째로 바꾼다(모든 칸을 다시 보낸다). baseRevision은 수정 폼을 열 때 읽은 판이다 — 그사이 다른 창·탭이 먼저 고쳤으면 hub가
+ * 409로 거절하고, 화면은 그 사유를 폼에 보인다(폼의 칸이 규칙 전부라 다시 얹을 것이 없다 — 바뀐 내용을 보고 다시 고치게 한다).
+ */
 export function updateAlert(
   goalId: number,
   alertId: number,
   input: GoalAlertInput,
+  baseRevision: number,
 ): Promise<GoalAlert> {
   return sendJson(
     "PUT",
     `/api/goals/${goalId}/alerts/${alertId}`,
-    input,
+    { ...input, base_revision: baseRevision },
     SHORT_REQUEST_TIMEOUT_MS,
   );
 }

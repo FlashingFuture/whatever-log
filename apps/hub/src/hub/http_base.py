@@ -41,17 +41,28 @@ from hub.site_icons import SiteIconStore
 
 logger = logging.getLogger("hub")
 
-# apps/ui는 apps/desktop이 서빙하는 다른 포트(또는 다른 오리진)에서 뜨기
-# 때문에, 이 API를 fetch하는 건 브라우저 기준 cross-origin 요청이다. 응답에는
-# 프로세스별 사용 시간(개인 활동 정보)이 들어 있어서, Access-Control-Allow-Origin을
-# 와일드카드(*)로 열면 사용자가 띄워둔 아무 웹사이트나 이 API를 fetch해서 읽어갈
-# 수 있다 — 127.0.0.1에만 바인딩한 것만으로는 그걸 막지 못한다(브라우저의 로컬
-# 네트워크 접근 제한에 기대지 않는다). 요청의 Origin이 허용 목록에 **정확히** 있을
-# 때만 그 origin을 그대로 돌려줘서 허용한다. 목록은 이 hub를 띄운 쪽이 `--allowed-origin`으로
-# 알려 준다: desktop은 자기가 서빙하는 UI의 실제 origin(임의 포트)을, 따로 띄울 때는 기본값인
-# Vite dev server(5173)를 쓴다. "아무 localhost 포트"를 허용하지 않으므로, 이 PC에서 도는 다른
-# 로컬 웹 서버의 페이지는 읽지도 쓰지도 못한다.
+# 화면(apps/ui)은 이 hub가 내는 주소(`http://127.0.0.1:8787/`)에서 앱 창과 브라우저 탭으로 열린다. 응답에는
+# 프로세스별 사용 시간(개인 활동 정보)이 들어 있어서, Access-Control-Allow-Origin을 와일드카드(*)로 열면 사용자가
+# 띄워둔 아무 웹사이트나 이 API를 fetch해서 읽어갈 수 있다 — 127.0.0.1에만 바인딩한 것만으로는 그걸 막지 못한다
+# (브라우저의 로컬 네트워크 접근 제한에 기대지 않는다). 요청의 Origin이 허용 목록에 **정확히** 있을 때만 그 origin을
+# 그대로 돌려줘서 허용한다. 목록은 hub 자신의 주소(`hub_origins` — `localhost`로 연 탭도 같은 hub다)와, 개발할 때의
+# Vite dev server(5173, `--allowed-origin`으로 바꿀 수 있다 — 릴리스 번들에서는 빼서 hub 자신뿐)다. "아무 localhost 포트"를 허용하지 않으므로,
+# 이 PC에서 도는 다른 로컬 웹 서버의 페이지는 읽지도 쓰지도 못한다.
 DEFAULT_ALLOWED_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+
+
+def default_allowed_origins(*, bundled: bool) -> frozenset[str]:
+    """`--allowed-origin`을 주지 않았을 때 hub 자신 밖에 더 허용할 origin.
+
+    개발용 저장소에서는 Vite dev server(5173)를 허용하고, 사용자에게 배포한 릴리스 번들에서는 아무것도 더하지 않는다 —
+    hub가 로그인 때부터 늘 떠 있으니, 번들에서도 5173을 열어 두면 같은 PC의 다른 개발 서버(다른 프로젝트의 Vite 등)가 기록을 읽고 목표를 고칠 수 있다.
+    """
+    return frozenset() if bundled else frozenset(DEFAULT_ALLOWED_ORIGINS)
+
+
+def hub_origins(port: int) -> frozenset[str]:
+    """hub 자신이 내는 화면의 origin들. 화면이 이 hub에서 열리므로 늘 허용한다."""
+    return frozenset({f"http://127.0.0.1:{port}", f"http://localhost:{port}"})
 
 
 def is_trusted_page(referer: str, allowed_origins: Collection[str] = DEFAULT_ALLOWED_ORIGINS) -> bool:
@@ -104,6 +115,8 @@ class HandlerBase(BaseHTTPRequestHandler):
     hidden_launch: HiddenLaunchStore
     update_checker: UpdateChecker
     notifier_heartbeat: Path
+    ui_dir: Path
+    browser_opener: Callable[[str], object]
     local_now: Callable[[], datetime]
 
     # 이 요청에 응답을 보내기 시작했는가(최상위 안전망이 응답을 두 번 보내지 않게). _dispatch가 요청마다 되돌린다.
