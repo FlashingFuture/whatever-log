@@ -112,8 +112,12 @@ export function mountGoalSettingsPage(
     () => content.load("background"),
     REFRESH_INTERVAL_MS,
   );
-  // 다른 창·동기화가 목표를 바꿨으면 바로 따라온다(목표가 사라지거나 이름이 바뀌었다).
-  const unsubscribe = options.goals.subscribe(() => content.load("background"));
+  // 동기화 창이 목표를 바꿨으면 15초를 기다리지 않고 따라온다(목표가 사라지거나 이름이 바뀌었다). "fetched"는 이 화면의 조회가 낸 것이라 다시 부르지 않는다.
+  const unsubscribe = options.goals.subscribe((_goals, cause) => {
+    if (cause === "changed") {
+      content.load("background");
+    }
+  });
   return () => {
     unsubscribe();
     stopRefresh();

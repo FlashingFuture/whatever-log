@@ -42,7 +42,7 @@ export interface GoalsStore {
   /** 목표를 고친다. 고치는 저장들은 한 줄에 서서 하나씩 간다 — 앞 저장이 끝난 뒤의 최신 값을 읽고 쓴다(겹쳐 보내 서로를 되돌리지 않게). 그새 지워졌으면 null. */
   revise(id: number, change: (latest: Goal) => GoalInput): Promise<Goal | null>;
   remove(id: number): Promise<void>;
-  /** 이 저장소 밖에서 목표가 바뀌었다(동기화 창의 합치기·가져오기) — 다시 받아 "changed"로 알린다. 못 받으면 조용히 둔다. */
+  /** 이 저장소 밖에서 목표가 바뀌었다(동기화 창의 합치기·가져오기) — 다시 받아 "changed"로 알린다. 못 받아도 알린다(실패를 던지지 않는다). */
   invalidate(): Promise<void>;
 }
 
@@ -57,6 +57,11 @@ export function createGoalsStore(api: GoalsApi): GoalsStore {
   let latestLoad = 0;
   // 이 저장소로 고친 횟수. 조회를 시작한 뒤에 고쳤으면 그 조회의 응답은 고치기 전의 목록이다.
   let writes = 0;
+  // 가장 최근에 시작한 조회. 그보다 먼저 시작한 조회는 이것의 결과를 돌려준다(먼저 끝나도 낡은 목록을 주지 않게 — 연결·알림 구역은 받은 목록으로 그린다).
+  let latestRequest: Promise<readonly Goal[]> | null = null;
+  // 바깥(동기화 창)이 목표를 바꿨다고 알렸는데 아직 "changed"로 알리지 못했다. 다음에 목록을 반영하는 조회가 "changed"로 알린다
+  // — 알린 뒤 시작한 다른 조회가 먼저 반영해도 알림이 "fetched"로 바뀌어 사라지지 않게.
+  let changePending = false;
 
   function publish(next: readonly Goal[], cause: GoalsChange): void {
     goals = next;
@@ -71,17 +76,31 @@ export function createGoalsStore(api: GoalsApi): GoalsStore {
     publish(next, "changed");
   }
 
-  async function load(): Promise<readonly Goal[]> {
+  function load(): Promise<readonly Goal[]> {
     const ticket = ++latestLoad;
     const writesAtStart = writes;
-    const fetched = await api.fetchGoals();
-    if (ticket !== latestLoad || writes !== writesAtStart) {
-      return goals ?? fetched;
-    }
-    if (goals === null || JSON.stringify(goals) !== JSON.stringify(fetched)) {
-      publish(fetched, "fetched");
-    }
-    return fetched;
+    const request = (async (): Promise<readonly Goal[]> => {
+      const fetched = await api.fetchGoals();
+      if (writes !== writesAtStart) {
+        // 묻는 동안 이 저장소로 고쳤다 — 받은 것은 고치기 전의 목록이고, 저장소의 목록이 고친 뒤의 것이다.
+        return goals ?? fetched;
+      }
+      if (ticket !== latestLoad && latestRequest !== null) {
+        return latestRequest;
+      }
+      if (changePending) {
+        changePending = false;
+        publish(fetched, "changed");
+      } else if (
+        goals === null ||
+        JSON.stringify(goals) !== JSON.stringify(fetched)
+      ) {
+        publish(fetched, "fetched");
+      }
+      return fetched;
+    })();
+    latestRequest = request;
+    return request;
   }
 
   return {
@@ -118,16 +137,18 @@ export function createGoalsStore(api: GoalsApi): GoalsStore {
         changed((goals ?? []).filter((goal) => goal.id !== id));
       }),
     async invalidate() {
-      latestLoad++; // 이 조회보다 먼저 시작한 조회의 응답은 바뀌기 전의 것이다
-      const ticket = latestLoad;
-      let fetched: Goal[];
+      changePending = true;
+      // 새로 묻는다 — 먼저 시작한 조회는 바뀌기 전의 것이라 이 조회의 결과를 받는다.
       try {
-        fetched = await api.fetchGoals();
+        await load();
       } catch {
-        return;
+        // 아래에서 알린다
       }
-      if (ticket === latestLoad) {
-        changed(fetched);
+      if (changePending && goals !== null) {
+        // 다시 받지 못했다(hub가 잠깐 답하지 않음, 그사이 이 저장소로 고침). 그래도 보는 쪽이 수행 시간을 다시 받게 지금 목록으로 알린다 —
+        // 목록은 그 화면들의 다음 조회가 맞춘다. 아직 목록을 받은 적이 없으면 다음 조회가 "changed"로 알린다.
+        changePending = false;
+        publish(goals, "changed");
       }
     },
   };

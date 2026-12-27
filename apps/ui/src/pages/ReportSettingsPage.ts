@@ -68,8 +68,15 @@ export function mountReportSettingsPage(
       mail.reload();
     }
   });
+  // 목표를 고쳤으면(동기화 창의 가져오기 등) 메일로 받을 목표의 선택지가 바뀐다 — 메일 구역만 다시 불러온다(모달에 열린 폼은 그대로다).
+  const unsubscribeGoals = options.goals.subscribe((_goals, cause) => {
+    if (cause === "changed") {
+      mail.reload();
+    }
+  });
   return () => {
     unsubscribe();
+    unsubscribeGoals();
     daily.destroy();
     mail.destroy();
   };

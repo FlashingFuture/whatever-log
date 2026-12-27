@@ -205,6 +205,83 @@ test("조회가 실패하면 그 오류를 던지고 목록은 그대로다", as
 
   await assert.rejects(store.load(), /down/);
   assert.equal(store.current(), null);
-  await store.invalidate(); // 조용히 둔다
-  assert.equal(store.current(), null);
+});
+
+test("먼저 시작한 조회가 먼저 끝나도 낡은 목록이 아니라 나중 조회의 결과를 받는다", async () => {
+  const hub = fakeApi([goal(1, "공부")]);
+  const store = createGoalsStore(hub.api);
+  await store.load();
+  hub.hold(true);
+  const first = store.load(); // 공부
+  hub.setServer([goal(1, "독서", 2)]);
+  const second = store.load(); // 독서
+  hub.release();
+
+  assert.deepEqual(
+    (await first).map((item) => item.name),
+    ["독서"],
+  );
+  assert.deepEqual(
+    (await second).map((item) => item.name),
+    ["독서"],
+  );
+});
+
+test("동기화가 알린 뒤 다른 조회가 먼저 반영해도 'changed'로 알린다", async () => {
+  const hub = fakeApi([goal(1, "공부")]);
+  const store = createGoalsStore(hub.api);
+  await store.load();
+  const events = record(store);
+  hub.hold(true);
+  const invalidating = store.invalidate();
+  hub.setServer([goal(1, "독서", 2)]);
+  const later = store.load();
+  hub.release();
+  await Promise.all([invalidating, later]);
+
+  assert.deepEqual(events, [{ names: ["독서"], cause: "changed" }]);
+});
+
+test("동기화 뒤 다시 묻는 동안 고친 것은 되돌리지 않는다", async () => {
+  const hub = fakeApi([goal(1, "공부")]);
+  const store = createGoalsStore(hub.api);
+  await store.load();
+  hub.hold(true);
+  const invalidating = store.invalidate();
+  hub.hold(false);
+  await store.revise(1, () => ({ ...INPUT, name: "독서" }));
+  hub.release();
+  await invalidating;
+
+  assert.deepEqual(
+    store.current()?.map((item) => item.name),
+    ["독서"],
+  );
+});
+
+test("동기화 뒤 다시 받지 못해도 'changed'로 알린다(보는 쪽이 수행 시간을 다시 받게), 목록을 받은 적이 없으면 다음 조회가 알린다", async () => {
+  let down = false;
+  const hub = fakeApi([goal(1, "공부")]);
+  const store = createGoalsStore({
+    ...hub.api,
+    fetchGoals: () =>
+      down ? Promise.reject(new Error("down")) : hub.api.fetchGoals(),
+  });
+  await store.load();
+  const events = record(store);
+  down = true;
+  await store.invalidate();
+  assert.deepEqual(events, [{ names: ["공부"], cause: "changed" }]);
+
+  const fresh = createGoalsStore({
+    ...hub.api,
+    fetchGoals: () =>
+      down ? Promise.reject(new Error("down")) : hub.api.fetchGoals(),
+  });
+  const freshEvents = record(fresh);
+  await fresh.invalidate();
+  assert.deepEqual(freshEvents, []);
+  down = false;
+  await fresh.load();
+  assert.deepEqual(freshEvents, [{ names: ["공부"], cause: "changed" }]);
 });
