@@ -285,3 +285,22 @@ test("동기화 뒤 다시 받지 못해도 'changed'로 알린다(보는 쪽이
   await fresh.load();
   assert.deepEqual(freshEvents, [{ names: ["공부"], cause: "changed" }]);
 });
+
+test("목록을 받기 전에 고쳤으면 고친 목표 하나가 아니라 고친 뒤의 전체 목록을 갖는다", async () => {
+  const hub = fakeApi([goal(1, "공부"), goal(2, "운동")]);
+  const store = createGoalsStore(hub.api);
+  hub.hold(true);
+  const early = store.load(); // 고치기 전의 목록
+  hub.hold(false);
+  await store.revise(1, () => ({ ...INPUT, name: "독서" }));
+  hub.release();
+
+  assert.deepEqual(
+    store.current()?.map((item) => item.name),
+    ["독서", "운동"],
+  );
+  assert.deepEqual(
+    (await early).map((item) => item.name),
+    ["독서", "운동"],
+  );
+});

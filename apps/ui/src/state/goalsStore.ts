@@ -70,10 +70,26 @@ export function createGoalsStore(api: GoalsApi): GoalsStore {
     }
   }
 
-  /** 이 저장소로 고친 결과를 목록에 반영하고 알린다. */
-  function changed(next: readonly Goal[]): void {
-    writes++;
-    publish(next, "changed");
+  /**
+   * 이 저장소로 고친 결과를 목록에 반영하고 알린다. 목록을 아직 받은 적이 없으면 고친 목표 하나만으로 목록을 만들지 않고(다른 목표가 빠진다)
+   * 고친 뒤의 전체 목록을 받아 알린다 — 고친 것이 들어 있다. 그것도 못 받으면 목록 없이 둔다(다음 조회가 채운다).
+   */
+  async function changed(
+    apply: (list: readonly Goal[]) => readonly Goal[],
+  ): Promise<void> {
+    writes++; // 고치기 전에 시작한 조회의 응답은 반영하지 않는다
+    if (goals !== null) {
+      publish(apply(goals), "changed");
+      return;
+    }
+    let full: Goal[];
+    try {
+      full = await api.fetchGoals();
+    } catch {
+      return;
+    }
+    writes++; // 이 조회보다 먼저 시작한 조회도 고치기 전의 것이다
+    publish(full, "changed");
   }
 
   function load(): Promise<readonly Goal[]> {
@@ -112,29 +128,28 @@ export function createGoalsStore(api: GoalsApi): GoalsStore {
     load,
     async create(input) {
       const created = await api.createGoal(input);
-      changed([...(goals ?? []), created]);
+      await changed((list) => [...list, created]);
       return created;
     },
     revise: (id, change) =>
       saves(async () => {
         const saved = await api.reviseGoal(id, change);
-        const others = (goals ?? []).filter((goal) => goal.id !== id);
-        if (saved === null) {
-          changed(others);
-        } else {
-          changed(
-            goals?.some((goal) => goal.id === id)
-              ? (goals ?? []).map((goal) => (goal.id === id ? saved : goal))
-              : [...others, saved],
-          );
-        }
+        await changed((list) => {
+          const others = list.filter((goal) => goal.id !== id);
+          if (saved === null) {
+            return others;
+          }
+          return list.some((goal) => goal.id === id)
+            ? list.map((goal) => (goal.id === id ? saved : goal))
+            : [...others, saved];
+        });
         return saved;
       }),
     // 지우기도 같은 줄에 선다 — 진행 중인 수정이 지운 뒤에 끝나 목표를 목록에 되살리지 않게.
     remove: (id) =>
       saves(async () => {
         await api.deleteGoal(id);
-        changed((goals ?? []).filter((goal) => goal.id !== id));
+        await changed((list) => list.filter((goal) => goal.id !== id));
       }),
     async invalidate() {
       changePending = true;
