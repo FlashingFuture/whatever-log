@@ -276,6 +276,37 @@ def test_delete_removes_the_goal_and_frees_its_processes(store) -> None:
     assert store.create(**_fields(name="다시", processes=["Code.exe"]))  # 연결이 풀렸다
 
 
+def test_a_deleted_goals_id_is_never_given_again(store) -> None:
+    # 가장 큰 번호의 목표를 지워도 다음 목표가 그 번호를 받지 않는다 — 지운 목표를 가리키던 수정·삭제가 새 목표에 닿으면 안 된다.
+    first = store.create(**_fields(name="하나", processes=["a.exe"]))
+    last = store.create(**_fields(name="둘", processes=["b.exe"]))
+    store.delete(last.id)
+
+    made = store.create(**_fields(name="셋", processes=["c.exe"]))
+    remote = store.create_from_remote(remote_id="r-1", name="넷", daily_target_minutes=30, weekdays=[0], revision=1)
+
+    assert made.id > last.id > first.id
+    assert remote.id > made.id
+    with pytest.raises(GoalNotFoundError):
+        store.delete(last.id)
+    assert {goal.id for goal in store.list_goals()} == {first.id, made.id, remote.id}
+
+
+def test_a_new_goal_does_not_take_an_id_left_in_past_records(tmp_path) -> None:
+    # 카운터 줄이 없는 옛 파일: 지운 목표의 번호가 지난 기록(스냅샷·하루 연결)에만 남아 있어도 그 번호를 피한다.
+    path = tmp_path / "goals.db"
+    GoalStore(path).close()
+    raw = sqlite3.connect(path)
+    raw.execute("INSERT INTO goal_snapshots (day, goal_id, name, daily_target_minutes, recorded_at) VALUES ('2026-11-01', 5, '옛', 30, 'x')")
+    raw.execute("INSERT INTO goal_day_links (day, goal_id, kind, name) VALUES ('2026-11-02', 7, 'process', 'a.exe')")
+    raw.executemany("INSERT INTO goal_snapshot_days (day) VALUES (?)", [("2026-11-01",), ("2026-11-02",)])  # 기록한 날이라 다시 쓰지 않는다
+    raw.commit()
+    raw.close()
+
+    with GoalStore(path) as store:
+        assert store.create(**_fields()).id == 8
+
+
 def test_a_failed_write_changes_nothing(store, monkeypatch) -> None:
     goal = store.create(**_fields())
     monkeypatch.setattr(store, "_insert_targets", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
