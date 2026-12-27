@@ -406,6 +406,36 @@ def test_more_than_fifty_rows_are_sent_in_batches(tmp_path, store, state, server
     assert server.calls.count("put_progress") >= 2  # 30일 × 요일에 맞는 줄이 50줄을 넘으면 나눠 보낸다
 
 
+def test_every_cycle_tells_the_server_this_device_and_its_kind_even_with_nothing_to_send(store, state, server, recorder_db) -> None:
+    _enable(store)
+
+    _run(store, state, server, recorder_db)
+    _run(store, state, server, recorder_db)
+
+    assert server.devices == {state.device_id(): "windows"}
+    assert server.calls.count("register_device") == 2
+
+
+def test_a_full_device_list_stops_the_progress_but_not_the_goals(store, state, server, recorder_db, monkeypatch) -> None:
+    from cloud import ServerError
+
+    goal = store.create(**goal_fields())
+    store.set_sync_state(goal.id, "sync")
+    _enable(store)
+
+    def full(device_id, kind):
+        server.calls.append("register_device")
+        raise ServerError(409, "too_many_devices", "기기는 10대까지 연결할 수 있습니다.")
+
+    monkeypatch.setattr(server, "register_device", full)
+
+    with pytest.raises(ServerError):
+        _run(store, state, server, recorder_db)
+
+    assert "put_goal:0" in server.calls  # 목표는 이미 올렸다
+    assert "put_progress" not in server.calls
+
+
 def test_the_device_id_is_stable_and_not_a_hardware_value(state) -> None:
     first = state.device_id()
 

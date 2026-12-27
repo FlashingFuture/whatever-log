@@ -449,27 +449,44 @@ class _CloudBackend:
         return found
 
     def list_devices(self, goals_db: Path, sync_db: Path) -> dict[str, Any]:
-        """서버에 달성도를 보낸 기기들과 목록을 본 로그인. 이름은 없고 기기 ID·마지막으로 보낸 시각·줄 수뿐이며, 이 PC의 기기는 표시한다.
+        """서버에 동기화하는 기기들과 목록을 본 로그인. 이 PC의 기기는 표시한다(`is_this_device`).
 
-        email·session은 "이 목록은 이 로그인의 것"이라는 표시다 — 지우기 요청에 되돌려 보내, 그 사이 로그인이 바뀌면 거절하게 한다.
+        email·session은 "이 목록은 이 로그인의 것"이라는 표시다 — 지우기·이름 바꾸기 요청에 되돌려 보내, 그 사이 로그인이 바뀌면 거절하게 한다.
         """
 
         def run():
             api, email, key = self._server()
             mine = self._this_device_ids(goals_db, sync_db)
-            return {
-                "email": email,
-                "session": key,
-                "devices": [
-                    {
-                        "device_id": device.device_id,
-                        "last_sent_at": device.last_sent_at,
-                        "rows": device.rows,
-                        "is_this_device": device.device_id in mine,
-                    }
-                    for device in api.list_devices()
-                ],
-            }
+            return {"email": email, "session": key, "devices": [_device_json(device, mine) for device in api.list_devices()]}
+
+        return self._guard(run, goals_db)
+
+    def rename_device(
+        self,
+        goals_db: Path,
+        sync_db: Path,
+        device_id: str,
+        name: str | None,
+        confirmed_email: str | None,
+        confirmed_session: str | None,
+    ) -> dict[str, Any]:
+        """기기 이름을 서버에 저장한다(None이면 지운다 — 화면이 종류로 이름을 만든다). 이 PC의 기기도 바꿀 수 있다.
+
+        목록을 본 로그인과 지금 로그인이 다르면 거절한다(삭제와 같은 규칙). 그 사이 지운 기기면 SyncProblem.
+        """
+        cloud = self._cloud
+
+        def run():
+            api, email, key = self._server()
+            if not self._same_login(email, key, confirmed_email, confirmed_session):
+                raise SyncProblem("로그인한 계정이 바뀌었어요. 기기 관리를 다시 열어 확인해 주세요.")
+            try:
+                device = api.rename_device(device_id, name)
+            except cloud.ServerError as error:
+                if error.status == 404:
+                    raise SyncProblem("그 기기가 그새 지워졌어요. 기기 관리를 다시 열어 확인해 주세요.") from None
+                raise
+            return _device_json(device, self._this_device_ids(goals_db, sync_db))
 
         return self._guard(run, goals_db)
 
@@ -578,6 +595,21 @@ def _subscription_json(subscription, store) -> dict[str, Any]:
         "status": subscription.status,
         "ended_reason": subscription.ended_reason,
         "updated_at": subscription.updated_at,
+    }
+
+
+def _device_json(device, mine: set[str]) -> dict[str, Any]:
+    """서버의 기기 하나를 화면에 줄 모양으로(이 PC의 기기인지 더한다)."""
+    return {
+        "device_id": device.device_id,
+        "kind": device.kind,
+        "name": device.name,
+        "first_seen_at": device.first_seen_at,
+        "last_seen_at": device.last_seen_at,
+        "reappeared_at": device.reappeared_at,
+        "last_sent_at": device.last_sent_at,
+        "rows": device.rows,
+        "is_this_device": device.device_id in mine,
     }
 
 

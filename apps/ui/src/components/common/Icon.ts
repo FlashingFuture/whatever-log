@@ -9,6 +9,9 @@ const PATHS = {
   play: "M8 5v14l11-7z",
   back: "M15 5l-7 7 7 7",
   menu: "M4 7h16|M4 12h16|M4 17h16",
+  // 기기 종류(lib/devices의 DeviceIcon): 모니터(PC), 이름 모를 기기
+  monitor: "M3 5h18v11H3z|M8 20h8|M12 16v4",
+  device: "M7 3h10v18H7z|M11 18h2",
 } as const;
 
 export type IconName = keyof typeof PATHS;

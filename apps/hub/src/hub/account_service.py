@@ -139,7 +139,14 @@ class CloudPort(Protocol):
         ...
 
     def list_devices(self, goals_db: Path, sync_db: Path) -> dict[str, Any]:
-        """달성도를 보낸 기기들과, 목록을 본 계정(`email`). 각 기기에 이 PC의 기기인지(`is_this_device`)를 표시한다. 서버·로그인 문제는 SyncProblem."""
+        """동기화하는 기기들과, 목록을 본 계정(`email`). 각 기기에 이 PC의 기기인지(`is_this_device`)를 표시한다. 서버·로그인 문제는 SyncProblem."""
+        ...
+
+    def rename_device(
+        self, goals_db: Path, sync_db: Path, device_id: str, name: str | None, email: str | None, session: str | None
+    ) -> dict[str, Any]:
+        """기기 이름을 서버에 저장한다(None이면 지운다). email·session(목록을 본 로그인)이 지금 로그인과 다르거나 그 사이 지운 기기면
+        SyncProblem. 바뀐 기기(목록의 한 줄 모양)를 돌려준다."""
         ...
 
     def delete_device(
@@ -346,6 +353,12 @@ class AccountService:
     def list_devices(self, goals_db: Path, sync_db: Path) -> dict[str, Any]:
         """기기 목록(서버). 계정 기능이 없으면 AccountUnavailable."""
         return self._get_port().list_devices(goals_db, sync_db)
+
+    def rename_device(
+        self, goals_db: Path, sync_db: Path, device_id: str, name: str | None, email: str | None, session: str | None
+    ) -> dict[str, Any]:
+        """기기 이름 바꾸기(서버). 목록을 본 로그인(email·session)과 지금 로그인이 같을 때만 한다."""
+        return self._get_port().rename_device(goals_db, sync_db, device_id, name, email, session)
 
     def delete_device(
         self, goals_db: Path, sync_db: Path, device_id: str, email: str | None, session: str | None

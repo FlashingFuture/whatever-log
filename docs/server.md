@@ -11,14 +11,24 @@ Cloudflare Workers + D1(무료 플랜). 로그인(토큰 발급), 목표 동기�
 | `POST /auth/google` | 인증 코드 교환과 Google ID 토큰 검증(JWKS, `aud`·`exp`·`iss`·`email_verified`) → 자체 토큰 |
 | `POST /auth/logout`, `DELETE /account` | 토큰 폐기 / 사용자와 모든 데이터 삭제 |
 | `GET /goals`, `PUT·DELETE /goals/{id}` | 목표(최대 20). 수정은 `base_revision` 일치 필요(아니면 409). 기간 칸이 없는 수정은 서버의 기간을 그대로 둔다(이전 앱 호환) |
-| `PUT /progress`, `POST /progress/remove`, `GET /progress?from&to` | 이 기기의 날짜별 달성 줄 쓰기(50개씩)·지우기, 구간(최대 400일) 합산. 기기는 사용자당 10대 |
-| `GET /devices`, `DELETE /devices/{id}` | 달성을 보낸 기기들(이름 없음) / 그 기기의 줄 삭제 |
+| `PUT /progress`, `POST /progress/remove`, `GET /progress?from&to` | 이 기기의 날짜별 달성 줄 쓰기(50개씩)·지우기, 구간(최대 400일) 합산. 쓰기는 기기도 적는다(아래 "기기") |
+| `GET /devices`, `PUT·PATCH·DELETE /devices/{id}` | 동기화하는 기기들 / 기기 알리기(`{kind}`) · 이름(`{name}`, null이면 지움) · 지우기 — 아래 "기기" |
 | `GET·PUT·PATCH·DELETE /mail/subscription` | 보고서 메일 구독(사용자당 하나, `user_id` UNIQUE) |
 | `POST /mail/test` | 로그인한 본인 주소로만 시험 메일 |
 | `GET /mail/unsubscribe`, `POST /mail/webhooks/resend` | 원클릭 수신 거부(서명된 링크) / 반송·신고 웹훅 |
 
 토큰이 필요한 요청은 `Authorization: Bearer`(없거나 만료면 401), 응답은 `Cache-Control: no-store`, 오류 형식은 hub와 같다. 요청 로그에는
 `메서드 경로 상태 시간`만 남긴다(쿼리·헤더·본문·이메일 없음).
+
+## 기기
+
+- `devices` 테이블(0008): 무작위 기기 ID, 종류, 사용자가 붙인 이름, 처음·마지막으로 동기화한 시각, 지운 시각, 지운 뒤 다시 동기화한 시각(`reappeared_at`).
+  그 전에는 달성 줄의 `device_id`를 모아 목록을 만들었다 — 0008이 그 기기들을 옮긴다(종류·이름 없이).
+- **알리기**(`PUT /devices/{id}` `{kind}`): 에이전트가 주기마다 부른다. 마지막 동기화 시각과 종류를 적고, 처음 보는 기기는 자리가 있을 때만 더하며, **지운 기기면
+  되살리고 `reappeared_at`을 적는다**(막지 않는다 — 화면이 "다시 나타남"으로 보인다). 달성 줄 쓰기(`PUT /progress`)도 같은 일을 한다(종류를 모르는 옛 앱).
+- 종류는 목록을 닫지 않는다(소문자·숫자·`-`, 1~20자) — 새 앱이 서버보다 먼저 새 종류를 보낼 수 있다. 이름은 목표 이름과 같은 규칙(NFC·제어 문자·앞뒤 공백 없음)으로 1~30자.
+- **기기는 사용자당 10대**(지우지 않은 기기). 자리 확인과 쓰기가 한 문장(`INSERT … SELECT … WHERE COUNT < 10`)이라 동시에 마지막 자리를 노려도 넘지 않는다.
+- **지우기**: 그 기기의 달성 줄을 지우고, 기기 줄은 이름을 비운 채 지운 표시만 남긴다. 그사이 지운 기기의 달성 줄은 받지 않는다.
 
 ## 메일
 

@@ -3,6 +3,8 @@
 
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
+import type { DeviceRow } from "../src/api/types.ts";
+
 const HUB = "http://127.0.0.1:8787";
 
 export interface ProcessRow {
@@ -134,6 +136,10 @@ export interface HubState {
   syncState: "off" | "error";
   /** 동기화가 마지막으로 성공한 때(`/api/sync/status`의 last_success_at). 없으면 null. */
   syncLastSuccessAt?: string | null;
+  /** 서버의 기기 목록(`/api/devices` — 로그인하지 않았으면 hub처럼 409). 없으면 빈 목록. */
+  devices?: DeviceRow[];
+  /** true면 기기 목록을 물을 때 서버에 닿지 못한다(503). */
+  devicesUnreachable?: boolean;
   /** true면 모든 요청이 연결 실패로 끝난다(hub가 꺼진 상태). */
   down: boolean;
 }
@@ -624,6 +630,21 @@ function answer(state: HubState, url: URL): unknown | undefined {
   if (path === "/api/tracked-sites") return { sites: [] };
   if (path === "/api/browsers") return { browsers: ["chrome.exe"] };
   if (path === "/api/account") return account(state);
+  if (path === "/api/devices") {
+    requireSignIn(state);
+    if (state.devicesUnreachable) {
+      throw new HubFailure(
+        503,
+        "unavailable",
+        "서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+      );
+    }
+    return {
+      email: state.account.email,
+      session: state.account.session ?? "session-1",
+      devices: state.devices ?? [],
+    };
+  }
   if (path === "/api/sync/plan") return syncPlan(state);
   if (path === "/api/sync/status")
     return {
@@ -739,6 +760,42 @@ export async function installFakeHub(
   return { state, requests, bodies };
 }
 
+/** 기기 이름 바꾸기(`PUT …/name`)·지우기(`DELETE`). 진짜 hub처럼 이 PC의 기기는 지우지 않고, 그새 없어진 기기는 사유와 함께 거절한다. */
+function writeDevice(
+  state: HubState,
+  method: string,
+  id: string,
+  name: string | undefined,
+  body: unknown,
+): DeviceRow | undefined {
+  requireSignIn(state);
+  const devices = state.devices ?? [];
+  const row = devices.find((item) => item.device_id === id);
+  if (method === "PUT" && name) {
+    if (!row) {
+      throw new HubFailure(
+        503,
+        "unavailable",
+        "그 기기가 그새 지워졌어요. 기기 관리를 다시 열어 확인해 주세요.",
+      );
+    }
+    row.name = (body as { name: string | null }).name;
+    return { ...row };
+  }
+  if (method === "DELETE" && !name) {
+    if (row?.is_this_device) {
+      throw new HubFailure(
+        503,
+        "unavailable",
+        "이 기기의 기록은 지울 수 없어요.",
+      );
+    }
+    state.devices = devices.filter((item) => item.device_id !== id);
+    return undefined;
+  }
+  throw new HubFailure(404, "not_found", "not found");
+}
+
 /** 본문으로 답하는 쓰기(목표 수정·알림 규칙·보고서 알림 설정·회고)는 상태를 바꾸고 hub처럼 저장한 값을 돌려준다. 나머지(목표 삭제 등)는 본문 없이(204). */
 function write(
   state: HubState,
@@ -776,6 +833,8 @@ function write(
       (item) => item.id === Number(goal[1]),
     );
   }
+  const device = /^\/api\/devices\/([^/]+)(\/name)?$/.exec(path);
+  if (device) return writeDevice(state, method, device[1], device[2], body);
   if (path === "/api/account/login") {
     // 시작하면 브라우저에서 마치기를 기다리고(pending), 취소하면 처음으로.
     state.account.login = method === "POST" ? "pending" : "idle";

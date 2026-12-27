@@ -55,6 +55,9 @@ class FakeApi:
         self._do("put_progress")
         return ProgressResult(len(entries), ())
 
+    def register_device(self, device_id, kind) -> None:
+        self._do("register_device")
+
     def remove_progress(self, device_id, keys) -> int:
         self._do("remove_progress")
         return len(keys)

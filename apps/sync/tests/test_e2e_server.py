@@ -275,9 +275,14 @@ def test_devices_are_listed_by_id_and_deleted_on_the_real_server(tmp_path, api, 
 
     assert mine in devices and devices[mine].rows >= 1
     assert devices[mine].last_sent_at.endswith("Z")
+    assert devices[mine].kind == "windows"  # 주기마다 종류를 알린다
+    assert api.rename_device(mine, f"e2e-PC-{suffix}"[:30]).name == f"e2e-PC-{suffix}"[:30]
     api.delete_device(mine)
     assert mine not in {device.device_id for device in api.list_devices()}
     api.delete_device(mine)  # 이미 없어도 성공이다
+    api.register_device(mine, "windows")  # 지운 기기가 다시 동기화하면 이름 없이 "다시 나타남"으로 돌아온다
+    back = {device.device_id: device for device in api.list_devices()}[mine]
+    assert back.reappeared_at is not None and back.name is None
 
 
 OTHER_TOKEN = os.environ.get("WHATEVER_LOG_E2E_TOKEN_OTHER")

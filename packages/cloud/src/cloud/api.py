@@ -65,9 +65,18 @@ class RemoteGoal:
 
 @dataclass(frozen=True)
 class DeviceInfo:
-    """달성도를 보낸 기기 하나. 이름은 없다 — 기기 ID(무작위 UUID)와 마지막으로 보낸 시각, 서버에 있는 줄 수뿐이다."""
+    """동기화하는 기기 하나(docs/server.md "기기"). 기기 ID는 무작위 UUID이고, 이름은 사용자가 붙인 것(없으면 None)이다.
+
+    kind는 기기 종류(`windows` 등 — 옛 앱의 기기는 None)이고, 모르는 종류도 그대로 둔다(화면이 기본 표시로 보인다).
+    reappeared_at은 지운 기기가 다시 동기화한 시각(아니면 None)이다.
+    """
 
     device_id: str
+    kind: str | None
+    name: str | None
+    first_seen_at: str
+    last_seen_at: str
+    reappeared_at: str | None
     last_sent_at: str
     rows: int
 
@@ -156,6 +165,29 @@ def _day_or_none(value: Any) -> str | None:
         raise ValueError("날짜 모양이 다릅니다.")
     date.fromisoformat(value)  # 2026-02-30 같은 없는 날짜는 ValueError
     return value
+
+
+def _str_or_none(value: Any) -> str | None:
+    if value is not None and not isinstance(value, str):
+        raise ValueError("문자열이 아닙니다.")
+    return value
+
+
+def _parse_device(item: Any) -> DeviceInfo:
+    """서버의 기기 JSON을 DeviceInfo로. 모양이 다르면 ValueError/KeyError/TypeError."""
+    strings = ("device_id", "first_seen_at", "last_seen_at", "last_sent_at")
+    if not all(isinstance(item[key], str) for key in strings):
+        raise ValueError("기기 모양이 다릅니다.")
+    return DeviceInfo(
+        device_id=item["device_id"],
+        kind=_str_or_none(item["kind"]),
+        name=_str_or_none(item["name"]),
+        first_seen_at=item["first_seen_at"],
+        last_seen_at=item["last_seen_at"],
+        reappeared_at=_str_or_none(item["reappeared_at"]),
+        last_sent_at=item["last_sent_at"],
+        rows=_int(item["rows"]),
+    )
 
 
 _FREQUENCIES = {"daily", "weekly", "monthly"}
@@ -316,18 +348,28 @@ class ServerApi:
         return True
 
     def list_devices(self) -> list[DeviceInfo]:
-        """달성도를 보낸 기기들(최근에 보낸 순)."""
+        """동기화하는 기기들(최근에 동기화한 순, 지운 기기는 빠진다)."""
         _, payload = self._call("GET", "/devices")
         try:
-            return [
-                DeviceInfo(str(item["device_id"]), str(item["last_sent_at"]), _int(item["rows"]))
-                for item in payload["devices"]
-            ]
+            return [_parse_device(item) for item in payload["devices"]]
+        except (KeyError, ValueError, TypeError):
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+
+    def register_device(self, device_id: str, kind: str) -> None:
+        """이 기기가 동기화한다고 알린다(마지막 동기화 시각·종류). 지운 기기였다면 서버가 "다시 나타남"으로 되살린다.
+        기기가 이미 10대면 ServerError(409 `too_many_devices`)."""
+        self._call("PUT", f"/devices/{device_id}", {"kind": kind})
+
+    def rename_device(self, device_id: str, name: str | None) -> DeviceInfo:
+        """기기 이름을 바꾼다(None이면 지운다). 없거나 지운 기기면 ServerError(404)."""
+        _, payload = self._call("PATCH", f"/devices/{device_id}", {"name": name})
+        try:
+            return _parse_device(payload["device"])
         except (KeyError, ValueError, TypeError):
             raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
 
     def delete_device(self, device_id: str) -> None:
-        """그 기기가 보낸 달성 줄을 서버에서 모두 지운다(이미 없어도 성공)."""
+        """기기를 지운다 — 그 기기가 보낸 달성 줄과 이름이 서버에서 지워진다(이미 없어도 성공)."""
         self._call("DELETE", f"/devices/{device_id}")
 
     def delete_account(self) -> None:

@@ -10,6 +10,7 @@ import {
   startLogin,
 } from "./api";
 import { createDeleteAccountDialog } from "./components/account/DeleteAccountDialog";
+import { createDevicesDialog } from "./components/account/DevicesDialog";
 import { createSyncDialog } from "./components/sync/SyncDialog";
 import { createUpdateNotice } from "./components/update/UpdateNotice";
 import { appMenuGroups } from "./layouts/appMenu";
@@ -67,6 +68,10 @@ if (app) {
     },
     onSignedOut: () => void account.refresh(),
   });
+  // 햄버거 메뉴 계정 묶음의 "기기 관리"(로그인했을 때만 보인다).
+  const devicesDialog = createDevicesDialog({
+    onSignedOut: () => void account.refresh(),
+  });
   // 사용자가 로그인을 시도해서 로그인됨이 된 순간에만 자동으로 연다(앱을 다시 열 때마다 묻지 않는다).
   // 로그인이 시작 응답보다 먼저 끝나 "로그인 중"을 거치지 않는 경우도 포함한다.
   const loginJustFinished = createLoginWatcher();
@@ -77,6 +82,7 @@ if (app) {
   });
   const navBar = createNavBar(account, {
     onBack: goBack,
+    onOpenDevices: () => void devicesDialog.open(),
     // 햄버거 메뉴의 계정 다음 묶음(docs/ui.md "앱 틀").
     menuGroups: () =>
       appMenuGroups(

@@ -273,10 +273,23 @@ export interface SyncStatus {
   interval_seconds: number | null;
 }
 
-/** 달성도를 보낸 기기 하나. 이름은 없다 — 무작위 기기 ID와 마지막으로 보낸 시각, 서버에 있는 줄 수뿐이다. */
+/**
+ * 동기화하는 기기 하나(docs/account-and-sync.md "기기"). 기기 ID는 무작위 UUID이고, 이름은 사용자가 붙인 것(서버에 저장된다)이다.
+ * 응답에 모르는 칸이 더 와도 화면은 아는 칸만 쓴다(새 종류의 기기가 칸을 더할 수 있다).
+ */
 export interface DeviceRow {
   device_id: string;
+  /** 기기 종류(`windows` 등). 종류를 알리기 전의 옛 앱이면 null, 이 화면이 모르는 종류일 수도 있다. */
+  kind: string | null;
+  /** 사용자가 붙인 이름. 없으면 null(화면이 종류로 이름을 만든다). */
+  name: string | null;
+  first_seen_at: string;
+  /** 마지막으로 동기화한 시각. */
+  last_seen_at: string;
+  /** 지운 뒤 다시 동기화한 시각(아니면 null). */
+  reappeared_at: string | null;
   last_sent_at: string;
+  /** 서버에 있는 이 기기의 달성 줄(목표·날짜) 수. */
   rows: number;
   is_this_device: boolean;
 }

@@ -26,8 +26,6 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
   "account/PrivacyNote":
     "로그인 팝업과 계정 관리 화면이 함께 쓰는 안내 문장과 문서 링크 — 화면 시험이 본다",
-  "account/DevicesDialog":
-    "hub에 기기 목록을 묻는 모달(1.0.0 #7에서 다시 만든다)",
   "goals/GoalConnections":
     "목표 id로 hub에 묻고 저장하는 연결 구역 — 안의 연결 옮기기(goal-processes)는 모음에 있다",
   "goals/GoalSettings":
