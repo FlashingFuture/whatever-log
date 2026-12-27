@@ -1,7 +1,6 @@
 import {
   ApiError,
   deleteMailSubscription,
-  fetchGoals,
   fetchMailSubscription,
   fetchReportSchedule,
   type MailScheduleFields,
@@ -23,6 +22,7 @@ import {
   movesSubscription,
   savedText,
 } from "../../lib/mailSubscription";
+import type { GoalsStore } from "../../state/goalsStore";
 import { createButton } from "../common/Button";
 import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
@@ -109,7 +109,10 @@ async function loadLegacy(
  * 구독 한 줄(목표·일정·상태)과 수정·켜고 끄기·그만 받기·시험 메일, 구독이 없으면 "보고서 받기". 신청·수정 폼에서 받을 목표를 고르고, 다른 목표를
  * 받고 있었으면 그 목표로 옮긴다. 폼과 확인은 모달이다. hub에 닿지 못하거나 로그인하지 않았으면 그 까닭만 보인다.
  */
-export function createReportMailSettings(): ReportMailSettings {
+export function createReportMailSettings(props: {
+  /** 목표 목록(메일로 받을 목표를 여기서 고른다). */
+  goals: GoalsStore;
+}): ReportMailSettings {
   const element = document.createElement("div");
   element.className = styles.mail;
   let destroyed = false;
@@ -135,7 +138,10 @@ export function createReportMailSettings(): ReportMailSettings {
   }
 
   async function fetchAll(): Promise<Loaded> {
-    const [mail, allGoals] = await Promise.all([loadMail(), fetchGoals()]);
+    const [mail, allGoals] = await Promise.all([
+      loadMail(),
+      props.goals.load(),
+    ]);
     const today = todayText();
     const goals = allGoals
       .filter((goal) => periodStatus(goal, today) !== "ended")

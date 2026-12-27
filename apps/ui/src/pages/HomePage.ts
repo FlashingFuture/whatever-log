@@ -30,6 +30,7 @@ import {
 import { formatPeriod, periodContaining } from "../lib/period";
 import { yesterdayOf } from "../lib/report";
 import { navigate } from "../router/router";
+import type { GoalsStore } from "../state/goalsStore";
 import type { ReflectionSaves } from "../state/reflectionSaves";
 import styles from "./HomePage.module.css";
 
@@ -112,7 +113,7 @@ function topProcessesSection(
  */
 export function mountHomePage(
   root: HTMLElement,
-  options: { reflectionSaves: ReflectionSaves },
+  options: { goals: GoalsStore; reflectionSaves: ReflectionSaves },
 ): () => void {
   const reports = createReportSlots();
 
@@ -189,7 +190,14 @@ export function mountHomePage(
     () => content.load("background"),
     REFRESH_INTERVAL_MS,
   );
+  // 목표를 고쳤으면(동기화 창의 합치기·가져오기 등) 목표별 오늘 카드가 바뀐다 — 15초를 기다리지 않고 다시 불러온다.
+  const unsubscribe = options.goals.subscribe((_goals, cause) => {
+    if (cause === "changed") {
+      content.load("background");
+    }
+  });
   return () => {
+    unsubscribe();
     stopRefresh();
     content.destroy();
   };

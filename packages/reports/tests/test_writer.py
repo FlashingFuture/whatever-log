@@ -183,13 +183,15 @@ def test_the_streak_continues_from_the_previous_report_without_measuring_again(s
     assert _write(store, only_today).goals[0].streak == 5
 
 
-def test_a_report_of_a_deleted_goal_with_the_same_id_is_not_carried(store, recorder_db, clock) -> None:
+def test_a_report_of_a_deleted_goal_with_the_same_id_is_not_carried(store, recorder_db, clock, monkeypatch) -> None:
     old = _goal(store, processes=("Code.exe",))
     _record(recorder_db, [(date(2026, 11, d), "Code.exe", 10, 20) for d in range(1, 6)])
     assert _write(store, recorder_db, day=date(2026, 11, 4)).goals[0].streak == 4
 
-    clock.now = datetime(2026, 11, 5, 8, 0, tzinfo=KST)  # 지우고 새 목표를 만들면 id가 다시 쓰일 수 있다
+    clock.now = datetime(2026, 11, 5, 8, 0, tzinfo=KST)
     store.delete(old.id)
+    # 지금은 번호를 다시 쓰지 않는다(goals.db의 id_counters). 그 전의 앱은 가장 큰 번호를 지우면 그 번호를 다시 줬다 — 그 기록을 흉내 낸다.
+    monkeypatch.setattr(store, "_next_id", lambda table: old.id)
     new = _goal(store, name="독서", processes=("Code.exe",))
     assert new.id == old.id
     assert _write(store, recorder_db).goals[0].streak == 1  # 새 목표의 첫날 — 옛 목표의 "4일"을 이어 받지 않는다

@@ -129,6 +129,14 @@ CREATE TABLE IF NOT EXISTS sync_deletions (
     remote_id TEXT PRIMARY KEY
 );
 
+-- 목표·알림 규칙에 마지막으로 준 번호. id 칸은 AUTOINCREMENT가 아니라 가장 큰 번호의 줄을 지우면 SQLite가 그 번호를 다음 줄에 다시 준다 —
+-- 그러면 지운 목표를 가리키던 요청(다른 탭의 수정·삭제)이 새 목표에 닿고, 지운 목표의 지난 기록(스냅샷·보고서)이 새 목표와 섞인다.
+-- 그래서 번호는 여기서 받고 다시 쓰지 않는다. 표만 더하므로 스키마 번호는 그대로다(줄이 없으면 처음 받을 때 기존 번호·기록에서 정한다).
+CREATE TABLE IF NOT EXISTS id_counters (
+    name TEXT PRIMARY KEY CHECK (name IN ('goals', 'goal_alerts')),
+    last_id INTEGER NOT NULL CHECK (typeof(last_id) = 'integer' AND last_id >= 0)
+);
+
 CREATE TABLE IF NOT EXISTS sync_meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -553,10 +561,12 @@ class GoalStore:
             now = self._timestamp()
             # 동기화를 켠 뒤 만든 목표는 처음부터 서버와 맞출 목표다(켤 때 한 번 확인받았다).
             state = "sync" if self._get_meta(META_SYNC_ENABLED) == "1" else "ask"
-            goal_id = self._conn.execute(
-                "INSERT INTO goals (name, name_key, daily_target_minutes, weekdays, created_at, updated_at, sync_state, "
-                "start_date, end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            goal_id = self._next_id("goals")
+            self._conn.execute(
+                "INSERT INTO goals (id, name, name_key, daily_target_minutes, weekdays, created_at, updated_at, sync_state, "
+                "start_date, end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
+                    goal_id,
                     spec.name,
                     spec.name_key,
                     spec.daily_target_minutes,
@@ -567,7 +577,7 @@ class GoalStore:
                     _iso(spec.start_date),
                     _iso(spec.end_date),
                 ),
-            ).lastrowid
+            )
             self._insert_targets(goal_id, spec)
             self._snapshot_after_change()
             created = self.get(goal_id)  # 같은 트랜잭션 안에서 읽는다 — 방금 저장한 상태 그대로
@@ -724,10 +734,12 @@ class GoalStore:
                     [FieldError("alerts", "too_many", f"알림은 목표마다 {MAX_ALERTS_PER_GOAL}개까지 만들 수 있습니다.")]
                 )
             now = self._timestamp()
-            alert_id = self._conn.execute(
-                "INSERT INTO goal_alerts (goal_id, target_name, target_key, deadline, min_minutes, weekdays, enabled, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            alert_id = self._next_id("goal_alerts")
+            self._conn.execute(
+                "INSERT INTO goal_alerts (id, goal_id, target_name, target_key, deadline, min_minutes, weekdays, enabled, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
+                    alert_id,
                     goal_id,
                     spec.target_process,
                     spec.target_key,
@@ -738,7 +750,7 @@ class GoalStore:
                     now,
                     now,
                 ),
-            ).lastrowid
+            )
             created = self.get_alert(alert_id)
         assert created is not None
         return created
@@ -997,6 +1009,26 @@ class GoalStore:
         """동기화 세대(계정 정리마다 올라간다). 에이전트는 주기 시작 때 읽어 두고 쓸 때마다 `expect_generation`으로 확인시킨다."""
         return self._read_generation()
 
+    def _next_id(self, table: str) -> int:
+        """목표·알림 규칙에 줄 새 번호를 받는다 — 지운 번호를 다시 주지 않는다(`id_counters`). 쓰기 트랜잭션 안에서만 부른다."""
+        # 마지막으로 준 번호와 지금 남은 번호·지난 기록의 번호 중 가장 큰 것 다음이다 — 카운터 줄이 아직 없는 옛 파일에서도
+        # 지운 목표의 남은 기록(스냅샷·보고서)과 겹치지 않는다.
+        if table == "goals":
+            sources = (("goals", "id"), ("goal_snapshots", "goal_id"), ("goal_day_links", "goal_id"), ("daily_report_goals", "goal_id"))
+        else:
+            sources = (("goal_alerts", "id"), ("goal_alert_log", "alert_id"))
+        counter = self._conn.execute("SELECT last_id FROM id_counters WHERE name = ?", (table,)).fetchone()
+        highest = counter[0] if counter else 0
+        for source, column in sources:
+            (used,) = self._conn.execute(f"SELECT MAX({column}) FROM {source}").fetchone()
+            highest = max(highest, used or 0)
+        next_id = highest + 1
+        self._conn.execute(
+            "INSERT INTO id_counters (name, last_id) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET last_id = excluded.last_id",
+            (table, next_id),
+        )
+        return next_id
+
     def _get_meta(self, key: str) -> str | None:
         row = self._conn.execute("SELECT value FROM sync_meta WHERE key = ?", (key,)).fetchone()
         return row[0] if row else None
@@ -1149,11 +1181,12 @@ class GoalStore:
             self._freeze_past_days()
             now = self._timestamp()
             try:
-                goal_id = self._conn.execute(
-                    "INSERT INTO goals (name, name_key, daily_target_minutes, weekdays, start_date, end_date, created_at, updated_at, "
-                    "remote_id, remote_revision, sync_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sync')",
-                    (name, name_key(name), daily_target_minutes, _weekday_mask(frozenset(weekdays)), start, end, now, now, remote_id, revision),
-                ).lastrowid
+                goal_id = self._next_id("goals")
+                self._conn.execute(
+                    "INSERT INTO goals (id, name, name_key, daily_target_minutes, weekdays, start_date, end_date, created_at, updated_at, "
+                    "remote_id, remote_revision, sync_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sync')",
+                    (goal_id, name, name_key(name), daily_target_minutes, _weekday_mask(frozenset(weekdays)), start, end, now, now, remote_id, revision),
+                )
             except sqlite3.IntegrityError as error:
                 raise GoalValidationError(_integrity_errors(error)) from None
             self._snapshot_after_change()

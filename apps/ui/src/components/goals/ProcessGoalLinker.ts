@@ -1,10 +1,11 @@
-import { ApiError, fetchGoals, type Goal, reviseGoal } from "../../api";
+import { ApiError, type Goal } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import {
   addProcess,
   processLinkState,
   removeProcess,
 } from "../../lib/processPick";
+import type { GoalsStore } from "../../state/goalsStore";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
@@ -20,8 +21,8 @@ export interface ProcessGoalLinker {
 
 export interface ProcessGoalLinkerProps {
   process: string;
-  /** 연결하거나 해제했다(팝업은 닫혔다) — 화면의 수행 시간을 다시 불러오게 한다. */
-  onLinked: () => void;
+  /** 목표 목록. 연결·해제는 여기를 거친다 — 바뀐 것은 저장소가 알려 화면(수행 시간)이 따라온다. */
+  goals: GoalsStore;
   /** 팝업이 닫혔다. 열었던 버튼으로 포커스를 돌려주는 데 쓴다(15초 갱신으로 버튼이 새로 그려졌을 수 있다). */
   onClose?: () => void;
 }
@@ -59,7 +60,7 @@ export function createProcessGoalLinker(
     });
     let goals: Goal[];
     try {
-      goals = await fetchGoals();
+      goals = [...(await props.goals.load())];
     } catch (failure) {
       if (id === sceneId) {
         modal.show({
@@ -167,7 +168,7 @@ export function createProcessGoalLinker(
     const scene = sceneId;
     try {
       // 다른 창이 그사이 고쳤으면 다시 읽어 이 연결만 다시 얹는다(reviseGoal).
-      const saved = await reviseGoal(goalId, (goal) => ({
+      const saved = await props.goals.revise(goalId, (goal) => ({
         name: goal.name,
         daily_target_minutes: goal.daily_target_minutes,
         weekdays: goal.weekdays,
@@ -191,12 +192,11 @@ export function createProcessGoalLinker(
     if (destroyed) {
       return null;
     }
-    // 닫혔든 아니든 저장은 됐다 — 화면을 다시 불러오고 알린다(닫은 뒤 다시 열었다면 open이 저장 뒤의 목록을 읽는다).
+    // 닫혔든 아니든 저장은 됐다 — 알린다(화면은 저장소의 알림으로 다시 불러온다. 닫은 뒤 다시 열었다면 open이 저장 뒤의 목록을 읽는다).
     if (scene === sceneId) {
       modal.close();
     }
     showToast(done);
-    props.onLinked();
     return null;
   }
 

@@ -4,12 +4,15 @@
 import type { SyncPlan, UpdateState } from "../../api";
 import { createDeleteAccountDialog } from "../../components/account/DeleteAccountDialog";
 import { createButton } from "../../components/common/Button";
+import { createGoalManager } from "../../components/goals/GoalManager";
+import { createProcessGoalLinker } from "../../components/goals/ProcessGoalLinker";
 import { createSyncDialog } from "../../components/sync/SyncDialog";
 import {
   createUpdateNotice,
   type UpdateNoticeApi,
 } from "../../components/update/UpdateNotice";
-import { noop } from "../fixtures";
+import { createGoalsStore } from "../../state/goalsStore";
+import { GOALS, noop } from "../fixtures";
 import { row } from "../parts";
 import type { CatalogEntry } from "../types";
 
@@ -103,6 +106,16 @@ function opener(id: string, label: string, open: () => void): HTMLElement {
   return button;
 }
 
+/** 모음 화면의 목표 목록: 가짜 목표를 주고, 고치거나 지워도 답하지 않는다(저장 중에 머문다 — 모음은 모양만 본다). */
+function catalogGoals() {
+  return createGoalsStore({
+    fetchGoals: async () => GOALS,
+    createGoal: () => new Promise(noop),
+    reviseGoal: () => new Promise(noop),
+    deleteGoal: () => new Promise(noop),
+  });
+}
+
 export const APP_ENTRIES: CatalogEntry[] = [
   {
     id: "update-notice",
@@ -128,7 +141,8 @@ export const APP_ENTRIES: CatalogEntry[] = [
   },
   {
     id: "dialogs",
-    title: "창 (SyncDialog, DeleteAccountDialog)",
+    title:
+      "창 (SyncDialog, DeleteAccountDialog, GoalManager, ProcessGoalLinker)",
     interactive: true,
     states: [
       {
@@ -155,6 +169,16 @@ export const APP_ENTRIES: CatalogEntry[] = [
             // 지우기를 눌러도 답하지 않는다(모음 화면에서는 "지우는 중…"에 머문다).
             api: { deleteAccount: () => new Promise(noop) },
           });
+          const goals = catalogGoals();
+          const goalManager = createGoalManager({
+            goals,
+            onOpenGoal: noop,
+            onCreated: noop,
+          });
+          const processGoalLinker = createProcessGoalLinker({
+            process: "Code.exe",
+            goals,
+          });
           return row(
             opener(
               "open-sync",
@@ -163,6 +187,12 @@ export const APP_ENTRIES: CatalogEntry[] = [
             ),
             opener("open-delete-account", "계정 삭제", () =>
               deleteAccount.open("user@example.com", "catalog"),
+            ),
+            opener("open-goal-manager", "목표 프로세스 관리", () =>
+              goalManager.open(),
+            ),
+            opener("open-process-goal-linker", "프로세스 연결", () =>
+              processGoalLinker.open(),
             ),
           );
         },

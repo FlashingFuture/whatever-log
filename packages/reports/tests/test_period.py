@@ -195,8 +195,8 @@ def test_the_rate_counts_only_the_days_with_a_target(store, recorder_db) -> None
     assert (card.met_days, card.target_days) == (5, 5)
 
 
-def test_a_new_goal_with_a_reused_id_is_not_mixed_with_the_deleted_one(store, recorder_db, clock) -> None:
-    """지운 목표의 id가 새 목표에 다시 쓰여도 두 목표의 날을 한 칸에 합치지 않는다."""
+def test_a_new_goal_with_a_reused_id_is_not_mixed_with_the_deleted_one(store, recorder_db, clock, monkeypatch) -> None:
+    """지운 목표의 id가 새 목표에 다시 쓰여도(번호를 다시 쓰던 옛 앱의 기록) 두 목표의 날을 한 칸에 합치지 않는다."""
     old = _goal(store, processes=("Code.exe",))
     _record(recorder_db, [(MONDAY, "Code.exe", 10, 9), (MONDAY + timedelta(days=1), "Code.exe", 20, 9)])
     # 월요일 보고서를 옛 목표로 쓴다(화요일 아침).
@@ -204,6 +204,8 @@ def test_a_new_goal_with_a_reused_id_is_not_mixed_with_the_deleted_one(store, re
 
     clock.now = datetime(2026, 11, 3, 10, 0, tzinfo=KST)
     store.delete(old.id)
+    # 지금은 번호를 다시 쓰지 않는다(goals.db의 id_counters). 그 전의 앱은 가장 큰 번호를 지우면 그 번호를 다시 줬다 — 그 기록을 흉내 낸다.
+    monkeypatch.setattr(store, "_next_id", lambda table: old.id)
     new = _goal(store, name="독서", processes=("Code.exe",))
     assert new.id == old.id
 

@@ -62,6 +62,21 @@ def _errors(call):
     return {error.field: error.code for error in caught.value.errors}
 
 
+# --- 번호 ---
+
+
+def test_a_deleted_alerts_id_is_never_given_again(store, goal) -> None:
+    # 가장 큰 번호의 규칙을 지워도 다음 규칙이 그 번호를 받지 않는다(지운 규칙을 고치려던 요청이 새 규칙에 닿지 않게).
+    kept = store.create_alert(goal.id, **_alert())
+    removed = store.create_alert(goal.id, **_alert(deadline="22:00"))
+    store.delete_alert(removed.id)
+
+    made = store.create_alert(goal.id, **_alert(deadline="21:00"))
+
+    assert made.id > removed.id > kept.id
+    assert store.get_alert(removed.id) is None
+
+
 # --- 입력 검증 ---
 
 

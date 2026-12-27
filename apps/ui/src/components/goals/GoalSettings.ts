@@ -3,13 +3,13 @@ import {
   createAlert,
   deleteAlert,
   fetchAlerts,
-  fetchGoals,
   type Goal,
   type GoalAlert,
   updateAlert,
 } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
 import { describeAlert } from "../../lib/goalSettings";
+import type { GoalsStore } from "../../state/goalsStore";
 import { createButton } from "../common/Button";
 import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
@@ -36,7 +36,12 @@ interface Loaded {
  * 규칙의 원본은 packages/goals이고 여기서는 보여 주고 입력만 받는다(docs/goals.md). 알림은 이 PC의 알림 에이전트가 띄운다.
  * 보고서 메일은 사용자당 하나라 목표마다 두지 않고 보고서 설정 화면(`ReportMailSettings`)에 있다.
  */
-export function createGoalSettings(goalId: number): GoalSettings {
+export function createGoalSettings(props: {
+  goalId: number;
+  /** 목표 목록(알림 대상으로 고를 연결한 프로세스를 여기서 읽는다). */
+  goals: GoalsStore;
+}): GoalSettings {
+  const { goalId } = props;
   const element = document.createElement("div");
   element.className = styles.settings;
   let destroyed = false;
@@ -61,7 +66,7 @@ export function createGoalSettings(goalId: number): GoalSettings {
 
   async function fetchAll(): Promise<Loaded | null> {
     const results = await Promise.all([
-      fetchGoals(),
+      props.goals.load(),
       fetchAlerts(goalId),
     ]).catch((error: unknown) => {
       // 목표가 없으면 hub는 규칙 조회에 404로 답한다 — 지워진 목표와 같이 다룬다.

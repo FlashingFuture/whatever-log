@@ -3,11 +3,14 @@ import { createLiveContent } from "../components/common/LiveContent";
 import { createReportMailSettings } from "../components/report/ReportMailSettings";
 import { createReportSettingsForm } from "../components/report/ReportSettingsForm";
 import type { AccountState, AccountStore } from "../state/accountStore";
+import type { GoalsStore } from "../state/goalsStore";
 import styles from "./ReportSettingsPage.module.css";
 
 export interface ReportSettingsPageOptions {
   /** 로그인 상태(보고서 메일은 로그인한 계정의 구독이라, 로그인·로그아웃하거나 계정이 바뀌면 다시 불러온다). */
   account: AccountStore;
+  /** 목표 목록(보고서 메일로 받을 목표를 고른다). */
+  goals: GoalsStore;
 }
 
 function section(title: string, ...children: Node[]): HTMLElement {
@@ -39,7 +42,7 @@ export function mountReportSettingsPage(
   const daily = createLiveContent(async () =>
     createReportSettingsForm({ current: await fetchDailyReportSettings() }),
   );
-  const mail = createReportMailSettings();
+  const mail = createReportMailSettings({ goals: options.goals });
 
   const page = document.createElement("div");
   page.className = styles.page;
@@ -65,8 +68,15 @@ export function mountReportSettingsPage(
       mail.reload();
     }
   });
+  // 목표를 고쳤으면(동기화 창의 가져오기 등) 메일로 받을 목표의 선택지가 바뀐다 — 메일 구역만 다시 불러온다(모달에 열린 폼은 그대로다).
+  const unsubscribeGoals = options.goals.subscribe((_goals, cause) => {
+    if (cause === "changed") {
+      mail.reload();
+    }
+  });
   return () => {
     unsubscribe();
+    unsubscribeGoals();
     daily.destroy();
     mail.destroy();
   };

@@ -1,14 +1,6 @@
-import {
-  ApiError,
-  createGoal,
-  deleteGoal,
-  fetchGoals,
-  type Goal,
-  type GoalInput,
-  reviseGoal,
-} from "../../api";
+import { ApiError, type Goal, type GoalInput } from "../../api";
 import { hubErrorText } from "../../lib/errorText";
-import type { SerialQueue } from "../../lib/serialQueue";
+import type { GoalsStore } from "../../state/goalsStore";
 import { createConfirmScene } from "../common/ConfirmScene";
 import { createIconButton } from "../common/IconButton";
 import { createModal } from "../common/Modal";
@@ -31,16 +23,14 @@ export interface GoalManager {
 export interface GoalManagerProps {
   /** 목표를 만들고 고치는 화면에 보여 줄 안내(없으면 null). 로그인한 사용자에게 서버에 저장되는 값을 알린다. */
   notice?: () => string | null;
-  /** 목표가 바뀌었다(만들기·수정·삭제) — 화면의 수행 시간을 다시 불러오게 한다. */
-  onChange: () => void;
+  /** 목표 목록. 만들기·수정·삭제는 여기를 거친다 — 바뀐 것은 저장소가 알려 화면이 따라온다(수정은 연결 구역의 저장과 한 줄에 선다). */
+  goals: GoalsStore;
   /** 목록에서 목표를 눌렀다. 모달을 닫고 이 함수에 맡긴다(목표 화면이 그 목표를 고른다). */
   onOpenGoal: (goal: Goal) => void;
   /** 목표를 만들었다. 모달을 닫고 이 함수에 맡긴다(목표 화면이 새 목표를 고르고 연결 구역을 연다 — 만든 다음 할 일은 연결이다). */
   onCreated: (goal: Goal) => void;
   /** 목표를 지웠다(고른 목표였다면 목표 화면이 목표 전체로 돌아간다). 화면을 떠난 뒤(해제)에 끝난 삭제는 알리지 않는다. */
   onDeleted?: (goal: Goal) => void;
-  /** 목표를 고치는 저장들의 줄(목표 화면의 연결 구역과 같이 쓴다 — 겹쳐 보내 서로의 값을 되돌리지 않게). */
-  saves: SerialQueue;
   /** 모달이 닫혔다(어떤 방식으로든). 열었던 버튼으로 포커스를 돌려주는 데 쓴다. */
   onClose?: () => void;
 }
@@ -65,13 +55,6 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
     },
   });
 
-  /** 화면을 다시 불러오게 한다. 화면을 떠난 뒤(해제)에는 요청을 보내지 않는다. */
-  function notifyChange(): void {
-    if (!destroyed) {
-      props.onChange();
-    }
-  }
-
   function addButton(): HTMLButtonElement {
     return createIconButton({
       icon: "plus",
@@ -92,7 +75,7 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
   async function showList(): Promise<void> {
     const id = showLoading("목표 프로세스 관리");
     try {
-      goals = await fetchGoals();
+      goals = [...(await props.goals.load())];
     } catch (error) {
       if (id === sceneId) {
         modal.show({
@@ -142,26 +125,22 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
           // 저장 중에 다른 화면으로 옮겼다면(뒤로 가기, 닫기) 저장은 그대로 반영하되 화면은 바꾸지 않는다.
           if (goal) {
             // 폼은 연결(프로세스·사이트)을 고치지 않는다. 폼을 연 뒤 연결 구역에서 바꾼 연결을 되돌리지 않게, 연결은 저장 직전의 최신 값을 쓴다
-            // — 연결 구역의 저장과 같은 줄에서 읽고 써서, 진행 중인 연결 저장이 끝난 뒤의 값을 읽는다.
+            // — 저장소의 고치기는 연결 구역의 저장과 같은 줄에 서서, 진행 중인 연결 저장이 끝난 뒤의 값을 읽는다.
             // 다른 창이 그사이 고쳤으면 다시 읽어 폼의 칸들만 다시 얹는다(reviseGoal) — 연결은 늘 저장 직전의 최신 값이다.
-            await props.saves(async () => {
-              const saved = await reviseGoal(goal.id, (latest) => ({
-                ...input,
-                processes: latest.processes,
-                sites: latest.sites,
-              }));
-              if (saved === null) {
-                // hub가 404로 답한 것과 같게 — 일반 Error면 오류 문장이 "hub에 닿지 못했습니다"가 된다.
-                throw new ApiError(404, "not_found", "목표가 그새 지워졌어요.");
-              }
-            });
-            notifyChange();
+            const saved = await props.goals.revise(goal.id, (latest) => ({
+              ...input,
+              processes: latest.processes,
+              sites: latest.sites,
+            }));
+            if (saved === null) {
+              // hub가 404로 답한 것과 같게 — 일반 Error면 오류 문장이 "hub에 닿지 못했습니다"가 된다.
+              throw new ApiError(404, "not_found", "목표가 그새 지워졌어요.");
+            }
             if (id === sceneId) {
               back();
             }
           } else {
-            const created = await createGoal(input);
-            notifyChange();
+            const created = await props.goals.create(input);
             if (id === sceneId) {
               modal.close();
               props.onCreated(created);
@@ -178,8 +157,7 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
       question: "정말 삭제하시겠습니까?",
       detail: `"${goal.name}" 목표와 프로세스 연결이 사라집니다. 기록된 사용 시간은 지워지지 않습니다.`,
       onConfirm: async () => {
-        await deleteGoal(goal.id);
-        notifyChange();
+        await props.goals.remove(goal.id);
         if (!destroyed) {
           props.onDeleted?.(goal);
         }
