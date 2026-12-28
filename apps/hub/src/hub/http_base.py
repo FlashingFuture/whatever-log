@@ -83,7 +83,7 @@ DATA_UNAVAILABLE = "저장된 내용을 읽거나 쓰지 못했어요. 잠시 �
 GOAL_NOT_FOUND = "목표가 없어요. 그사이 지워졌을 수 있어요."
 ALERT_NOT_FOUND = "알림이 없어요. 그사이 지워졌을 수 있어요."
 #: hub가 모르는 주소·방법. 화면이 hub보다 새 버전일 때(앱을 업데이트했는데 hub가 옛 프로세스로 떠 있을 때) 주로 생긴다.
-UNKNOWN_REQUEST = "hub가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요."
+UNKNOWN_REQUEST = "화면 서버가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요."
 
 
 

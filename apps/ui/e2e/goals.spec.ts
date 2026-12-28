@@ -243,7 +243,7 @@ test.describe("빈 상태와 실패", () => {
     await openGoals(page, state);
 
     await expect(
-      page.getByText("hub에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."),
+      page.getByText("화면 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."),
     ).toBeVisible();
     await expect(page.getByText("Failed to fetch")).toHaveCount(0);
     await page.screenshot({

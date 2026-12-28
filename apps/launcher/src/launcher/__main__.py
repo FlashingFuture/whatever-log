@@ -88,7 +88,7 @@ def check_update(say, fetch=updates.fetch_releases) -> bool:
 def main(argv: list[str] | None = None) -> None:
     """인자에 맞는 동작을 실행한다. 일부라도 실패하면(설치·제거·시작·종료 모두) 종료 코드 1."""
     if sys.platform != "win32":
-        raise NotImplementedError(f"{sys.platform}은 아직 지원하지 않습니다.")
+        raise NotImplementedError(f"{sys.platform}은 아직 지원하지 않아요.")
     if sys.stdout is not None:
         sys.stdout.reconfigure(encoding="utf-8")  # Python 3.14는 아직 Windows에서 UTF-8이 기본이 아니다
     args = build_parser().parse_args(argv)

@@ -39,7 +39,7 @@ export function createLaunchButton(
       name: `${process} 실행`,
       label: "실행",
       sent: `${process} 실행을 요청했어요.`,
-      failed: "hub에 닿지 못해 실행하지 못했어요.",
+      failed: "화면 서버에 닿지 못해 실행하지 못했어요.",
     },
     options,
   );
@@ -60,7 +60,7 @@ export function createSiteOpenButton(
       name: `${domain}을(를) ${browser}로 열기`,
       label: "열기",
       sent: `${browser}로 ${domain}을(를) 열었어요.`,
-      failed: "hub에 닿지 못해 사이트를 열지 못했어요.",
+      failed: "화면 서버에 닿지 못해 사이트를 열지 못했어요.",
     },
     options,
   );
@@ -160,7 +160,7 @@ export function createLaunchSlot(process: string): HTMLElement {
       } catch (error) {
         problem.textContent = errorText(
           error,
-          "hub에 닿지 못해 바꾸지 못했어요.",
+          "화면 서버에 닿지 못해 바꾸지 못했어요.",
         );
         toggle.disabled = false;
       }

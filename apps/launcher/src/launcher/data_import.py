@@ -166,7 +166,7 @@ def _run_locked(repo_root: Path, folder: Path, say, *, dry_run: bool, replace: b
     say(f"{prefix}{repo_root} → {folder}")
     if dry_run:
         for item in items:
-            say(f"{prefix}{item.label}: {item.source.name}({item.source.stat().st_size // 1024:,}KB)을 복사합니다{' (기존 파일은 .before-import로 옮김)' if item.target.exists() else ''}.")
+            say(f"{prefix}{item.label}: {item.source.name}({item.source.stat().st_size // 1024:,}KB)을 복사해요{' (기존 파일은 .before-import로 옮김)' if item.target.exists() else ''}.")
         return True
 
     folder.mkdir(parents=True, exist_ok=True)

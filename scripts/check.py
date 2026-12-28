@@ -44,6 +44,9 @@ CROSS_CHECKS = {
     # 사용자에게 보이는 문장의 말투(해요체)를 USER_TEXT_TEST가 소스를 읽어 본다(서버는 위 줄에 함께)
     "apps/ui/src/": (USER_TEXT_TEST,),
     "apps/hub/src/": (USER_TEXT_TEST,),
+    "apps/desktop/src/": (USER_TEXT_TEST,),
+    "apps/notifier/src/": (USER_TEXT_TEST,),
+    "apps/launcher/src/": (USER_TEXT_TEST,),
     "packages/goals/src/": (USER_TEXT_TEST,),
     "packages/goalsync/src/": (USER_TEXT_TEST,),
     "packages/reports/src/": (USER_TEXT_TEST,),

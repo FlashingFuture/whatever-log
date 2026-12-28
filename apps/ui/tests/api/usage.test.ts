@@ -57,6 +57,6 @@ test("요약이 없는 옛 hub의 응답은 알아보기 쉬운 오류가 된다
 
   await assert.rejects(
     fetchUsage(START, END),
-    /hub가 이 앱보다 오래된 버전.*다시 실행/,
+    /화면 서버가 이 화면보다 오래된 버전.*다시 실행/,
   );
 });

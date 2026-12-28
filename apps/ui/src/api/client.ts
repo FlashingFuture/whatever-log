@@ -39,17 +39,37 @@ function toFieldErrors(value: unknown): FieldError[] {
   );
 }
 
+const HANGUL = /[가-힣]/;
+
+/** 화면 서버(hub)가 모르는 주소일 때의 문장 — hub의 `UNKNOWN_REQUEST`와 같다. */
+const UNKNOWN_REQUEST =
+  "화면 서버가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요.";
+
+/**
+ * 사유를 읽지 못한 실패의 문장. 404는 화면만 새 버전이고 화면 서버가 옛 프로세스일 때 주로 생기므로 다시 실행을 안내한다.
+ */
+function fallbackMessage(status: number): string {
+  return status === 404
+    ? UNKNOWN_REQUEST
+    : `화면 서버가 알 수 없는 응답을 보냈어요(HTTP ${status}). 잠시 뒤 다시 시도해 주세요.`;
+}
+
+/**
+ * 실패 응답을 화면에 보일 오류로 바꾼다. 한글이 없는 사유(옛 hub의 "not found" 같은 영어)는 그대로 보이지 않고 상태 번호에 맞는
+ * 문장으로 바꾼다 — 업데이트 뒤 새 화면이 아직 떠 있는 옛 hub와 만나도 영어가 보이지 않게.
+ */
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const body = (await response.json()) as {
       error?: { code?: string; message?: string; fields?: unknown };
     };
-    if (body.error?.message) {
+    const message = body.error?.message;
+    if (message) {
       return new ApiError(
         response.status,
-        body.error.code,
-        body.error.message,
-        toFieldErrors(body.error.fields),
+        body.error?.code,
+        HANGUL.test(message) ? message : fallbackMessage(response.status),
+        toFieldErrors(body.error?.fields),
       );
     }
   } catch {
@@ -58,7 +78,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(
     response.status,
     undefined,
-    `hub가 알 수 없는 응답을 보냈어요(HTTP ${response.status}). 잠시 뒤 다시 시도해 주세요.`,
+    fallbackMessage(response.status),
   );
 }
 
@@ -121,7 +141,7 @@ async function requestJson<T>(
     return (await response.json()) as T;
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error("hub 응답 시간이 초과되었어요.");
+      throw new Error("화면 서버가 제때 답하지 않았어요.");
     }
     throw error;
   } finally {

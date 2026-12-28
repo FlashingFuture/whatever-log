@@ -166,9 +166,18 @@ class FakeApi:
         return list(FakeApi.days)
 
 
+LOGIN_ATTEMPTED = threading.Event()
+
+
+def _no_real_login(provider_id, config, **options):
+    """진짜 `cloud.sign_in` 대신: 기본 브라우저로 Google 로그인 페이지를 열지 않고, 사용자가 취소한 것처럼 끝낸다."""
+    LOGIN_ATTEMPTED.set()
+    raise cloud.LoginCancelled
+
+
 @pytest.fixture
 def sync_server(tmp_path, monkeypatch):
-    """실제 어댑터(cloud·goalsync)에 가짜 ServerApi를 단 hub 서버와, 로그인한 세션."""
+    """실제 어댑터(cloud·goalsync)에 가짜 ServerApi를 단 hub 서버와, 로그인한 세션. 로그인 시작은 브라우저를 열지 않는 가짜다."""
     previous = keyring.get_keyring()
     backend = MemoryKeyring()
     keyring.set_keyring(backend)
@@ -179,6 +188,8 @@ def sync_server(tmp_path, monkeypatch):
     FakeApi.days, FakeApi.progress_requests = [], []
     FakeApi.mail, FakeApi.mail_daily, FakeApi.mail_refuse, FakeApi.mail_puts, FakeApi.test_mails = None, True, None, [], 0
     monkeypatch.setattr(cloud, "ServerApi", FakeApi)
+    monkeypatch.setattr(cloud, "sign_in", _no_real_login)
+    LOGIN_ATTEMPTED.clear()
 
     goals_db = tmp_path / "goals.db"
     saved = (_Handler.account, _Handler.goals_db_path, _Handler.allowed_origins, _Handler.sync_db_path)
@@ -954,7 +965,11 @@ def test_logging_in_is_refused_while_the_account_is_being_deleted(sync_server) -
         assert status == 409 and "지우는 중" in body["error"]["message"]
         release.set()
         worker.join()
-        assert call(port, "POST", "/api/account/login", {"provider": "google"})[0] in (202, 503)  # 끝난 뒤에는 다시 받는다
+        status = call(port, "POST", "/api/account/login", {"provider": "google"})[0]
+        assert status in (202, 503)  # 끝난 뒤에는 다시 받는다
+        if status == 202:
+            # 로그인은 뒤에서 돈다 — 가짜가 불린 뒤에 끝내야, fixture가 진짜 sign_in을 되돌린 다음에 불려 브라우저가 열리는 일이 없다
+            assert LOGIN_ATTEMPTED.wait(5)
     finally:
         FakeApi.delete_account = original
         release.set()

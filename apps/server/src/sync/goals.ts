@@ -156,7 +156,10 @@ export async function putGoal(
           (existing.start_date === periodColumns(input.period)[0] &&
             existing.end_date === periodColumns(input.period)[1]));
       if (same) return { ok: true, status: 200, goal: view(existing) };
-      return conflict(existing, "이미 있는 목표예요. 서버의 값을 확인하세요.");
+      return conflict(
+        existing,
+        "이미 있는 목표예요. 다음 동기화 때 새로 보내요.",
+      );
     }
     try {
       const result = await db
@@ -206,7 +209,8 @@ export async function putGoal(
       message: "없는 목표예요.",
     };
   }
-  const stale = "다른 기기에서 먼저 바뀌었어요. 서버의 값을 확인하세요.";
+  const stale =
+    "다른 기기에서 먼저 바뀌었어요. 다음 동기화 때 이 PC의 값을 다시 보내요.";
   if (
     existing.deleted_at !== null ||
     existing.revision !== input.baseRevision
