@@ -1,8 +1,8 @@
 """사용자에게 보이는 문장의 말투를 검사한다(docs/architecture.md "API 에러 형식" — 해요체, 영어 사유를 화면에 내지 않는다).
 
-화면(apps/ui)과, 화면이 그대로 보이는 사유를 만드는 곳(hub, 목표·동기화·보고서 패키지, cloud, 서버)의 문자열에 합니다체 끝맺음
-("…습니다", "…입니까?")이 없는지 본다. 로그(`logger.info(...)` 등)·주석·docstring·console 호출은 사용자에게 보이지 않아 보지 않는다.
-개발용 명령줄(cloud의 `__main__`)도 화면에 나오지 않아 뺀다.
+화면(apps/ui)과, 화면이 그대로 보이는 사유를 만드는 곳(hub, 목표·동기화·보고서 패키지, cloud, 서버), 창(desktop)·알림(notifier)·설치 명령
+(launcher)의 문자열에 합니다체 끝맺음("…습니다", "…입니까?", "…하십시오")이 없는지 본다. 로그(`logger.info(...)` 등)·주석·docstring·console
+호출은 사용자에게 보이지 않아 보지 않는다. 개발용 명령줄(cloud의 `__main__`)도 화면에 나오지 않아 뺀다.
 """
 
 import ast
@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 PYTHON_SOURCES = (
     "apps/hub/src",
+    "apps/desktop/src",  # 창 안의 실패 안내
+    "apps/notifier/src",  # 알림 문장
+    "apps/launcher/src",  # 사용자가 실행하는 설치·제거 명령(whatever-log install 등)의 진행 문장
     "packages/goals/src",
     "packages/goalsync/src",
     "packages/reports/src",
@@ -21,7 +24,7 @@ PYTHON_SOURCES = (
 PYTHON_EXCLUDED = ("packages/cloud/src/cloud/__main__.py",)
 TS_SOURCES = ("apps/ui/src", "apps/server/src")
 
-FORMAL = re.compile(r"[가-힣](니다|니까\?)")
+FORMAL = re.compile(r"[가-힣](니다|니까\?|십시오)")
 HANGUL = re.compile(r"[가-힣]")
 LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical"}
 TS_WORD = re.compile(r"[A-Za-z_$][\w$]*")

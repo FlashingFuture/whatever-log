@@ -453,7 +453,7 @@ def test_a_dry_uninstall_with_data_removal_changes_nothing(tmp_path, monkeypatch
     run.assert_not_called()
     window_processes.assert_not_called()
     assert folder.exists()
-    assert any("데이터 폴더" in line and "지웁니다" in line for line in lines)
+    assert any("데이터 폴더" in line and "지워요" in line for line in lines)
 
 
 # --- 제거: 데이터까지 ---
@@ -536,7 +536,7 @@ def test_a_dry_uninstall_shows_that_a_non_standard_data_folder_is_kept(tmp_path,
     assert commands.uninstall(lines.append, dry_run=True, remove_data=True) is True
 
     assert any("표준 위치가 아니라" in line for line in lines)
-    assert not any("데이터 폴더" in line and "지웁니다" in line for line in lines)
+    assert not any("데이터 폴더" in line and "지워요" in line for line in lines)
 
 
 def test_uninstall_with_data_keeps_the_folder_while_another_install_uses_it(tmp_path, monkeypatch) -> None:
@@ -802,7 +802,7 @@ def test_install_takes_over_another_folders_registration_and_stops_its_programs(
     # 이전 설치본의 hub를 먼저(창과 함께) 끄고, 구성 요소마다 넘겨받는다
     assert [call.kwargs["scripts_dir"] for call in stop.call_args_list] == [_OLD_SCRIPTS.resolve()] * 5
     assert order == ["stop"] * 5 + ["start"] * 4  # 끈 다음에 띄운다
-    assert any("다른 폴더의 설치" in line and "이 폴더로 바꿉니다" in line for line in lines)
+    assert any("다른 폴더의 설치" in line and "이 폴더로 바꿔요" in line for line in lines)
     assert any("이전 폴더에서 실행 중이던 것을 껐어요" in line for line in lines)
     assert not any("whatever-log stop" in line for line in lines)  # 사용자에게 시킬 일이 없다
 
@@ -906,7 +906,7 @@ def test_a_dry_install_over_another_folder_stops_nothing() -> None:
 
     assert ok is True
     stop.assert_not_called()
-    assert any("[미리보기]" in line and "끕니다" in line for line in lines)
+    assert any("[미리보기]" in line and "꺼요" in line for line in lines)
 
 
 def test_install_stops_nothing_when_the_registration_is_this_environments_with_other_arguments() -> None:
