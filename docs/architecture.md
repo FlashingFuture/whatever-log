@@ -66,7 +66,9 @@ flowchart TD
 - **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`conflict`(읽은 뒤 다른 곳이 먼저 바꿈 — 다시 읽고 다시 한다)·`unavailable`·`internal`,
   `message`는 화면이 **그대로 보이는 문장**이다 — 내부 경로·스택을 싣지 않고, 한국어 해요체로 쓴다("…하지 못했어요. 잠시 뒤 다시 시도해 주세요.").
   "not found" 같은 영어 사유를 보내지 않는다. 화면에 그대로 닿는 곳(hub, 목표·동기화·보고서 패키지의 검사 문장, cloud, 서버 — hub가 서버의 사유를
-  옮겨 보인다)이 모두 같은 말투이고, `scripts/tests/test_user_text.py`가 합니다체 끝맺음과 hub의 영어 사유를 막는다(로그·주석·개발용 명령줄은 보지 않는다).
+  옮겨 보인다)과 창(desktop)·알림(notifier)·설치 명령(launcher)의 문장이 모두 같은 말투이고, `scripts/tests/test_user_text.py`가 합니다체 끝맺음과
+  hub의 영어 사유를 막는다(로그·주석·개발용 명령줄은 보지 않는다). 사용자에게는 hub를 **"화면 서버"**라 부른다 — 로그 파일 이름(hub.log)과 함께 쓸 때만
+  "화면 서버(hub)"로 소개한다.
   TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
 
 ## 오류 처리 원칙

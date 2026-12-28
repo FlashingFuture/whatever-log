@@ -152,7 +152,7 @@ def _set_icon(title: str) -> None:
 def _route_type(value: str) -> str:
     """`--route` 검사: 받을 수 있는 화면 주소(common.app_links)만. 아니면 argparse 오류."""
     if not is_valid_route(value):
-        raise argparse.ArgumentTypeError(f"`{value}`는 열 수 있는 화면 주소가 아닙니다.")
+        raise argparse.ArgumentTypeError(f"`{value}`는 열 수 있는 화면 주소가 아니에요.")
     return value
 
 
@@ -204,8 +204,8 @@ def main() -> None:
 
     if args.dev and not _dev_server_is_up(timeout=1.0):
         message = (
-            f"Vite dev server({DEV_SERVER_URL})가 떠 있지 않습니다.\n"
-            "apps/ui에서 `pnpm run dev`를 먼저 실행한 뒤 다시 시도하세요."
+            f"Vite dev server({DEV_SERVER_URL})가 떠 있지 않아요.\n"
+            "apps/ui에서 `pnpm run dev`를 먼저 실행한 뒤 다시 시도해 주세요."
         )
         if sys.stderr is not None:
             print(message, file=sys.stderr)

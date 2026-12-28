@@ -21,7 +21,7 @@ async function openHome(page: Page, state: HubState = defaultState()) {
   await expect(
     page
       .getByRole("heading", { name: "오늘", exact: true })
-      .or(page.getByText("hub에 닿지 못했어요")),
+      .or(page.getByText("화면 서버에 닿지 못했어요")),
   ).toBeVisible();
   return hub;
 }
@@ -225,7 +225,7 @@ test.describe("15초 갱신", () => {
     await failed;
     await page.clock.runFor(1_000);
     await expect(card).toContainText("75%");
-    await expect(page.getByText("hub에 닿지 못했어요")).toHaveCount(0);
+    await expect(page.getByText("화면 서버에 닿지 못했어요")).toHaveCount(0);
   });
 
   test("화면이 숨은 동안은 묻지 않고, 다시 보이면 바로 묻는다", async ({
@@ -259,7 +259,7 @@ test.describe("15초 갱신", () => {
     const hub = await openHome(page, state);
 
     await expect(
-      page.getByText("hub에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."),
+      page.getByText("화면 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."),
     ).toBeVisible();
     hub.state.down = false;
     await page.getByRole("button", { name: "다시 시도" }).click();

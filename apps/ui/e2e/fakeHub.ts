@@ -749,7 +749,7 @@ export async function installFakeHub(
           error: {
             code: "not_found",
             message:
-              "hub가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요.",
+              "화면 서버가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요.",
           },
         }),
       });
