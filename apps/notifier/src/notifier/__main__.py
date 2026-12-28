@@ -59,9 +59,9 @@ def _interval_type(value: str) -> float:
     try:
         parsed = float(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"'{value}'는 숫자가 아닙니다.") from exc
+        raise argparse.ArgumentTypeError(f"'{value}'는 숫자가 아니에요.") from exc
     if not math.isfinite(parsed) or parsed < MIN_INTERVAL_SECONDS:
-        raise argparse.ArgumentTypeError(f"주기는 {MIN_INTERVAL_SECONDS}초 이상의 유한한 숫자여야 합니다.")
+        raise argparse.ArgumentTypeError(f"주기는 {MIN_INTERVAL_SECONDS}초 이상의 유한한 숫자여야 해요.")
     return parsed
 
 

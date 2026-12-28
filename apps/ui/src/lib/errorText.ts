@@ -24,7 +24,7 @@ export function errorText(error: unknown, fallback: string): string {
 
 /** hub에 닿지 못했을 때(연결 실패·응답 시간 초과)의 기본 문장. */
 export const HUB_UNREACHABLE_TEXT =
-  "hub에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  "화면 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 
 /** hub에 보낸 요청이 실패했을 때 보여 줄 문장: hub의 사유, 없으면 닿지 못했다는 기본 문장. 화면·컴포넌트의 오류 줄이 쓴다. */
 export function hubErrorText(error: unknown): string {

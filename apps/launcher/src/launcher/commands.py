@@ -72,7 +72,7 @@ def install(
         if ui_build.is_built():
             say("화면: 이미 빌드되어 있어요.")
         elif dry_run:
-            say(f"{prefix}화면: 빌드합니다(pnpm install, pnpm build).")
+            say(f"{prefix}화면: 빌드해요(pnpm install, pnpm build).")
         else:
             say("화면: 빌드하는 중… (처음 한 번, 1~2분)")
             try:
@@ -94,7 +94,7 @@ def install(
             handed_over = False
             continue  # 등록을 이전 폴더 그대로 둬야 다시 install할 때 다시 끈다
         if dry_run:
-            say(f"{prefix}{component.label}: 로그인할 때 자동으로 시작되게 등록합니다.")
+            say(f"{prefix}{component.label}: 로그인할 때 자동으로 시작되게 등록해요.")
             continue
         try:
             run_key.enable(component.run_key_value, component.autostart_command())
@@ -103,7 +103,7 @@ def install(
             problems.append(f"{component.label} 자동 시작 등록: {error}")
 
     if dry_run:
-        say(f"{prefix}알림에서 열기: whatever-log:// 주소를 이 설치본으로 열게 등록합니다.")
+        say(f"{prefix}알림에서 열기: whatever-log:// 주소를 이 설치본으로 열게 등록해요.")
     else:
         try:
             url_protocol.register(protocol_command())
@@ -116,7 +116,7 @@ def install(
         targets.append(("바탕화면", shortcuts.desktop_dir))
     for label, directory in targets:
         if dry_run:
-            say(f"{prefix}{label}: whatever.log 바로가기를 만듭니다.")
+            say(f"{prefix}{label}: whatever.log 바로가기를 만들어요.")
             continue
         try:
             say(f"{label}: 바로가기를 만들었어요 ({shortcuts.create(directory())}).")
@@ -128,7 +128,7 @@ def install(
     elif start_now:
         for component in COMPONENTS:
             if dry_run:
-                say(f"{prefix}{component.label}: 지금 시작합니다(이미 떠 있으면 그대로 둡니다).")
+                say(f"{prefix}{component.label}: 지금 시작해요(이미 떠 있으면 그대로 둬요).")
             else:
                 _report_start(component, say, problems)
 
@@ -160,7 +160,7 @@ def _stop_previous_window_and_hub(scripts: Path, say: Say, problems: list[str], 
     구성 요소별 인계로는 끄지 못하는데, 같은 데이터의 lock을 쥐고 있어 이 폴더의 hub가 시작하지 못한다.
     """
     if dry_run:
-        say(f"[미리보기] 이전 폴더({scripts})의 창과 화면 서버가 떠 있으면 끕니다.")
+        say(f"[미리보기] 이전 폴더({scripts})의 창과 화면 서버가 떠 있으면 꺼요.")
         return True
     window = components.stop_window(scripts_dir=scripts)
     if not window.ok:
@@ -192,7 +192,7 @@ def _take_over_from_another_install(
     if previous is None or previous == component.autostart_command():
         return True
     prefix = "[미리보기] " if dry_run else ""
-    say(f"{prefix}{component.label}: 다른 폴더의 설치({previous})가 등록돼 있었어요. 이 폴더로 바꿉니다.")
+    say(f"{prefix}{component.label}: 다른 폴더의 설치({previous})가 등록돼 있었어요. 이 폴더로 바꿔요.")
     previous_scripts = components.scripts_dir_of(previous)
     if previous_scripts is None or previous_scripts == components.this_scripts_dir():
         return True
@@ -200,7 +200,7 @@ def _take_over_from_another_install(
         say(f"{component.label}: 그 폴더의 창·화면 서버가 아직 떠 있어 등록을 그대로 뒀어요.")
         return False
     if dry_run:
-        say(f"{prefix}{component.label}: 그 폴더의 프로그램이 떠 있으면 끕니다.")
+        say(f"{prefix}{component.label}: 그 폴더의 프로그램이 떠 있으면 꺼요.")
         return True
     result = components.stop(component, scripts_dir=previous_scripts)
     if not result.ok:
@@ -305,20 +305,20 @@ def _describe_uninstall(say: Say, *, remove_data: bool) -> None:
     """`uninstall --dry-run`: 아무것도 바꾸지 않고 할 일만 알린다."""
     prefix = "[미리보기] "
     for component in COMPONENTS:
-        say(f"{prefix}{component.label}: 끄고 자동 시작 등록을 지웁니다.")
-    say(f"{prefix}창: 열려 있으면 닫습니다.")
-    say(f"{prefix}알림에서 열기: 이 설치본의 등록이면 지웁니다.")
-    say(f"{prefix}알림 앱 이름: 등록을 지웁니다.")
+        say(f"{prefix}{component.label}: 끄고 자동 시작 등록을 지워요.")
+    say(f"{prefix}창: 열려 있으면 닫아요.")
+    say(f"{prefix}알림에서 열기: 이 설치본의 등록이면 지워요.")
+    say(f"{prefix}알림 앱 이름: 등록을 지워요.")
     for label in ("시작 메뉴", "바탕화면"):
-        say(f"{prefix}{label}: 바로가기를 지웁니다(있다면).")
+        say(f"{prefix}{label}: 바로가기를 지워요(있다면).")
     if remove_data:
-        say(f"{prefix}로그인 정보: 서버 토큰 폐기를 시도하고 이 PC에서 지웁니다.")
+        say(f"{prefix}로그인 정보: 서버 토큰 폐기를 시도하고 이 PC에서 지워요.")
         folder = paths.data_dir()
         refusal = _data_folder_refusal(folder)
         if refusal is not None:
             say(f"{prefix}{refusal}")
         else:
-            say(f"{prefix}데이터 폴더({folder}): 지웁니다(그때 이 폴더를 쓰는 프로세스가 남아 있으면 지우지 않습니다).")
+            say(f"{prefix}데이터 폴더({folder}): 지워요(그때 이 폴더를 쓰는 프로세스가 남아 있으면 지우지 않아요).")
 
 
 def _unregister_notification_name(say: Say, problems: list[str]) -> None:
@@ -519,7 +519,7 @@ def status(say: Say) -> None:
     """구성 요소별 실행 여부·자동 시작 등록 여부와 화면 빌드·바로가기 상태를 보여 준다(아무것도 바꾸지 않는다)."""
     for component in COMPONENTS:
         say(_status_line(component))
-    say(f"화면: {'빌드됨' if ui_build.is_built() else '빌드 안 됨(`whatever-log install`이 빌드합니다)'}")
+    say(f"화면: {'빌드됨' if ui_build.is_built() else '빌드 안 됨(`whatever-log install`이 빌드해요)'}")
     link: Path = shortcuts.start_menu_dir() / shortcuts.SHORTCUT_NAME
     say(f"시작 메뉴 바로가기: {'있음' if link.exists() else '없음'}")
     registered = url_protocol.registered_command()
