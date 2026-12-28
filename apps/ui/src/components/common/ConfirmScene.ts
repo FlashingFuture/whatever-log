@@ -4,7 +4,7 @@ import styles from "./ConfirmScene.module.css";
 import { createParagraph } from "./Text";
 
 export interface ConfirmSceneProps {
-  /** 묻는 말("이 알림을 삭제하시겠습니까?"). */
+  /** 묻는 말("이 알림을 삭제할까요?"). */
   question: string;
   /** 하면 무엇이 일어나는지(무엇이 사라지고 무엇이 남는지). */
   detail: string;

@@ -263,7 +263,7 @@ test.describe("계정 관리", () => {
     );
     await expect(
       page.getByRole("region", { name: "서버에 올리는 것" }),
-    ).toContainText("실제 사용 기록은 이 PC 밖으로 나가지 않습니다");
+    ).toContainText("실제 사용 기록은 이 PC 밖으로 나가지 않아요");
     await expect(
       (await openMenu(page)).getByRole("link", { name: "계정 관리" }),
     ).toHaveAttribute("aria-current", "page");

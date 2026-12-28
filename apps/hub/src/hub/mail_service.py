@@ -21,25 +21,25 @@ def subscription_request(body: dict[str, Any]) -> dict[str, Any]:
     """`PUT /api/mail/subscription`의 본문. goal_id는 이 PC의 목표 id다."""
     extra = sorted(set(body) - _FIELDS)
     if extra:
-        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있습니다: {', '.join(extra)}")
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(extra)}")
     goal_id = body.get("goal_id")
     if not _int(goal_id) or goal_id < 1:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "goal_id는 이 PC의 목표 번호여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "goal_id는 이 PC의 목표 번호여야 해요.")
     frequency = body.get("frequency")
     if frequency not in FREQUENCIES:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "frequency는 daily·weekly·monthly 중 하나여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "frequency는 daily·weekly·monthly 중 하나여야 해요.")
     weekday = body.get("weekday")
     day_of_month = body.get("day_of_month")
     if weekday is not None and not _int(weekday):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "weekday는 정수여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "weekday는 정수여야 해요.")
     if day_of_month is not None and not _int(day_of_month):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "day_of_month는 정수여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "day_of_month는 정수여야 해요.")
     send_time, timezone = body.get("send_time"), body.get("timezone")
     if not isinstance(send_time, str) or not isinstance(timezone, str) or len(timezone) > 64:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "send_time과 timezone은 글자여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "send_time과 timezone은 글자여야 해요.")
     replace = body.get("replace", False)
     if not isinstance(replace, bool):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "replace는 true 또는 false여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "replace는 true 또는 false여야 해요.")
     email, session = confirmed_login(body)
     return {
         "goal_id": goal_id,
@@ -63,13 +63,13 @@ def confirmed_login(body: dict[str, Any]) -> tuple[str | None, str]:
         or not 0 < len(session) <= MAX_CONFIRM_LENGTH
         or (email is not None and (not isinstance(email, str) or len(email) > MAX_CONFIRM_LENGTH))
     ):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "확인한 로그인(email·session)을 함께 보내야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "확인한 로그인(email·session)을 함께 보내야 해요.")
     return email or None, session
 
 
 def status_request(body: dict[str, Any]) -> dict[str, Any]:
     """`POST /api/mail/subscription/status`의 본문 `{status: "active" | "paused", email, session}`."""
     if set(body) - {"status", "email", "session"} or body.get("status") not in ("active", "paused"):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "status는 active 또는 paused여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "status는 active 또는 paused여야 해요.")
     email, session = confirmed_login(body)
     return {"status": body["status"], "email": email, "session": session}

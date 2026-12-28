@@ -65,7 +65,7 @@ def period_report(
     recorder.db를 읽지 못하면 sqlite3.Error가 그대로 올라간다(그때까지 작성한 날은 남는다 — 하루 보고서는 한 번만 쓰므로 다시 열면 이어서 쓴다).
     """
     if end < start or (end - start).days + 1 > MAX_PERIOD_DAYS:
-        raise ValueError(f"구간은 1~{MAX_PERIOD_DAYS}일이어야 합니다.")
+        raise ValueError(f"구간은 1~{MAX_PERIOD_DAYS}일이어야 해요.")
     today = now.astimezone(tz).date()  # tz가 None이면 이 PC의 날짜
     yesterday = today - timedelta(days=1)
     first_writable = today - timedelta(days=REPORT_LOOKBACK_DAYS)

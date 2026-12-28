@@ -42,7 +42,7 @@ class AppRoutes(HandlerBase):
         enabled = set(body) == {"enabled"} and isinstance(body["enabled"], bool)
         dismissed = set(body) == {"dismissed"} and isinstance(body["dismissed"], str) and len(body["dismissed"]) <= 64
         if not (enabled or dismissed):
-            self._send_error(400, api_error.INVALID_REQUEST, "enabled(true/false) 또는 dismissed(버전) 하나만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "enabled(true/false) 또는 dismissed(버전) 하나만 보내야 해요.")
             return
         try:
             state = (
@@ -51,7 +51,7 @@ class AppRoutes(HandlerBase):
                 else self.update_checker.dismiss(body["dismissed"])
             )
         except ValueError:
-            self._send_error(400, api_error.INVALID_REQUEST, "dismissed는 버전이어야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "dismissed는 버전이어야 해요.")
             return
         except UpdateSettingsFailed as error:
             self._send_error(503, api_error.UNAVAILABLE, str(error))
@@ -70,16 +70,16 @@ class AppRoutes(HandlerBase):
             return
         link = body.get("link")
         if set(body) != {"link"} or not isinstance(link, str):
-            self._send_error(400, api_error.INVALID_REQUEST, "link 칸 하나만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "link 칸 하나만 보내야 해요.")
             return
         outcome = self.link_opener(link, update_url=self._update_download_url)
         if outcome == LINK_OPENED:
             self._send_empty(204)
         elif outcome == LINK_FAILED:
             # 화면이 직접 열기를 시도할 수 있게 실패를 알린다(204로 답하면 열린 줄 안다).
-            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했어요.")
         else:
-            self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크입니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "열 수 없는 링크예요.")
 
     def _open_in_browser(self) -> None:
         """POST /api/app/open-in-browser {"route"} — 앱 창의 지금 화면을 같은 주소(hub)로 기본 브라우저에서 연다(메뉴의 "브라우저에서 열기").
@@ -92,7 +92,7 @@ class AppRoutes(HandlerBase):
         route = body.get("route")
         url = page_url(self.server.server_address[1], route) if set(body) == {"route"} and isinstance(route, str) else None
         if url is None:
-            self._send_error(400, api_error.INVALID_REQUEST, "route(화면 주소, `#/`로 시작) 칸 하나만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "route(화면 주소, `#/`로 시작) 칸 하나만 보내야 해요.")
             return
         try:
             opened = self.browser_opener(url)
@@ -101,7 +101,7 @@ class AppRoutes(HandlerBase):
         if opened:
             self._send_empty(204)
         else:
-            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "브라우저를 열지 못했어요.")
 
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (

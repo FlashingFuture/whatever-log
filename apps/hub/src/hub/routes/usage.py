@@ -20,7 +20,7 @@ from goals import (
     is_valid_process_name,
 )
 
-from hub.http_base import HandlerBase, Route, exact, is_trusted_page, logger, rest_of
+from hub.http_base import RECORDS_UNAVAILABLE, HandlerBase, Route, exact, is_trusted_page, logger, rest_of
 from hub.query_params import usage_bounds, usage_edges
 from hub.site_icons import SITE_ICON_TTL_SECONDS
 
@@ -88,7 +88,7 @@ class UsageRoutes(HandlerBase):
                 conn.close()
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+            self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
             return
 
         self._send_json(200, payload)
@@ -115,7 +115,7 @@ class UsageRoutes(HandlerBase):
             start, end = usage_bounds(query)
             process = query.get("process", [""])[0]
             if not process:
-                raise ValueError("process가 필요합니다.")
+                raise ValueError("process가 필요해요.")
         except ValueError as exc:
             self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return
@@ -129,7 +129,7 @@ class UsageRoutes(HandlerBase):
         except sqlite3.OperationalError as exc:
             if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+                self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
                 return
             payload = {
                 "start": start.isoformat(),
@@ -138,7 +138,7 @@ class UsageRoutes(HandlerBase):
             }
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+            self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
             return
 
         self._send_json(200, payload)
@@ -165,12 +165,12 @@ class UsageRoutes(HandlerBase):
         except sqlite3.OperationalError as exc:
             if not is_missing_site_schema(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+                self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
                 return
             known = None
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+            self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
             return
 
         self._send_icon(
@@ -199,11 +199,11 @@ class UsageRoutes(HandlerBase):
                 conn.close()
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+            self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
             return
 
         if payload is None:
-            self._send_error(404, api_error.NOT_FOUND, "process not found")
+            self._not_found("기록에 없는 프로그램이에요.")
             return
         self._send_json(200, payload)
 
@@ -230,14 +230,14 @@ class UsageRoutes(HandlerBase):
         except sqlite3.OperationalError as exc:
             if "no such column: exe_path" not in str(exc):
                 logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-                self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+                self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
                 return
             # 새 recorder가 컬럼을 추가하기 전의 옛 DB — hub는 읽기 전용이라 직접 고치지
             # 않고, 경로가 없는 것(아이콘 없음)으로 취급한다.
             row = None
         except sqlite3.Error:
             logger.exception("집계 DB를 읽지 못했습니다: %s", self.db_path)
-            self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+            self._send_error(503, api_error.UNAVAILABLE, RECORDS_UNAVAILABLE)
             return
 
         self._send_icon(
@@ -251,13 +251,13 @@ class UsageRoutes(HandlerBase):
 
     def _send_icon_denied(self) -> None:
         """UI가 아닌 곳의 아이콘 요청. "아이콘 없음"과 같은 모양의 404지만 캐시하지 않는다."""
-        self._send_error(404, api_error.NOT_FOUND, "icon not found", {"Cache-Control": "no-store"})
+        self._send_error(404, api_error.NOT_FOUND, "아이콘이 없어요.", {"Cache-Control": "no-store"})
 
     def _send_icon(self, icon: tuple[str, bytes] | None, max_age_seconds: int) -> None:
         """(키, PNG)를 캐시 헤더와 함께 보낸다. None이면 404(짧게 캐시)."""
         if icon is None:
             self._send_error(
-                404, api_error.NOT_FOUND, "icon not found", {"Cache-Control": f"private, max-age={_ICON_MISSING_MAX_AGE_SECONDS}"}
+                404, api_error.NOT_FOUND, "아이콘이 없어요.", {"Cache-Control": f"private, max-age={_ICON_MISSING_MAX_AGE_SECONDS}"}
             )
             return
 

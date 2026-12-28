@@ -26,7 +26,7 @@ def _require_secure_backend() -> None:
         backend = active[0]
     kind = f"{type(backend).__module__}.{type(backend).__name__}".lower()
     if any(marker in kind for marker in _INSECURE_MARKERS):
-        raise keyring.errors.KeyringError("안전한 OS 자격 증명 관리자가 없어 로그인 정보를 저장하지 않았습니다.")
+        raise keyring.errors.KeyringError("안전한 OS 자격 증명 관리자가 없어 로그인 정보를 저장하지 않았어요.")
 
 
 class KeyringTokenStore:

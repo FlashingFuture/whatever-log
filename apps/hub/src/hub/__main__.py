@@ -40,7 +40,15 @@ from hub.account_service import (
 )
 from hub.cloud_adapter import create_cloud_port
 from hub.external_links import open_link
-from hub.http_base import DEFAULT_ALLOWED_ORIGINS, HandlerBase, Route, default_allowed_origins, hub_origins, logger
+from hub.http_base import (
+    DEFAULT_ALLOWED_ORIGINS,
+    UNKNOWN_REQUEST,
+    HandlerBase,
+    Route,
+    default_allowed_origins,
+    hub_origins,
+    logger,
+)
 from hub.icons import IconStore
 from hub.process_launch import (
     HiddenLaunchStore,
@@ -78,7 +86,7 @@ def parse_origin(text: str) -> str:
     """`--allowed-origin` 값 검사: 로컬 주소의 `http://호스트:포트`(경로 없음)만 받는다. 아니면 argparse 오류."""
     if _ORIGIN_FORMAT.fullmatch(text) is None:
         raise argparse.ArgumentTypeError(
-            f"`{text}`는 http://127.0.0.1:<포트> 또는 http://localhost:<포트> 모양이어야 합니다."
+            f"`{text}`는 http://127.0.0.1:<포트> 또는 http://localhost:<포트> 모양이어야 해요."
         )
     return text
 
@@ -180,7 +188,7 @@ class _Handler(*AREAS):
         if not self._host_is_local():
             return
         if self.headers.get("Origin", "") not in self.allowed_origins:
-            self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 출처입니다.")
+            self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 출처예요.")
             return
         self.send_response(204)
         self._send_allowed_origin()
@@ -218,7 +226,7 @@ class _Handler(*AREAS):
         parsed = urlparse(self.path)
         route, match = _find_route(method, parsed.path)
         if route is None:
-            self._send_error(404, api_error.NOT_FOUND, "not found")
+            self._send_error(404, api_error.NOT_FOUND, UNKNOWN_REQUEST)
             return
         try:
             route.handle(self, match, parsed.query)
@@ -227,7 +235,7 @@ class _Handler(*AREAS):
             if self._response_started:
                 self.close_connection = True  # 응답을 이미 보내기 시작했다 — 덧붙이지 않고 연결을 닫는다
             else:
-                self._send_error(500, api_error.INTERNAL, "요청을 처리하지 못했습니다.")
+                self._send_error(500, api_error.INTERNAL, "요청을 처리하지 못했어요.")
 
 
     # --- 보고서 메일 구독(서버가 보낸다 — docs/server.md) ---

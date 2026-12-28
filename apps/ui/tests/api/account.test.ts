@@ -112,7 +112,7 @@ test("hub가 준 오류 사유는 ApiError로 올라온다", async () => {
       {
         error: {
           code: "unavailable",
-          message: "이 설치에서는 로그인 기능을 쓸 수 없습니다.",
+          message: "이 설치에서는 로그인 기능을 쓸 수 없어요.",
         },
       },
       503,

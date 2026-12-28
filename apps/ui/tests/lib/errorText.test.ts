@@ -5,10 +5,10 @@ import { ApiError } from "../../src/api/client.ts";
 import { errorText, isApiError } from "../../src/lib/errorText.ts";
 
 test("hub가 사유를 준 실패는 그 문장을 보여 준다", () => {
-  const error = new ApiError(400, "invalid_request", "이름이 비어 있습니다.");
+  const error = new ApiError(400, "invalid_request", "이름이 비어 있어요.");
 
   assert.equal(isApiError(error), true);
-  assert.equal(errorText(error, "기본 문장"), "이름이 비어 있습니다.");
+  assert.equal(errorText(error, "기본 문장"), "이름이 비어 있어요.");
 });
 
 test("연결 실패·시간 초과처럼 사유가 없는 실패는 정해 둔 문장을 보여 준다(브라우저의 영어 문구를 내지 않는다)", () => {

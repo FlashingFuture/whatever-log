@@ -67,7 +67,7 @@ def is_local_host(host: str) -> bool:
 def check_write_origin(origin: str | None, allowed_origins: Collection[str]) -> None:
     """쓰기 요청의 Origin이 허용된 UI(정확히 그 origin)인지. 아니면(없는 경우 포함) BadRequest(403)."""
     if origin is None or origin not in allowed_origins:
-        raise BadRequest(403, api_error.FORBIDDEN, "이 요청은 허용되지 않은 출처에서 왔습니다.")
+        raise BadRequest(403, api_error.FORBIDDEN, "이 요청은 허용되지 않은 출처에서 왔어요.")
 
 
 def read_json_object(headers: Mapping[str, str], body: BinaryIO) -> dict[str, Any]:
@@ -77,22 +77,22 @@ def read_json_object(headers: Mapping[str, str], body: BinaryIO) -> dict[str, An
     읽지 않고 거부한다.
     """
     if _JSON_CONTENT_TYPE.fullmatch(headers.get("Content-Type", "")) is None:
-        raise BadRequest(415, api_error.INVALID_REQUEST, "본문은 application/json이어야 합니다.")
+        raise BadRequest(415, api_error.INVALID_REQUEST, "본문은 application/json이어야 해요.")
     try:
         length = int(headers.get("Content-Length", ""))
     except ValueError:
-        raise BadRequest(411, api_error.INVALID_REQUEST, "Content-Length가 필요합니다.") from None
+        raise BadRequest(411, api_error.INVALID_REQUEST, "Content-Length가 필요해요.") from None
     if not 0 < length <= MAX_BODY_BYTES:
-        raise BadRequest(413, api_error.INVALID_REQUEST, f"본문은 1~{MAX_BODY_BYTES}바이트여야 합니다.")
+        raise BadRequest(413, api_error.INVALID_REQUEST, f"본문은 1~{MAX_BODY_BYTES}바이트여야 해요.")
     raw = body.read(length)
     if len(raw) != length:  # 본문을 다 보내기 전에 연결을 끊었다
-        raise BadRequest(400, api_error.INVALID_REQUEST, "본문이 Content-Length보다 짧습니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "본문이 Content-Length보다 짧아요.")
     try:
         parsed = json.loads(raw)
     except (UnicodeDecodeError, ValueError, RecursionError):  # 깊이 중첩된 JSON은 RecursionError로 온다
-        raise BadRequest(400, api_error.INVALID_REQUEST, "본문이 올바른 JSON이 아닙니다.") from None
+        raise BadRequest(400, api_error.INVALID_REQUEST, "본문이 올바른 JSON이 아니에요.") from None
     if not isinstance(parsed, dict):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "본문은 JSON 객체여야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "본문은 JSON 객체여야 해요.")
     return parsed
 
 
@@ -100,7 +100,7 @@ def reject_body(headers: Mapping[str, str]) -> None:
     """본문이 없어야 하는 요청(DELETE)에 본문이나 Content-Type이 있으면 BadRequest(400)."""
     length = headers.get("Content-Length", "0").strip()
     if length not in ("", "0") or "Content-Type" in headers or "Transfer-Encoding" in headers:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "이 요청에는 본문을 보낼 수 없습니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "이 요청에는 본문을 보낼 수 없어요.")
 
 
 def goal_fields(body: dict[str, Any]) -> dict[str, Any]:
@@ -108,7 +108,7 @@ def goal_fields(body: dict[str, Any]) -> dict[str, Any]:
     goals.validate_goal이 "형식이 틀렸다"고 칸별로 알리게 한다."""
     unknown = sorted(set(body) - set(GOAL_FIELDS))
     if unknown:
-        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있습니다: {', '.join(unknown)}")
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(unknown)}")
     return {field: body.get(field) for field in GOAL_FIELDS}
 
 
@@ -119,7 +119,7 @@ def take_base_revision(body: dict[str, Any]) -> int:
     """
     value = body.pop("base_revision", None)
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "base_revision(고치기 전에 읽은 판, 양의 정수)이 필요합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "base_revision(고치기 전에 읽은 판, 양의 정수)이 필요해요.")
     return value
 
 
@@ -127,7 +127,7 @@ def _fields(body: dict[str, Any], allowed: tuple[str, ...]) -> dict[str, Any]:
     """본문에서 allowed 칸을 꺼낸다. 모르는 칸이 있으면 BadRequest, 빠진 칸은 None(검증이 칸별로 알린다)."""
     unknown = sorted(set(body) - set(allowed))
     if unknown:
-        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있습니다: {', '.join(unknown)}")
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(unknown)}")
     return {field: body.get(field) for field in allowed}
 
 

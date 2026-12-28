@@ -83,7 +83,7 @@ test("서버에 닿지 못한 사유는 사용자용 문장 그대로 ApiError�
   stubFetch(() =>
     json(
       {
-        error: { code: "unavailable", message: "서버에 연결하지 못했습니다." },
+        error: { code: "unavailable", message: "서버에 연결하지 못했어요." },
       },
       503,
     ),
@@ -94,7 +94,7 @@ test("서버에 닿지 못한 사유는 사용자용 문장 그대로 ApiError�
     (error: unknown) =>
       error instanceof ApiError &&
       error.status === 503 &&
-      error.message === "서버에 연결하지 못했습니다.",
+      error.message === "서버에 연결하지 못했어요.",
   );
 });
 

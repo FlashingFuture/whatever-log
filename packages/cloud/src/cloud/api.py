@@ -38,7 +38,7 @@ class NotAuthorized(ServerError):
 
     def __init__(self) -> None:
         """고정 메시지로 만든다."""
-        super().__init__(401, "invalid_token", "로그인이 필요합니다. 다시 로그인해 주세요.")
+        super().__init__(401, "invalid_token", "로그인이 필요해요. 다시 로그인해 주세요.")
 
 
 class ServerUnreachable(Exception):
@@ -150,7 +150,7 @@ class DayProgress:
 
 def _int(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError("정수가 아닙니다.")
+        raise ValueError("정수가 아니에요.")
     return value
 
 
@@ -162,14 +162,14 @@ def _day_or_none(value: Any) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str) or not _DAY.fullmatch(value):
-        raise ValueError("날짜 모양이 다릅니다.")
+        raise ValueError("날짜 모양이 달라요.")
     date.fromisoformat(value)  # 2026-02-30 같은 없는 날짜는 ValueError
     return value
 
 
 def _str_or_none(value: Any) -> str | None:
     if value is not None and not isinstance(value, str):
-        raise ValueError("문자열이 아닙니다.")
+        raise ValueError("문자열이 아니에요.")
     return value
 
 
@@ -177,7 +177,7 @@ def _parse_device(item: Any) -> DeviceInfo:
     """서버의 기기 JSON을 DeviceInfo로. 모양이 다르면 ValueError/KeyError/TypeError."""
     strings = ("device_id", "first_seen_at", "last_seen_at", "last_sent_at")
     if not all(isinstance(item[key], str) for key in strings):
-        raise ValueError("기기 모양이 다릅니다.")
+        raise ValueError("기기 모양이 달라요.")
     return DeviceInfo(
         device_id=item["device_id"],
         kind=_str_or_none(item["kind"]),
@@ -202,12 +202,12 @@ def _parse_subscription(item: Any) -> MailSubscription:
     """서버의 구독 JSON을 MailSubscription으로. 모양이 다르면 ValueError/KeyError/TypeError."""
     strings = ("goal_id", "frequency", "send_time", "timezone", "status", "created_at", "updated_at")
     if not all(isinstance(item[key], str) for key in strings):
-        raise ValueError("구독 모양이 다릅니다.")
+        raise ValueError("구독 모양이 달라요.")
     if item["frequency"] not in _FREQUENCIES or item["status"] not in _STATUSES:
-        raise ValueError("구독 값이 다릅니다.")
+        raise ValueError("구독 값이 달라요.")
     reason = item["ended_reason"]
     if reason is not None and not isinstance(reason, str):
-        raise ValueError("구독 모양이 다릅니다.")
+        raise ValueError("구독 모양이 달라요.")
     return MailSubscription(
         goal_id=item["goal_id"],
         frequency=item["frequency"],
@@ -229,12 +229,12 @@ def _parse_goal(item: Any) -> RemoteGoal:
     name = item["name"]
     weekdays = item["weekdays"]
     if not isinstance(name, str) or not isinstance(weekdays, list):
-        raise ValueError("목표 모양이 다릅니다.")
+        raise ValueError("목표 모양이 달라요.")
     # 기간 칸은 반드시 있어야 한다(없으면 기간을 모르는 이전 서버다 — "기간 없음"으로 짐작해 이 PC의 기간을 지우지 않게 거부한다).
     start_date = _day_or_none(item["start_date"])
     end_date = _day_or_none(item["end_date"])
     if (start_date is None) != (end_date is None) or (start_date is not None and end_date is not None and start_date > end_date):
-        raise ValueError("기간 모양이 다릅니다.")
+        raise ValueError("기간 모양이 달라요.")
     return RemoteGoal(
         id=str(item["id"]),
         deleted=False,
@@ -274,7 +274,7 @@ class ServerApi:
         except (urllib.error.URLError, OSError, http.client.HTTPException):
             raise ServerUnreachable from None
         except ValueError:
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     @staticmethod
     def _to_error(error: urllib.error.HTTPError) -> ServerError:
@@ -286,10 +286,10 @@ class ServerApi:
         if error.code == 401:
             return NotAuthorized()
         if 300 <= error.code < 400:
-            return ServerError(error.code, "redirect", "서버가 다른 주소로 보내려 해서 요청하지 않았습니다.")
+            return ServerError(error.code, "redirect", "서버가 다른 주소로 보내려 해서 요청하지 않았어요.")
         info = payload.get("error", {}) if isinstance(payload, dict) else {}
         code = info.get("code") if isinstance(info.get("code"), str) else "error"
-        message = info.get("message") if isinstance(info.get("message"), str) else f"서버가 요청을 거부했습니다({error.code})."
+        message = info.get("message") if isinstance(info.get("message"), str) else f"서버가 요청을 거부했어요({error.code})."
         if error.code == 409:
             current = None
             if isinstance(payload, dict) and isinstance(payload.get("current"), dict):
@@ -306,7 +306,7 @@ class ServerApi:
         try:
             return [_parse_goal(item) for item in payload["goals"]]
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def put_goal(
         self,
@@ -335,7 +335,7 @@ class ServerApi:
         try:
             return _parse_goal(payload)
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def delete_goal(self, goal_id: str) -> bool:
         """목표를 삭제한다. 서버에 없는 목표(404)면 False(이미 없으니 목적은 이뤄졌다)."""
@@ -353,7 +353,7 @@ class ServerApi:
         try:
             return [_parse_device(item) for item in payload["devices"]]
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def register_device(self, device_id: str, kind: str) -> None:
         """이 기기가 동기화한다고 알린다(마지막 동기화 시각·종류). 지운 기기였다면 서버가 "다시 나타남"으로 되살린다.
@@ -366,7 +366,7 @@ class ServerApi:
         try:
             return _parse_device(payload["device"])
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def delete_device(self, device_id: str) -> None:
         """기기를 지운다 — 그 기기가 보낸 달성 줄과 이름이 서버에서 지워진다(이미 없어도 성공)."""
@@ -396,7 +396,7 @@ class ServerApi:
                 raise ValueError
             return ProgressResult(accepted=_int(payload["accepted"]), ignored_goal_ids=tuple(str(item) for item in ignored))
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def remove_progress(self, device_id: str, keys: Sequence[tuple[str, str]]) -> int:
         """이 기기가 보냈던 (목표 id, 날짜) 줄들을 서버에서 지운다(한 번에 50줄까지, 없는 줄은 넘어간다). 지운 줄 수를 돌려준다."""
@@ -408,7 +408,7 @@ class ServerApi:
         try:
             return _int(payload["removed"])
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     # --- 보고서 메일 구독(docs/server.md) ---
 
@@ -441,7 +441,7 @@ class ServerApi:
                 raise ValueError
             return (None if raw is None else _parse_subscription(raw)), available
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def put_mail_subscription(
         self,
@@ -474,7 +474,7 @@ class ServerApi:
                 raise ValueError
             return _parse_subscription(payload["subscription"]), created, welcome
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def set_mail_subscription_status(self, status: str) -> MailSubscription:
         """켜고 끈다(active·paused)."""
@@ -482,7 +482,7 @@ class ServerApi:
         try:
             return _parse_subscription(payload["subscription"])
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def delete_mail_subscription(self) -> bool:
         """그만둔다. 신청한 것이 없었으면(404) False."""
@@ -503,7 +503,7 @@ class ServerApi:
                 raise ValueError
             return {"to": to, "mode": mode}
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
     def get_progress(self, start: str, end: str) -> list[DayProgress]:
         """[start, end] 날짜(YYYY-MM-DD) 구간의 합산 달성도."""
@@ -521,7 +521,7 @@ class ServerApi:
                 for item in payload["days"]
             ]
         except (KeyError, ValueError, TypeError):
-            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했습니다.") from None
+            raise ServerError(0, "bad_response", "서버 응답을 이해하지 못했어요.") from None
 
 
 #: 서버 API 클라이언트를 만드는 함수(서버 주소, 토큰) — 호출부가 테스트에서 가짜로 바꿀 수 있다.

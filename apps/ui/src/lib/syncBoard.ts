@@ -136,7 +136,7 @@ export function mergeNote(
   return `합치면 서버의 값으로 맞춰져요 (이 PC: ${local})`;
 }
 
-/** 선택에 따라 무슨 일이 일어날지 한 줄로: "3개를 서버에 넘기고, 1개는 이 PC에만 둡니다". */
+/** 선택에 따라 무슨 일이 일어날지 한 줄로: "3개를 서버에 추가 · 1개는 이 PC에만 둠". */
 export function selectionSummary(
   items: readonly BoardItem[],
   selection: ReadonlySet<string>,

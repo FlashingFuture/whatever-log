@@ -100,7 +100,7 @@ export function createBucketChart(
   if (seriesTotals(series).total_seconds === 0) {
     const empty = document.createElement("p");
     empty.className = styles.empty;
-    empty.textContent = "이 구간에는 기록된 사용 내역이 없습니다.";
+    empty.textContent = "이 구간에는 기록된 사용 내역이 없어요.";
     container.append(empty);
     return container;
   }

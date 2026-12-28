@@ -102,15 +102,15 @@ def _has_control_character(text: str) -> bool:
 def _check_name(value: Any, errors: list[FieldError]) -> str | None:
     """이름 칸을 검사해 통과하면 정규화된 이름, 아니면 errors에 한 건을 더하고 None."""
     if not isinstance(value, str):
-        errors.append(FieldError("name", "type", "이름은 문자열이어야 합니다."))
+        errors.append(FieldError("name", "type", "이름은 문자열이어야 해요."))
         return None
     name = unicodedata.normalize("NFC", value)
     if _has_control_character(name):
-        errors.append(FieldError("name", "invalid_characters", "이름에 줄바꿈·탭 같은 제어 문자를 쓸 수 없습니다."))
+        errors.append(FieldError("name", "invalid_characters", "이름에 줄바꿈·탭 같은 제어 문자를 쓸 수 없어요."))
     elif name != name.strip():
-        errors.append(FieldError("name", "whitespace_edges", "이름의 앞뒤에 공백이 있으면 안 됩니다."))
+        errors.append(FieldError("name", "whitespace_edges", "이름의 앞뒤에 공백이 있으면 안 돼요."))
     elif not 1 <= len(name) <= NAME_MAX_CHARS:
-        errors.append(FieldError("name", "length", f"이름은 1~{NAME_MAX_CHARS}자여야 합니다."))
+        errors.append(FieldError("name", "length", f"이름은 1~{NAME_MAX_CHARS}자여야 해요."))
     else:
         return name
     return None
@@ -119,14 +119,14 @@ def _check_name(value: Any, errors: list[FieldError]) -> str | None:
 def _check_target_minutes(value: Any, errors: list[FieldError]) -> int | None:
     """목표 시간 칸을 검사해 통과하면 정수, 아니면 errors에 한 건을 더하고 None."""
     if not _is_plain_int(value):
-        errors.append(FieldError("daily_target_minutes", "type", "목표 시간은 정수(분)여야 합니다."))
+        errors.append(FieldError("daily_target_minutes", "type", "목표 시간은 정수(분)여야 해요."))
         return None
     if not MIN_TARGET_MINUTES <= value <= MAX_TARGET_MINUTES:
         errors.append(
             FieldError(
                 "daily_target_minutes",
                 "range",
-                f"목표 시간은 {MIN_TARGET_MINUTES}~{MAX_TARGET_MINUTES}분이어야 합니다.",
+                f"목표 시간은 {MIN_TARGET_MINUTES}~{MAX_TARGET_MINUTES}분이어야 해요.",
             )
         )
         return None
@@ -136,19 +136,19 @@ def _check_target_minutes(value: Any, errors: list[FieldError]) -> int | None:
 def _check_weekdays(value: Any, errors: list[FieldError]) -> frozenset[int] | None:
     """요일 칸을 검사해 통과하면 요일 집합, 아니면 errors에 한 건을 더하고 None."""
     if not isinstance(value, (list, tuple)):
-        errors.append(FieldError("weekdays", "type", "요일은 목록(월=0 … 일=6)이어야 합니다."))
+        errors.append(FieldError("weekdays", "type", "요일은 목록(월=0 … 일=6)이어야 해요."))
         return None
     if not value:
-        errors.append(FieldError("weekdays", "empty", "적용할 요일을 하나 이상 골라야 합니다."))
+        errors.append(FieldError("weekdays", "empty", "적용할 요일을 하나 이상 골라야 해요."))
         return None
     if not all(_is_plain_int(day) for day in value):
-        errors.append(FieldError("weekdays", "type", "요일은 정수(월=0 … 일=6)여야 합니다."))
+        errors.append(FieldError("weekdays", "type", "요일은 정수(월=0 … 일=6)여야 해요."))
         return None
     if not all(day in WEEKDAYS for day in value):
-        errors.append(FieldError("weekdays", "range", "요일은 0(월)~6(일)이어야 합니다."))
+        errors.append(FieldError("weekdays", "range", "요일은 0(월)~6(일)이어야 해요."))
         return None
     if len(set(value)) != len(value):
-        errors.append(FieldError("weekdays", "duplicate", "같은 요일이 두 번 들어 있습니다."))
+        errors.append(FieldError("weekdays", "duplicate", "같은 요일이 두 번 들어 있어요."))
         return None
     return frozenset(value)
 
@@ -163,18 +163,18 @@ MAX_PERIOD_YEAR = 2100
 def _check_date(field: str, label: str, value: Any, errors: list[FieldError]) -> date | None:
     """날짜 칸(`YYYY-MM-DD`)을 검사해 통과하면 date, 아니면 errors에 한 건을 더하고 None."""
     if not isinstance(value, str):
-        errors.append(FieldError(field, "type", f"{label}은 `YYYY-MM-DD` 문자열이어야 합니다."))
+        errors.append(FieldError(field, "type", f"{label}은 `YYYY-MM-DD` 문자열이어야 해요."))
         return None
     if _DATE_TEXT.fullmatch(value) is None:
-        errors.append(FieldError(field, "format", f"{label}은 `2026-11-05` 같은 `YYYY-MM-DD` 형식이어야 합니다."))
+        errors.append(FieldError(field, "format", f"{label}은 `2026-11-05` 같은 `YYYY-MM-DD` 형식이어야 해요."))
         return None
     try:
         parsed = date.fromisoformat(value)
     except ValueError:
-        errors.append(FieldError(field, "format", f"{label}이 달력에 없는 날짜입니다."))
+        errors.append(FieldError(field, "format", f"{label}이 달력에 없는 날짜예요."))
         return None
     if not MIN_PERIOD_YEAR <= parsed.year <= MAX_PERIOD_YEAR:
-        errors.append(FieldError(field, "range", f"{label}은 {MIN_PERIOD_YEAR}~{MAX_PERIOD_YEAR}년 사이여야 합니다."))
+        errors.append(FieldError(field, "range", f"{label}은 {MIN_PERIOD_YEAR}~{MAX_PERIOD_YEAR}년 사이여야 해요."))
         return None
     return parsed
 
@@ -198,22 +198,22 @@ def check_period(
         return None, None
     if start_date is None or end_date is None:
         missing, label = ("start_date", "시작일") if start_date is None else ("end_date", "종료일")
-        errors.append(FieldError(missing, "incomplete", f"기간을 정하려면 시작일과 종료일을 모두 정해야 합니다({label}이 비어 있습니다)."))
+        errors.append(FieldError(missing, "incomplete", f"기간을 정하려면 시작일과 종료일을 모두 정해야 해요({label}이 비어 있어요)."))
         return None, None
     start = _check_date("start_date", "시작일", start_date, errors)
     end = _check_date("end_date", "종료일", end_date, errors)
     if start is None or end is None:
         return None, None
     if start > end:
-        errors.append(FieldError("end_date", "order", "종료일은 시작일보다 빠를 수 없습니다."))
+        errors.append(FieldError("end_date", "order", "종료일은 시작일보다 빠를 수 없어요."))
         return None, None
     ok = True
     if today is not None:
         if start != current[0] and start < today:
-            errors.append(FieldError("start_date", "past", "시작일은 오늘 이후로만 정할 수 있습니다."))
+            errors.append(FieldError("start_date", "past", "시작일은 오늘 이후로만 정할 수 있어요."))
             ok = False
         if end != current[1] and end < today:
-            errors.append(FieldError("end_date", "past", "종료일은 오늘 이후로만 정할 수 있습니다."))
+            errors.append(FieldError("end_date", "past", "종료일은 오늘 이후로만 정할 수 있어요."))
             ok = False
     return (start, end) if ok else (None, None)
 
@@ -221,18 +221,18 @@ def check_period(
 def _process_name_problem(name: str) -> tuple[str, str] | None:
     """프로세스 이름이 올바른 exe 파일 이름이 아니면 (code, 설명), 맞으면 None."""
     if _has_control_character(name):
-        return "invalid_characters", "제어 문자가 들어 있습니다."
+        return "invalid_characters", "제어 문자가 들어 있어요."
     if any(char in _FORBIDDEN_IN_PROCESS_NAME for char in name):
-        return "invalid_characters", '파일 이름에 쓸 수 없는 글자(\\ / : * ? " < > |)가 있습니다.'
+        return "invalid_characters", '파일 이름에 쓸 수 없는 글자(\\ / : * ? " < > |)가 있어요.'
     if name != name.strip():
-        return "whitespace_edges", "앞뒤에 공백이 있으면 안 됩니다."
+        return "whitespace_edges", "앞뒤에 공백이 있으면 안 돼요."
     if not 1 <= _utf16_units(name) <= PROCESS_NAME_MAX_UTF16_UNITS:
-        return "length", f"{PROCESS_NAME_MAX_UTF16_UNITS}자(UTF-16 기준) 이하여야 합니다."
+        return "length", f"{PROCESS_NAME_MAX_UTF16_UNITS}자(UTF-16 기준) 이하여야 해요."
     if not name.casefold().endswith(_PROCESS_SUFFIX) or not name[: -len(_PROCESS_SUFFIX)].strip(" ."):
-        return "not_exe", "프로세스 이름은 `이름.exe` 꼴이어야 합니다."
+        return "not_exe", "프로세스 이름은 `이름.exe` 꼴이어야 해요."
     # Windows는 첫 점 앞의 이름이 예약어면 확장자와 상관없이 파일 이름으로 쓰지 못한다.
     if name.split(".", 1)[0].rstrip(" ").casefold() in _RESERVED_DEVICE_NAMES:
-        return "reserved_name", "Windows 예약 이름(CON, PRN, AUX, NUL, COM1~9, LPT1~9)은 쓸 수 없습니다."
+        return "reserved_name", "Windows 예약 이름(CON, PRN, AUX, NUL, COM1~9, LPT1~9)은 쓸 수 없어요."
     return None
 
 
@@ -247,13 +247,13 @@ def _check_processes(
 ) -> tuple[tuple[str, str], ...] | None:
     """연결 프로세스 칸(0~20개)을 검사해 통과하면 (이름, 키) 쌍을 키 순으로, 아니면 errors를 더하고 None."""
     if not isinstance(value, (list, tuple)):
-        errors.append(FieldError("processes", "type", "연결할 프로세스는 목록이어야 합니다."))
+        errors.append(FieldError("processes", "type", "연결할 프로세스는 목록이어야 해요."))
         return None
     # 비어 있어도 된다: 목표를 먼저 만들고 프로세스를 나중에 연결하는 흐름(연결한 프로세스가 없는 목표는
     # 수행 시간이 0일 뿐이다)과, 연결을 하나씩 자유롭게 풀 수 있는 화면을 위해서다.
     if len(value) > MAX_PROCESSES_PER_GOAL:
         errors.append(
-            FieldError("processes", "too_many", f"한 목표에는 프로세스를 {MAX_PROCESSES_PER_GOAL}개까지 연결할 수 있습니다.")
+            FieldError("processes", "too_many", f"한 목표에는 프로세스를 {MAX_PROCESSES_PER_GOAL}개까지 연결할 수 있어요.")
         )
         return None
 
@@ -262,19 +262,19 @@ def _check_processes(
     for index, item in enumerate(value):
         field = f"processes[{index}]"
         if not isinstance(item, str):
-            errors.append(FieldError(field, "type", "프로세스 이름은 문자열이어야 합니다."))
+            errors.append(FieldError(field, "type", "프로세스 이름은 문자열이어야 해요."))
             continue
         problem = _process_name_problem(item)
         if problem is not None:
             errors.append(FieldError(field, problem[0], f"`{item}`: {problem[1]}"))
             continue
         if process_key(item) in seen:
-            errors.append(FieldError(field, "duplicate", f"`{item}`가 두 번 들어 있습니다."))
+            errors.append(FieldError(field, "duplicate", f"`{item}`가 두 번 들어 있어요."))
             continue
         seen.add(process_key(item))
         if known_processes is not None and item not in known_processes:
             errors.append(
-                FieldError(field, "unknown_process", f"`{item}`는 기록된 적이 없는 프로세스입니다.")
+                FieldError(field, "unknown_process", f"`{item}`는 기록된 적이 없는 프로세스예요.")
             )
     if len(errors) > problems_before:
         return None
@@ -288,15 +288,15 @@ def _domain_problem(domain: str) -> tuple[str, str] | None:
     같은 모양만 받아 기록된 도메인과 정확히 맞는다.
     """
     if _has_control_character(domain):
-        return "invalid_characters", "제어 문자가 들어 있습니다."
+        return "invalid_characters", "제어 문자가 들어 있어요."
     if any(char in _FORBIDDEN_IN_DOMAIN for char in domain):
-        return "invalid_characters", "도메인에 쓸 수 없는 글자(공백 / \\ ? # @ % [ ])가 있습니다."
+        return "invalid_characters", "도메인에 쓸 수 없는 글자(공백 / \\ ? # @ % [ ])가 있어요."
     if not 1 <= len(domain) <= DOMAIN_MAX_CHARS:
-        return "length", f"도메인은 1~{DOMAIN_MAX_CHARS}자여야 합니다."
+        return "length", f"도메인은 1~{DOMAIN_MAX_CHARS}자여야 해요."
     if domain != domain.casefold():
-        return "not_lowercase", "도메인은 소문자여야 합니다."
+        return "not_lowercase", "도메인은 소문자여야 해요."
     if domain.startswith(("www.", ".")) or domain.endswith("."):
-        return "invalid_domain", "앞의 `www.`나 앞뒤의 점 없이 기록된 도메인이어야 합니다."
+        return "invalid_domain", "앞의 `www.`나 앞뒤의 점 없이 기록된 도메인이어야 해요."
     return None
 
 
@@ -314,11 +314,11 @@ def _check_sites(
 ) -> tuple[tuple[SiteTarget, str], ...] | None:
     """연결 사이트 칸(0~20개)을 검사해 통과하면 (사이트, 키) 쌍을 키 순으로, 아니면 errors를 더하고 None."""
     if not isinstance(value, (list, tuple)):
-        errors.append(FieldError("sites", "type", "연결할 사이트는 목록이어야 합니다."))
+        errors.append(FieldError("sites", "type", "연결할 사이트는 목록이어야 해요."))
         return None
     if len(value) > MAX_SITES_PER_GOAL:
         errors.append(
-            FieldError("sites", "too_many", f"한 목표에는 사이트를 {MAX_SITES_PER_GOAL}개까지 연결할 수 있습니다.")
+            FieldError("sites", "too_many", f"한 목표에는 사이트를 {MAX_SITES_PER_GOAL}개까지 연결할 수 있어요.")
         )
         return None
 
@@ -328,22 +328,22 @@ def _check_sites(
     for index, item in enumerate(value):
         field = f"sites[{index}]"
         if not isinstance(item, dict) or set(item) != _SITE_FIELDS:
-            errors.append(FieldError(field, "type", "사이트는 `browser`와 `domain` 두 칸을 가진 객체여야 합니다."))
+            errors.append(FieldError(field, "type", "사이트는 `browser`와 `domain` 두 칸을 가진 객체여야 해요."))
             continue
         browser, domain = item["browser"], item["domain"]
         if not isinstance(browser, str) or not isinstance(domain, str):
-            errors.append(FieldError(field, "type", "`browser`와 `domain`은 문자열이어야 합니다."))
+            errors.append(FieldError(field, "type", "`browser`와 `domain`은 문자열이어야 해요."))
             continue
         problem = _process_name_problem(browser) or _domain_problem(domain)
         if problem is not None:
             errors.append(FieldError(field, problem[0], f"`{browser}`/`{domain}`: {problem[1]}"))
             continue
         if known_browsers is not None and browser not in known_browsers:
-            errors.append(FieldError(field, "unknown_browser", f"`{browser}`는 사이트를 기록하는 브라우저가 아닙니다."))
+            errors.append(FieldError(field, "unknown_browser", f"`{browser}`는 사이트를 기록하는 브라우저가 아니에요."))
             continue
         key = site_key(browser, domain)
         if key in seen:
-            errors.append(FieldError(field, "duplicate", f"`{browser}`의 `{domain}`이 두 번 들어 있습니다."))
+            errors.append(FieldError(field, "duplicate", f"`{browser}`의 `{domain}`이 두 번 들어 있어요."))
             continue
         seen.add(key)
         if process_key(browser) in process_keys:
@@ -351,12 +351,12 @@ def _check_sites(
                 FieldError(
                     field,
                     "overlaps_process",
-                    f"`{browser}` 전체가 이미 연결돼 있어 그 안의 `{domain}`은 따로 연결할 수 없습니다(시간이 겹쳐 세어집니다).",
+                    f"`{browser}` 전체가 이미 연결돼 있어 그 안의 `{domain}`은 따로 연결할 수 없어요(시간이 겹쳐 세어져요).",
                 )
             )
             continue
         if known_sites is not None and (browser, domain) not in known_sites:
-            errors.append(FieldError(field, "unknown_site", f"`{browser}`에서 `{domain}`은 기록된 적이 없습니다."))
+            errors.append(FieldError(field, "unknown_site", f"`{browser}`에서 `{domain}`은 기록된 적이 없어요."))
             continue
         parsed.append((SiteTarget(browser, domain), key))
     if len(errors) > problems_before:

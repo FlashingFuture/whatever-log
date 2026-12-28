@@ -49,7 +49,7 @@ from hub.goals_service import (
     today_alerts_payload,
     validation_error_body,
 )
-from hub.http_base import HandlerBase, Route, exact, logger
+from hub.http_base import ALERT_NOT_FOUND, GOAL_NOT_FOUND, HandlerBase, Route, exact, logger
 from hub.query_params import day_bounds, usage_bounds
 
 _GOAL_PATH = re.compile(r"/api/goals/(\d{1,9})")
@@ -86,7 +86,7 @@ class GoalRoutes(HandlerBase):
         try:
             with GoalStore(self.goals_db_path) as store:
                 if store.get(goal_id) is None:
-                    self._not_found("goal")
+                    self._not_found(GOAL_NOT_FOUND)
                     return
                 alerts = store.list_alerts(goal_id)
         except (sqlite3.Error, SchemaVersionError) as error:
@@ -169,7 +169,7 @@ class GoalRoutes(HandlerBase):
                 if alert_id is not None:
                     current = store.get_alert(alert_id)
                     if current is None or current.goal_id != goal_id:
-                        self._not_found("alert")
+                        self._not_found(ALERT_NOT_FOUND)
                         return
                     alert = store.update_alert(alert_id, **fields, base_revision=revision)
                 else:
@@ -181,7 +181,7 @@ class GoalRoutes(HandlerBase):
             self._send_json(400, validation_error_body(error))
             return
         except GoalNotFoundError:
-            self._not_found("goal")
+            self._not_found(GOAL_NOT_FOUND)
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -200,11 +200,11 @@ class GoalRoutes(HandlerBase):
             with GoalStore(self.goals_db_path) as store:
                 current = store.get_alert(alert_id)
                 if current is None or current.goal_id != goal_id:
-                    self._not_found("alert")
+                    self._not_found(ALERT_NOT_FOUND)
                     return
                 store.delete_alert(alert_id)
         except GoalNotFoundError:
-            self._not_found("alert")
+            self._not_found(ALERT_NOT_FOUND)
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -216,7 +216,7 @@ class GoalRoutes(HandlerBase):
         try:
             with GoalStore(self.goals_db_path) as store:
                 if store.get(goal_id) is None:
-                    self._not_found("goal")
+                    self._not_found(GOAL_NOT_FOUND)
                     return
                 schedule = store.report_schedule(goal_id)
         except (sqlite3.Error, SchemaVersionError) as error:
@@ -239,7 +239,7 @@ class GoalRoutes(HandlerBase):
             self._send_json(400, validation_error_body(error))
             return
         except GoalNotFoundError:
-            self._not_found("goal")
+            self._not_found(GOAL_NOT_FOUND)
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -258,7 +258,8 @@ class GoalRoutes(HandlerBase):
             with GoalStore(self.goals_db_path) as store:
                 store.delete_report_schedule(goal_id)
         except GoalNotFoundError:
-            self._not_found("schedule")
+            # 지울 일정이 없다(이미 지웠거나 목표가 없다) — 목표가 남아 있어도 두 번 지우면 여기로 온다.
+            self._not_found("보고서 일정이 없어요.")
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -276,7 +277,7 @@ class GoalRoutes(HandlerBase):
             days = days_between(start, end)
         except (OverflowError, OSError, ValueError):
             # 이 PC의 시간대로 바꿀 수 없는 먼 날짜(Windows는 1970년 이전도 OSError)다. 처리하지 않으면 응답 없이 연결이 끊긴다.
-            self._send_error(400, api_error.INVALID_REQUEST, "start/end가 이 PC의 시간대로 바꿀 수 있는 날짜 범위를 벗어났습니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "start/end가 이 PC의 시간대로 바꿀 수 있는 날짜 범위를 벗어났어요.")
             return
         try:
             with GoalStore(self.goals_db_path) as store:
@@ -384,7 +385,7 @@ class GoalRoutes(HandlerBase):
             self._send_json(400, validation_error_body(error))
             return
         except GoalNotFoundError:
-            self._send_error(404, api_error.NOT_FOUND, "goal not found")
+            self._not_found(GOAL_NOT_FOUND)
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
@@ -403,7 +404,7 @@ class GoalRoutes(HandlerBase):
             with GoalStore(self.goals_db_path) as store:
                 store.delete(goal_id)
         except GoalNotFoundError:
-            self._send_error(404, api_error.NOT_FOUND, "goal not found")
+            self._not_found(GOAL_NOT_FOUND)
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)

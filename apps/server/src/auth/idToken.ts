@@ -43,7 +43,7 @@ function decodeJson(segment: string): Record<string, unknown> {
   } catch {
     // 아래에서 같은 오류로 처리한다.
   }
-  throw invalid("토큰 형식이 올바르지 않습니다.");
+  throw invalid("토큰 형식이 올바르지 않아요.");
 }
 
 /**
@@ -57,7 +57,7 @@ export async function verifyIdToken(
 ): Promise<GoogleClaims> {
   const parts = idToken.split(".");
   if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
-    throw invalid("토큰 형식이 올바르지 않습니다.");
+    throw invalid("토큰 형식이 올바르지 않아요.");
   }
   const [headerPart, payloadPart, signaturePart] = parts as [
     string,
@@ -66,12 +66,12 @@ export async function verifyIdToken(
   ];
   const header = decodeJson(headerPart);
   if (header.alg !== "RS256" || typeof header.kid !== "string") {
-    throw invalid("지원하지 않는 서명 방식입니다.");
+    throw invalid("지원하지 않는 서명 방식이에요.");
   }
 
   const jwk = await options.keys.get(header.kid);
   if (jwk === undefined) {
-    throw invalid("서명 키를 찾을 수 없습니다.");
+    throw invalid("서명 키를 찾을 수 없어요.");
   }
   let signatureOk = false;
   try {
@@ -92,26 +92,26 @@ export async function verifyIdToken(
     signatureOk = false;
   }
   if (!signatureOk) {
-    throw invalid("서명이 올바르지 않습니다.");
+    throw invalid("서명이 올바르지 않아요.");
   }
 
   const claims = decodeJson(payloadPart);
   if (typeof claims.iss !== "string" || !ISSUERS.has(claims.iss)) {
-    throw invalid("발급자가 올바르지 않습니다.");
+    throw invalid("발급자가 올바르지 않아요.");
   }
   if (claims.aud !== options.clientId) {
-    throw invalid("이 앱을 위한 토큰이 아닙니다.");
+    throw invalid("이 앱을 위한 토큰이 아니에요.");
   }
   if (
     typeof claims.exp !== "number" ||
     !Number.isFinite(claims.exp) ||
     claims.exp * 1000 <= options.now.getTime()
   ) {
-    throw invalid("토큰이 만료됐습니다.");
+    throw invalid("토큰이 만료됐어요.");
   }
   const { sub, email } = claims;
   if (typeof sub !== "string" || sub.length === 0 || sub.length > 255) {
-    throw invalid("사용자 식별 값이 올바르지 않습니다.");
+    throw invalid("사용자 식별 값이 올바르지 않아요.");
   }
   if (
     typeof email !== "string" ||
@@ -120,12 +120,12 @@ export async function verifyIdToken(
     !email.includes("@") ||
     /[\s\p{C}]/u.test(email)
   ) {
-    throw invalid("이메일이 올바르지 않습니다.");
+    throw invalid("이메일이 올바르지 않아요.");
   }
   if (claims.email_verified !== true) {
     throw new IdTokenError(
       "email_not_verified",
-      "이메일이 검증되지 않은 계정입니다.",
+      "이메일이 검증되지 않은 계정이에요.",
     );
   }
   return { sub, email };

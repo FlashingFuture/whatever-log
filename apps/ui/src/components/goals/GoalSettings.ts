@@ -216,7 +216,7 @@ export function createGoalSettings(props: {
   function showDeleteAlert(alert: GoalAlert): void {
     showConfirm({
       title: "알림 삭제",
-      question: "이 알림을 삭제하시겠습니까?",
+      question: "이 알림을 삭제할까요?",
       detail: describeAlert(alert),
       onConfirm: () => deleteAlert(goalId, alert.id),
     });

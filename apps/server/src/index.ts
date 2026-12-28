@@ -105,7 +105,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (pathname === "/version") {
       if (request.method !== "GET") {
-        return errorResponse(405, "method_not_allowed", "GET만 받습니다.", {
+        return errorResponse(405, "method_not_allowed", "GET만 받아요.", {
           Allow: "GET",
         });
       }
@@ -128,7 +128,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (pathname === "/auth/google") {
       if (request.method !== "POST") {
-        return errorResponse(405, "method_not_allowed", "POST만 받습니다.", {
+        return errorResponse(405, "method_not_allowed", "POST만 받아요.", {
           Allow: "POST",
         });
       }
@@ -151,13 +151,13 @@ async function route(request: Request, env: Env): Promise<Response> {
         links: linkConfig(env),
       }),
     });
-    return handled ?? errorResponse(404, "not_found", "없는 주소입니다.");
+    return handled ?? errorResponse(404, "not_found", "없는 주소예요.");
   } catch (error) {
     // 예상하지 못한 오류. 내용(토큰·코드가 섞일 수 있다)은 응답에 내지 않고 오류 이름만 남긴다.
     console.error(
       "unhandled error:",
       error instanceof Error ? error.name : "unknown",
     );
-    return errorResponse(500, "internal_error", "서버에서 오류가 났습니다.");
+    return errorResponse(500, "internal_error", "서버에서 오류가 났어요.");
   }
 }

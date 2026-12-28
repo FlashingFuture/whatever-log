@@ -30,7 +30,7 @@ export function createSiteUsageList(usage: SiteRangeUsage): HTMLElement {
   section.append(heading());
 
   if (usage.by_site.length === 0) {
-    section.append(note("이 구간에는 기록된 사이트가 없습니다."));
+    section.append(note("이 구간에는 기록된 사이트가 없어요."));
     return section;
   }
 
@@ -59,7 +59,7 @@ export function createSiteUsageList(usage: SiteRangeUsage): HTMLElement {
 
   section.append(
     list,
-    note("창 제목으로 추정한 값이라, 알아내지 못한 시간은 포함되지 않습니다."),
+    note("창 제목으로 추정한 값이라, 알아내지 못한 시간은 포함되지 않아요."),
   );
   return section;
 }
@@ -76,6 +76,6 @@ export function createSiteUsageLoading(): HTMLElement {
 export function createSiteUsageUnavailable(): HTMLElement {
   const section = document.createElement("section");
   section.className = styles.section;
-  section.append(heading(), note("사이트 정보를 불러오지 못했습니다."));
+  section.append(heading(), note("사이트 정보를 불러오지 못했어요."));
   return section;
 }

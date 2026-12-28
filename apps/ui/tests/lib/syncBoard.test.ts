@@ -125,7 +125,7 @@ test("결과 요약과 실패 줄", () => {
     downloaded: 1,
     kept_local: 1,
     errors: [
-      { key: "local:1", message: "서버에 같은 이름의 목표가 이미 있습니다." },
+      { key: "local:1", message: "서버에 같은 이름의 목표가 이미 있어요." },
       { key: "local:zzz", message: "알 수 없는 오류" },
     ],
   };
@@ -135,7 +135,7 @@ test("결과 요약과 실패 줄", () => {
     "2개를 서버에 추가했어요 · 1개를 이 PC로 가져왔어요 · 1개는 이 PC에만 뒀어요",
   );
   assert.deepEqual(errorLines([UPLOAD], result), [
-    "공부: 서버에 같은 이름의 목표가 이미 있습니다.",
+    "공부: 서버에 같은 이름의 목표가 이미 있어요.",
     "알 수 없는 오류",
   ]);
   assert.equal(

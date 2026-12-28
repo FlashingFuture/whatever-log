@@ -159,7 +159,8 @@ def test_a_schedule_starts_empty_then_is_saved_replaced_and_deleted(goals_server
     assert status == 200 and (replaced["weekday"], replaced["day_of_month"]) == (None, 10)
 
     assert _call(goals_server, "DELETE", path)[0] == 204
-    assert _call(goals_server, "DELETE", path)[0] == 404
+    status, again, _ = _call(goals_server, "DELETE", path)
+    assert status == 404 and again["error"]["message"] == "보고서 일정이 없어요."  # 목표는 남아 있다 — "목표가 없어요"가 아니다
     assert _call(goals_server, "GET", path)[1] == {"schedule": None}
 
 

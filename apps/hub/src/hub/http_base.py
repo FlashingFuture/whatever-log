@@ -77,6 +77,16 @@ def is_trusted_page(referer: str, allowed_origins: Collection[str] = DEFAULT_ALL
     return f"{parts.scheme}://{parts.netloc}" in allowed_origins
 
 
+# 화면이 그대로 보이는 실패 문장(해요체 — docs/architecture.md "API 에러 형식"). 여러 경로가 같이 쓰는 것만 여기 둔다.
+RECORDS_UNAVAILABLE = "사용 기록을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요."
+DATA_UNAVAILABLE = "저장된 내용을 읽거나 쓰지 못했어요. 잠시 뒤 다시 시도해 주세요."
+GOAL_NOT_FOUND = "목표가 없어요. 그사이 지워졌을 수 있어요."
+ALERT_NOT_FOUND = "알림이 없어요. 그사이 지워졌을 수 있어요."
+#: hub가 모르는 주소·방법. 화면이 hub보다 새 버전일 때(앱을 업데이트했는데 hub가 옛 프로세스로 떠 있을 때) 주로 생긴다.
+UNKNOWN_REQUEST = "hub가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요."
+
+
+
 @dataclass(frozen=True)
 class Route:
     """hub API의 경로 하나: 메서드, 경로(전체 일치), 처리 함수(핸들러, 경로 일치 결과, 쿼리 문자열을 받는다)."""
@@ -161,7 +171,7 @@ class HandlerBase(BaseHTTPRequestHandler):
         """Host 헤더가 로컬 주소가 아니면 403으로 거부한다(모든 요청에 적용 — DNS 리바인딩 방어)."""
         if is_local_host(self.headers.get("Host", "")):
             return True
-        self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 호스트입니다.")
+        self._send_error(403, api_error.FORBIDDEN, "허용되지 않은 호스트예요.")
         return False
 
     def _send_bad_request(self, error: BadRequest) -> None:
@@ -171,7 +181,7 @@ class HandlerBase(BaseHTTPRequestHandler):
     def _send_unavailable(self, what: str, error: Exception) -> None:
         """DB를 못 읽거나 쓸 때 503. 원인은 로그에만 남긴다."""
         logger.error("%s를 열지 못했습니다: %s", what, error)
-        self._send_error(503, api_error.UNAVAILABLE, "database unavailable")
+        self._send_error(503, api_error.UNAVAILABLE, DATA_UNAVAILABLE)
 
     def _check_write(self, *, json_body: bool) -> dict | None:
         """쓰기 요청의 출처·본문 형식을 검사한다. 통과하면 본문(없는 요청이면 빈 dict), 아니면 응답을 보내고 None."""
@@ -185,8 +195,9 @@ class HandlerBase(BaseHTTPRequestHandler):
             self._send_bad_request(error)
             return None
 
-    def _not_found(self, what: str) -> None:
-        self._send_error(404, api_error.NOT_FOUND, f"{what} not found")
+    def _not_found(self, message: str) -> None:
+        """찾는 것이 없을 때 404. message는 화면이 그대로 보이는 문장이다(아래 *_NOT_FOUND)."""
+        self._send_error(404, api_error.NOT_FOUND, message)
 
     def _recorded_process_names(self) -> list[str] | None:
         """recorder가 기록한 프로세스 이름들. DB를 못 읽으면 503을 보내고 None."""

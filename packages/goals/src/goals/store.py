@@ -277,7 +277,7 @@ def _remote_period(start_date: Any, end_date: Any, errors: list[FieldError]) -> 
     (다른 기기에서 정한 기간이 이미 시작했거나 끝났을 수 있다 — 그것은 이 PC가 바꾸는 값이 아니다)."""
     found: list[FieldError] = []
     start, end = check_period(start_date, end_date, found)
-    errors += [FieldError(error.field, error.code, f"서버의 기간이 올바르지 않습니다: {error.message}") for error in found]
+    errors += [FieldError(error.field, error.code, f"서버의 기간이 올바르지 않아요: {error.message}") for error in found]
     return _iso(start), _iso(end)
 
 
@@ -292,10 +292,10 @@ def _remote_value_errors(daily_target_minutes: Any, weekdays: Any) -> list[Field
         or not isinstance(daily_target_minutes, int)
         or not 1 <= daily_target_minutes <= 1440
     ):
-        errors.append(FieldError("daily_target_minutes", "range", "서버의 목표 시간이 1~1440분이 아닙니다."))
+        errors.append(FieldError("daily_target_minutes", "range", "서버의 목표 시간이 1~1440분이 아니에요."))
     days = list(weekdays) if isinstance(weekdays, (list, tuple, set, frozenset)) else None
     if days is None or not days or not all(isinstance(day, int) and not isinstance(day, bool) and 0 <= day <= 6 for day in days):
-        errors.append(FieldError("weekdays", "range", "서버의 요일이 비어 있거나 0(월)~6(일)이 아닙니다."))
+        errors.append(FieldError("weekdays", "range", "서버의 요일이 비어 있거나 0(월)~6(일)이 아니에요."))
     return errors
 
 
@@ -304,9 +304,9 @@ def _integrity_errors(error: sqlite3.IntegrityError) -> list[FieldError]:
     어느 쪽도 아니면 원인을 숨기지 않고 오류를 그대로 올린다."""
     message = str(error)
     if "name_key" in message:
-        return [FieldError("name", "duplicate", "같은 이름의 목표가 이미 있습니다.")]
+        return [FieldError("name", "duplicate", "같은 이름의 목표가 이미 있어요.")]
     if "remote_id" in message:
-        return [FieldError("remote_id", "duplicate", "이미 다른 목표가 이 서버 목표와 연결되어 있습니다.")]
+        return [FieldError("remote_id", "duplicate", "이미 다른 목표가 이 서버 목표와 연결되어 있어요.")]
     raise error
 
 
@@ -381,7 +381,7 @@ class GoalStore:
         (version,) = self._conn.execute("PRAGMA user_version").fetchone()
         if version > SCHEMA_VERSION:
             raise SchemaVersionError(
-                f"goals.db가 더 새로운 버전({version})으로 만들어졌습니다. 이 프로그램은 {SCHEMA_VERSION}까지 다룹니다."
+                f"goals.db가 더 새로운 버전({version})으로 만들어졌어요. 이 프로그램은 {SCHEMA_VERSION}까지 다뤄요."
             )
         if version == 1:
             self._migrate_1_to_2()
@@ -459,7 +459,7 @@ class GoalStore:
         self._conn.execute("BEGIN IMMEDIATE")
         try:
             if expect_generation is not None and self._read_generation() != expect_generation:
-                raise StaleSyncError("동기화가 시작된 뒤 계정이 정리되었습니다.")
+                raise StaleSyncError("동기화가 시작된 뒤 계정이 정리되었어요.")
             yield
             self._conn.execute("COMMIT")
         except BaseException:
@@ -555,7 +555,7 @@ class GoalStore:
             errors += self._conflicts(name, processes, sites, spec, errors, exclude_id=None)
             (count,) = self._conn.execute("SELECT COUNT(*) FROM goals").fetchone()
             if count >= MAX_GOALS:
-                errors.append(FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있습니다."))
+                errors.append(FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있어요."))
             if errors or spec is None:
                 raise GoalValidationError(errors)
             now = self._timestamp()
@@ -613,7 +613,7 @@ class GoalStore:
             if row is None:
                 raise GoalNotFoundError(goal_id)
             if base_revision is not None and base_revision != row[2]:
-                raise StaleRevisionError(f"목표 {goal_id}의 판이 {base_revision}에서 {row[2]}로 바뀌었습니다.")
+                raise StaleRevisionError(f"목표 {goal_id}의 판이 {base_revision}에서 {row[2]}로 바뀌었어요.")
             self._freeze_past_days()
             spec, errors = self._validate(
                 name,
@@ -731,7 +731,7 @@ class GoalStore:
             (count,) = self._conn.execute("SELECT COUNT(*) FROM goal_alerts WHERE goal_id = ?", (goal_id,)).fetchone()
             if count >= MAX_ALERTS_PER_GOAL:
                 raise GoalValidationError(
-                    [FieldError("alerts", "too_many", f"알림은 목표마다 {MAX_ALERTS_PER_GOAL}개까지 만들 수 있습니다.")]
+                    [FieldError("alerts", "too_many", f"알림은 목표마다 {MAX_ALERTS_PER_GOAL}개까지 만들 수 있어요.")]
                 )
             now = self._timestamp()
             alert_id = self._next_id("goal_alerts")
@@ -784,7 +784,7 @@ class GoalStore:
             if current is None or goal is None:
                 raise GoalNotFoundError(alert_id)
             if base_revision is not None and base_revision != current.revision:
-                raise StaleRevisionError(f"알림 규칙 {alert_id}의 판이 {base_revision}에서 {current.revision}로 바뀌었습니다.")
+                raise StaleRevisionError(f"알림 규칙 {alert_id}의 판이 {base_revision}에서 {current.revision}로 바뀌었어요.")
             spec = self._alert_spec(goal, fields)
             self._conn.execute(
                 "UPDATE goal_alerts SET target_name = ?, target_key = ?, deadline = ?, min_minutes = ?, weekdays = ?, "
@@ -989,7 +989,7 @@ class GoalStore:
                 (text, self._timestamp(), day.isoformat()),
             ).rowcount
             if changed == 0:
-                raise LookupError(f"{day.isoformat()}의 보고서가 없습니다.")
+                raise LookupError(f"{day.isoformat()}의 보고서가 없어요.")
         saved = self.daily_report(day)
         assert saved is not None
         return saved
@@ -1063,7 +1063,7 @@ class GoalStore:
         이미 연결된 목표의 상태는 바꾸지 않는다(연결을 끊으려면 unlink). 없는 id면 GoalNotFoundError.
         """
         if state not in SYNC_STATES:
-            raise ValueError(f"알 수 없는 동기화 상태입니다: {state!r}")
+            raise ValueError(f"알 수 없는 동기화 상태예요: {state!r}")
         with self._write(expect_generation):
             self._require_goal(goal_id)
             self._conn.execute(
@@ -1177,7 +1177,7 @@ class GoalStore:
         with self._write(expect_generation):
             (count,) = self._conn.execute("SELECT COUNT(*) FROM goals").fetchone()
             if count >= MAX_GOALS:
-                raise GoalValidationError([FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있습니다.")])
+                raise GoalValidationError([FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있어요.")])
             self._freeze_past_days()
             now = self._timestamp()
             try:
@@ -1225,9 +1225,9 @@ class GoalStore:
     def _require_today(start_date: Any, end_date: Any, today: date | None) -> None:
         """기간을 정했는데 today를 주지 않으면 ValueError — 오늘 이후인지 확인할 수 없는 호출은 호출부의 실수다."""
         if (start_date is not None or end_date is not None) and today is None:
-            raise ValueError("기간(start_date·end_date)을 정하려면 today(이 PC의 로컬 날짜)가 필요합니다.")
+            raise ValueError("기간(start_date·end_date)을 정하려면 today(이 PC의 로컬 날짜)가 필요해요.")
         if today is not None and (not isinstance(today, date) or isinstance(today, datetime)):
-            raise ValueError("today는 날짜(date)여야 합니다.")
+            raise ValueError("today는 날짜(date)여야 해요.")
 
     @staticmethod
     def _validate(
@@ -1303,7 +1303,7 @@ class GoalStore:
                 "SELECT 1 FROM goals WHERE name_key = ? AND id != ?", (key, exclude)
             ).fetchone()
         ):
-            errors.append(FieldError("name", "duplicate", "같은 이름의 목표가 이미 있습니다."))
+            errors.append(FieldError("name", "duplicate", "같은 이름의 목표가 이미 있어요."))
 
         linked: list[str] = []
         for name, process in pairs:
@@ -1319,7 +1319,7 @@ class GoalStore:
                 FieldError(
                     "processes",
                     "already_linked",
-                    "이미 다른 목표에 연결된 프로세스입니다: " + ", ".join(linked),
+                    "이미 다른 목표에 연결된 프로세스예요: " + ", ".join(linked),
                 )
             )
 
@@ -1335,7 +1335,7 @@ class GoalStore:
                     FieldError(
                         "processes",
                         "overlaps_site",
-                        f"`{name}` 안의 사이트가 `{row[0]}` 목표에 연결돼 있어 브라우저 전체를 연결할 수 없습니다.",
+                        f"`{name}` 안의 사이트가 `{row[0]}` 목표에 연결돼 있어 브라우저 전체를 연결할 수 없어요.",
                     )
                 )
         linked_sites: list[str] = []
@@ -1357,12 +1357,12 @@ class GoalStore:
                     FieldError(
                         "sites",
                         "overlaps_process",
-                        f"`{site.browser}` 전체가 `{row[0]}` 목표에 연결돼 있어 그 안의 `{site.domain}`은 따로 연결할 수 없습니다.",
+                        f"`{site.browser}` 전체가 `{row[0]}` 목표에 연결돼 있어 그 안의 `{site.domain}`은 따로 연결할 수 없어요.",
                     )
                 )
         if linked_sites:
             errors.append(
-                FieldError("sites", "already_linked", "이미 다른 목표에 연결된 사이트입니다: " + ", ".join(linked_sites))
+                FieldError("sites", "already_linked", "이미 다른 목표에 연결된 사이트예요: " + ", ".join(linked_sites))
             )
         return errors
 
@@ -1458,14 +1458,14 @@ class GoalStore:
           안쪽이므로, 그보다 먼 날짜는 호출부의 실수다).
         """
         if not isinstance(today, date) or isinstance(today, datetime):
-            raise ValueError("today는 날짜(date)여야 합니다.")
+            raise ValueError("today는 날짜(date)여야 해요.")
         clock_day = self._now().astimezone(UTC).date()
         if abs((today - clock_day).days) > 1:
-            raise ValueError("today가 시계의 날짜와 하루를 넘게 차이 납니다. 로컬 날짜를 넘겨 주세요.")
+            raise ValueError("today가 시계의 날짜와 하루를 넘게 차이 나요. 로컬 날짜를 넘겨 주세요.")
         with self._write():
             latest = self._latest_snapshot_day()
             if latest is not None and today < latest:
-                raise ValueError(f"{latest.isoformat()}까지 기록된 스냅샷이 있어 더 이른 날({today.isoformat()})은 바꿀 수 없습니다(지난 날은 확정).")
+                raise ValueError(f"{latest.isoformat()}까지 기록된 스냅샷이 있어 더 이른 날({today.isoformat()})은 바꿀 수 없어요(지난 날은 확정).")
             # 마지막 기록과 오늘 사이의 빈 날을 먼저 메운다 — 오늘을 먼저 쓰면 그 날들은 영영 "기록 없음"으로 남아 나중 설정으로 다시 계산된다.
             self._freeze_past_days(until=today)
             self._write_snapshot(today)

@@ -384,7 +384,7 @@ test("목록을 받지 못하면 사유와 다시 시도를 보이고, 다시 �
     .getByRole("button", { name: "기기 관리", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "기기 관리" });
-  await expect(dialog.getByText(/서버에 연결하지 못했습니다/)).toBeVisible();
+  await expect(dialog.getByText(/서버에 연결하지 못했어요/)).toBeVisible();
 
   hub.state.devicesUnreachable = false;
   // 응답을 붙잡아 두고 누르면 바로 "불러오는 중"으로 바뀌는지 본다(전에는 응답이 올 때까지 화면이 그대로였다)

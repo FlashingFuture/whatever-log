@@ -123,7 +123,7 @@ class HiddenLaunchStore:
             current = self._read()  # 읽지 못하면 OSError — 호출부가 503으로 알린다
             updated = current | {key} if hidden else current - {key}
             if len(updated) > MAX_HIDDEN:
-                raise ValueError(f"숨길 수 있는 프로그램은 {MAX_HIDDEN}개까지입니다.")
+                raise ValueError(f"숨길 수 있는 프로그램은 {MAX_HIDDEN}개까지예요.")
             if updated == current:
                 return
             self._path.parent.mkdir(parents=True, exist_ok=True)

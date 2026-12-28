@@ -57,9 +57,9 @@ test("스냅샷은 단계로 옮겨진다", () => {
     [PENDING, { phase: "signingIn" }],
     [
       snapshot({
-        login: { state: "failed", message: "서버에 연결하지 못했습니다." },
+        login: { state: "failed", message: "서버에 연결하지 못했어요." },
       }),
-      { phase: "signedOut", error: "서버에 연결하지 못했습니다." },
+      { phase: "signedOut", error: "서버에 연결하지 못했어요." },
     ],
     [
       snapshot({ available: false, providers: [GOOGLE] }),
@@ -276,7 +276,7 @@ test("로그인을 시작하면 signingIn이 되고, 끝날 때까지 1초마다
 
 test("로그인이 실패하면 사유를 보여 주고 폴링을 멈춘다", async () => {
   const failed = snapshot({
-    login: { state: "failed", message: "서버에 연결하지 못했습니다." },
+    login: { state: "failed", message: "서버에 연결하지 못했어요." },
   });
   const { store, active, tick } = setup({
     startLogin: () => Promise.resolve(PENDING),
@@ -288,7 +288,7 @@ test("로그인이 실패하면 사유를 보여 주고 폴링을 멈춘다", as
 
   assert.deepEqual(
     [store.getState().phase, store.getState().error],
-    ["signedOut", "서버에 연결하지 못했습니다."],
+    ["signedOut", "서버에 연결하지 못했어요."],
   );
   assert.equal(active().length, 0);
 });
@@ -314,7 +314,7 @@ test("로그인을 시작하지 못하면(hub 오류) 로그아웃 상태에서 
         new ApiError(
           503,
           "unavailable",
-          "이 설치에서는 로그인 기능을 쓸 수 없습니다.",
+          "이 설치에서는 로그인 기능을 쓸 수 없어요.",
         ),
       ),
   });
@@ -324,7 +324,7 @@ test("로그인을 시작하지 못하면(hub 오류) 로그아웃 상태에서 
 
   assert.deepEqual(
     [store.getState().phase, store.getState().error, store.getState().busy],
-    ["signedOut", "이 설치에서는 로그인 기능을 쓸 수 없습니다.", false],
+    ["signedOut", "이 설치에서는 로그인 기능을 쓸 수 없어요.", false],
   );
 });
 
@@ -335,14 +335,14 @@ test("연결이 끊겨 로그인을 시작하지 못하면 우리 문장으로 �
 
   await store.login("google");
 
-  assert.equal(store.getState().error, "로그인을 시작하지 못했습니다.");
+  assert.equal(store.getState().error, "로그인을 시작하지 못했어요.");
 });
 
 test("이미 진행 중이라는 409는 실패가 아니라 상태를 다시 물어 맞춘다", async () => {
   const { store, calls } = setup({
     startLogin: () =>
       Promise.reject(
-        new ApiError(409, "invalid_request", "이미 로그인이 진행 중입니다."),
+        new ApiError(409, "invalid_request", "이미 로그인이 진행 중이에요."),
       ),
     fetchAccount: () => Promise.resolve(PENDING),
   });
@@ -406,11 +406,7 @@ test("로그아웃이 실패하면 로그인 상태를 유지하고 오류를 �
     fetchAccount: () => Promise.resolve(SIGNED_IN),
     logout: () =>
       Promise.reject(
-        new ApiError(
-          500,
-          "internal",
-          "이 PC의 로그인 정보를 지우지 못했습니다.",
-        ),
+        new ApiError(500, "internal", "이 PC의 로그인 정보를 지우지 못했어요."),
       ),
   });
   await store.refresh();
@@ -420,7 +416,7 @@ test("로그아웃이 실패하면 로그인 상태를 유지하고 오류를 �
   const state = store.getState();
   assert.deepEqual(
     [state.phase, state.email, state.error],
-    ["signedIn", "a@example.com", "이 PC의 로그인 정보를 지우지 못했습니다."],
+    ["signedIn", "a@example.com", "이 PC의 로그인 정보를 지우지 못했어요."],
   );
 });
 
@@ -506,7 +502,7 @@ test("변경 요청이 실패해도 보류한 조회는 이어서 보낸다", as
       return Promise.resolve(SIGNED_IN);
     },
     logout: () =>
-      Promise.reject(new ApiError(500, "internal", "지우지 못했습니다.")),
+      Promise.reject(new ApiError(500, "internal", "지우지 못했어요.")),
   });
 
   const loggingOut = store.logout();

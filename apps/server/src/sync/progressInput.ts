@@ -39,7 +39,7 @@ function dayAllowed(ms: number, now: Date): boolean {
 
 export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+    return { ok: false, message: "본문은 JSON 객체여야 해요." };
   }
   const record = body as Record<string, unknown>;
   const extra = Object.keys(record).filter(
@@ -48,23 +48,23 @@ export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   const { device_id: deviceId, entries } = record;
   if (typeof deviceId !== "string" || !isUuid(deviceId)) {
-    return { ok: false, message: "device_id는 UUID v4여야 합니다." };
+    return { ok: false, message: "device_id는 UUID v4여야 해요." };
   }
   if (!Array.isArray(entries) || entries.length === 0) {
     return {
       ok: false,
-      message: "entries는 비어 있지 않은 목록이어야 합니다.",
+      message: "entries는 비어 있지 않은 목록이어야 해요.",
     };
   }
   if (entries.length > MAX_ENTRIES) {
     return {
       ok: false,
-      message: `entries는 한 번에 ${MAX_ENTRIES}개까지 보낼 수 있습니다.`,
+      message: `entries는 한 번에 ${MAX_ENTRIES}개까지 보낼 수 있어요.`,
     };
   }
   const seen = new Set<string>();
@@ -72,7 +72,7 @@ export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
   for (const [index, entry] of entries.entries()) {
     const where = `entries[${index}]`;
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      return { ok: false, message: `${where}는 객체여야 합니다.` };
+      return { ok: false, message: `${where}는 객체여야 해요.` };
     }
     const item = entry as Record<string, unknown>;
     const unknown = Object.keys(item).filter(
@@ -81,23 +81,23 @@ export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
     if (unknown.length > 0) {
       return {
         ok: false,
-        message: `${where}에 알 수 없는 칸이 있습니다: ${unknown.join(", ")}`,
+        message: `${where}에 알 수 없는 칸이 있어요: ${unknown.join(", ")}`,
       };
     }
     if (typeof item.goal_id !== "string" || !isUuid(item.goal_id)) {
-      return { ok: false, message: `${where}.goal_id는 UUID v4여야 합니다.` };
+      return { ok: false, message: `${where}.goal_id는 UUID v4여야 해요.` };
     }
     const ms = parseDay(item.day);
     if (ms === null || !dayAllowed(ms, now)) {
       return {
         ok: false,
-        message: `${where}.day는 최근 ${MAX_RANGE_DAYS}일 안의 YYYY-MM-DD여야 합니다.`,
+        message: `${where}.day는 최근 ${MAX_RANGE_DAYS}일 안의 YYYY-MM-DD여야 해요.`,
       };
     }
     if (!isInt(item.minutes) || item.minutes < 0 || item.minutes > 1440) {
       return {
         ok: false,
-        message: `${where}.minutes는 0~1440 정수여야 합니다.`,
+        message: `${where}.minutes는 0~1440 정수여야 해요.`,
       };
     }
     if (
@@ -107,12 +107,12 @@ export function parsePutProgress(body: unknown, now: Date): PutProgressParse {
     ) {
       return {
         ok: false,
-        message: `${where}.target_minutes는 1~1440 정수여야 합니다.`,
+        message: `${where}.target_minutes는 1~1440 정수여야 해요.`,
       };
     }
     const key = `${item.goal_id}|${item.day}`;
     if (seen.has(key)) {
-      return { ok: false, message: `${where}가 같은 목표·날짜를 중복합니다.` };
+      return { ok: false, message: `${where}가 같은 목표·날짜를 중복해요.` };
     }
     seen.add(key);
     parsed.push({
@@ -134,7 +134,7 @@ export function parseRemoveProgress(
   now: Date,
 ): RemoveProgressParse {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+    return { ok: false, message: "본문은 JSON 객체여야 해요." };
   }
   const record = body as Record<string, unknown>;
   const extra = Object.keys(record).filter(
@@ -143,23 +143,23 @@ export function parseRemoveProgress(
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   const { device_id: deviceId, entries } = record;
   if (typeof deviceId !== "string" || !isUuid(deviceId)) {
-    return { ok: false, message: "device_id는 UUID v4여야 합니다." };
+    return { ok: false, message: "device_id는 UUID v4여야 해요." };
   }
   if (!Array.isArray(entries) || entries.length === 0) {
     return {
       ok: false,
-      message: "entries는 비어 있지 않은 목록이어야 합니다.",
+      message: "entries는 비어 있지 않은 목록이어야 해요.",
     };
   }
   if (entries.length > MAX_ENTRIES) {
     return {
       ok: false,
-      message: `entries는 한 번에 ${MAX_ENTRIES}개까지 보낼 수 있습니다.`,
+      message: `entries는 한 번에 ${MAX_ENTRIES}개까지 보낼 수 있어요.`,
     };
   }
   const seen = new Set<string>();
@@ -167,7 +167,7 @@ export function parseRemoveProgress(
   for (const [index, entry] of entries.entries()) {
     const where = `entries[${index}]`;
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      return { ok: false, message: `${where}는 객체여야 합니다.` };
+      return { ok: false, message: `${where}는 객체여야 해요.` };
     }
     const item = entry as Record<string, unknown>;
     const unknown = Object.keys(item).filter(
@@ -176,22 +176,22 @@ export function parseRemoveProgress(
     if (unknown.length > 0) {
       return {
         ok: false,
-        message: `${where}에 알 수 없는 칸이 있습니다: ${unknown.join(", ")}`,
+        message: `${where}에 알 수 없는 칸이 있어요: ${unknown.join(", ")}`,
       };
     }
     if (typeof item.goal_id !== "string" || !isUuid(item.goal_id)) {
-      return { ok: false, message: `${where}.goal_id는 UUID v4여야 합니다.` };
+      return { ok: false, message: `${where}.goal_id는 UUID v4여야 해요.` };
     }
     const ms = parseDay(item.day);
     if (ms === null || !dayAllowed(ms, now)) {
       return {
         ok: false,
-        message: `${where}.day는 최근 ${MAX_RANGE_DAYS}일 안의 YYYY-MM-DD여야 합니다.`,
+        message: `${where}.day는 최근 ${MAX_RANGE_DAYS}일 안의 YYYY-MM-DD여야 해요.`,
       };
     }
     const key = `${item.goal_id}|${item.day}`;
     if (seen.has(key)) {
-      return { ok: false, message: `${where}가 같은 목표·날짜를 중복합니다.` };
+      return { ok: false, message: `${where}가 같은 목표·날짜를 중복해요.` };
     }
     seen.add(key);
     parsed.push({ goalId: item.goal_id, day: item.day as string });
@@ -203,7 +203,7 @@ export function parseRemoveProgress(
 export function parseRange(params: URLSearchParams): RangeParse {
   for (const key of params.keys()) {
     if (key !== "from" && key !== "to") {
-      return { ok: false, message: `알 수 없는 파라미터입니다: ${key}` };
+      return { ok: false, message: `알 수 없는 파라미터예요: ${key}` };
     }
   }
   const from = params.get("from");
@@ -211,15 +211,15 @@ export function parseRange(params: URLSearchParams): RangeParse {
   const fromMs = parseDay(from);
   const toMs = parseDay(to);
   if (fromMs === null || toMs === null) {
-    return { ok: false, message: "from과 to는 YYYY-MM-DD여야 합니다." };
+    return { ok: false, message: "from과 to는 YYYY-MM-DD여야 해요." };
   }
   if (fromMs > toMs) {
-    return { ok: false, message: "from은 to보다 늦을 수 없습니다." };
+    return { ok: false, message: "from은 to보다 늦을 수 없어요." };
   }
   if ((toMs - fromMs) / DAY_MS >= MAX_RANGE_DAYS) {
     return {
       ok: false,
-      message: `구간은 ${MAX_RANGE_DAYS}일을 넘을 수 없습니다.`,
+      message: `구간은 ${MAX_RANGE_DAYS}일을 넘을 수 없어요.`,
     };
   }
   return { ok: true, from: from as string, to: to as string };

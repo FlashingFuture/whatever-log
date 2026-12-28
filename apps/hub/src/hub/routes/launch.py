@@ -51,10 +51,10 @@ class LaunchRoutes(HandlerBase):
         if body is None:
             return
         if set(body) != {"hidden"} or not isinstance(body["hidden"], bool):
-            self._send_error(400, api_error.INVALID_REQUEST, "hidden(true/false) 칸 하나만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "hidden(true/false) 칸 하나만 보내야 해요.")
             return
         if not is_valid_process_name(name):
-            self._send_error(400, api_error.INVALID_REQUEST, "프로그램 이름이 올바르지 않습니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "프로그램 이름이 올바르지 않아요.")
             return
         try:
             self.hidden_launch.set_hidden(name, body["hidden"])
@@ -63,7 +63,7 @@ class LaunchRoutes(HandlerBase):
             return
         except OSError as error:
             logger.warning("실행 목록 숨김을 저장하지 못했습니다: %s", type(error).__name__)
-            self._send_error(503, api_error.UNAVAILABLE, "설정을 저장하지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "설정을 저장하지 못했어요.")
             return
         self._send_empty(204)
 
@@ -82,13 +82,13 @@ class LaunchRoutes(HandlerBase):
             return
         exe_path = paths.get(name)
         if not is_launchable(name, exe_path):
-            self._send_error(404, api_error.NOT_FOUND, "실행할 수 없는 프로그램입니다.")
+            self._send_error(404, api_error.NOT_FOUND, "실행할 수 없는 프로그램이에요.")
             return
         try:
             self.program_starter(exe_path)
         except OSError as error:
             logger.warning("프로그램을 띄우지 못했습니다: %s", type(error).__name__)
-            self._send_error(503, api_error.UNAVAILABLE, "프로그램을 실행하지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "프로그램을 실행하지 못했어요.")
             return
         logger.info("화면의 요청으로 프로그램을 띄웠습니다.")
         self._send_empty(204)
@@ -104,7 +104,7 @@ class LaunchRoutes(HandlerBase):
             return
         browser, domain = body.get("browser"), body.get("domain")
         if set(body) != {"browser", "domain"} or not is_valid_process_name(browser) or not is_valid_domain(domain):
-            self._send_error(400, api_error.INVALID_REQUEST, "browser(브라우저 이름)와 domain(도메인) 칸만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "browser(브라우저 이름)와 domain(도메인) 칸만 보내야 해요.")
             return
         try:
             with GoalStore(self.goals_db_path) as store:
@@ -114,7 +114,7 @@ class LaunchRoutes(HandlerBase):
             return
         wanted = site_key(browser, domain)
         if not any(site_key(site.browser, site.domain) == wanted for goal in goals for site in goal.sites):
-            self._send_error(404, api_error.NOT_FOUND, "목표에 연결한 사이트가 아닙니다.")
+            self._send_error(404, api_error.NOT_FOUND, "목표에 연결한 사이트가 아니에요.")
             return
         try:
             paths = recorded_exe_paths(self.db_path)
@@ -123,13 +123,13 @@ class LaunchRoutes(HandlerBase):
             return
         exe_path = paths.get(browser)
         if not is_launchable(browser, exe_path):
-            self._send_error(404, api_error.NOT_FOUND, "열 수 없는 브라우저입니다.")
+            self._send_error(404, api_error.NOT_FOUND, "열 수 없는 브라우저예요.")
             return
         try:
             self.site_starter(exe_path, site_url(domain))
         except OSError as error:
             logger.warning("사이트를 열지 못했습니다: %s", type(error).__name__)
-            self._send_error(503, api_error.UNAVAILABLE, "사이트를 열지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "사이트를 열지 못했어요.")
             return
         logger.info("화면의 요청으로 사이트를 열었습니다.")  # 도메인은 남기지 않는다(로그에 방문 기록을 남기지 않게)
         self._send_empty(204)

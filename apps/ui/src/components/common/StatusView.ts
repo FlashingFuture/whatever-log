@@ -17,7 +17,7 @@ export type StatusViewProps =
     }
   | {
       state: "error";
-      /** 실패한 까닭(사용자에게 보일 문장). 앞에 "불러오지 못했습니다:"가 붙는다. */
+      /** 실패한 까닭(사용자에게 보일 문장). 앞에 "불러오지 못했어요:"가 붙는다. */
       message: string;
       onRetry: () => void;
     };
@@ -71,7 +71,7 @@ function errorView(message: string, onRetry: () => void): HTMLElement {
   // (apps/desktop/__main__.py의 _wait_for_hub_port 타임아웃 처리). hub는
   // 백그라운드에서 계속 재시도되니, 다시 열지 않고도 재시도할 방법이 있어야
   // 한다.
-  const text = statusText(`불러오지 못했습니다: ${message}`);
+  const text = statusText(`불러오지 못했어요: ${message}`);
   // 실패는 기다리던 사람이 알아야 하는 일이라 바로 읽힌다(다른 화면의 오류 문장과 같다).
   text.setAttribute("role", "alert");
   root.append(

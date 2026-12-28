@@ -54,7 +54,7 @@ function parsePeriod(record: Record<string, unknown>): PeriodParse {
   if (hasStart !== hasEnd) {
     return {
       ok: false,
-      message: "start_date와 end_date는 함께 보내야 합니다.",
+      message: "start_date와 end_date는 함께 보내야 해요.",
     };
   }
   const { start_date: start, end_date: end } = record;
@@ -62,13 +62,13 @@ function parsePeriod(record: Record<string, unknown>): PeriodParse {
   if (!isPeriodDay(start) || !isPeriodDay(end)) {
     return {
       ok: false,
-      message: `start_date와 end_date는 둘 다 null이거나 둘 다 ${MIN_PERIOD_YEAR}~${MAX_PERIOD_YEAR}년의 YYYY-MM-DD여야 합니다.`,
+      message: `start_date와 end_date는 둘 다 null이거나 둘 다 ${MIN_PERIOD_YEAR}~${MAX_PERIOD_YEAR}년의 YYYY-MM-DD여야 해요.`,
     };
   }
   if (start > end) {
     return {
       ok: false,
-      message: "start_date는 end_date보다 늦을 수 없습니다.",
+      message: "start_date는 end_date보다 늦을 수 없어요.",
     };
   }
   return { ok: true, value: { start, end } };
@@ -107,31 +107,31 @@ const isInt = (value: unknown): value is number => Number.isInteger(value);
  */
 export function nameProblem(name: string, maxChars: number): string | null {
   if (name !== name.normalize("NFC")) {
-    return "name은 유니코드 NFC여야 합니다.";
+    return "name은 유니코드 NFC여야 해요.";
   }
   if (/\p{C}/u.test(name)) {
-    return "name에 제어 문자를 쓸 수 없습니다.";
+    return "name에 제어 문자를 쓸 수 없어요.";
   }
   if (name !== name.trim()) {
-    return "name의 앞뒤에 공백이 있으면 안 됩니다.";
+    return "name의 앞뒤에 공백이 있으면 안 돼요.";
   }
   const length = [...name].length;
   if (length < 1 || length > maxChars) {
-    return `name은 1~${maxChars}자여야 합니다.`;
+    return `name은 1~${maxChars}자여야 해요.`;
   }
   return null;
 }
 
 export function parseGoalInput(body: unknown): GoalParse {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+    return { ok: false, message: "본문은 JSON 객체여야 해요." };
   }
   const record = body as Record<string, unknown>;
   const extra = Object.keys(record).filter((key) => !FIELDS.has(key));
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   const {
@@ -142,7 +142,7 @@ export function parseGoalInput(body: unknown): GoalParse {
   } = record;
 
   if (typeof name !== "string") {
-    return { ok: false, message: "name은 문자열이어야 합니다." };
+    return { ok: false, message: "name은 문자열이어야 해요." };
   }
   const nameError = nameProblem(name, NAME_MAX_CHARS);
   if (nameError !== null) {
@@ -151,7 +151,7 @@ export function parseGoalInput(body: unknown): GoalParse {
   if (!isInt(minutes) || minutes < 1 || minutes > 1440) {
     return {
       ok: false,
-      message: "daily_target_minutes는 1~1440 사이의 정수여야 합니다.",
+      message: "daily_target_minutes는 1~1440 사이의 정수여야 해요.",
     };
   }
   if (
@@ -162,11 +162,11 @@ export function parseGoalInput(body: unknown): GoalParse {
   ) {
     return {
       ok: false,
-      message: "weekdays는 0(월)~6(일)의 겹치지 않는 정수 목록이어야 합니다.",
+      message: "weekdays는 0(월)~6(일)의 겹치지 않는 정수 목록이어야 해요.",
     };
   }
   if (!isInt(baseRevision) || baseRevision < 0) {
-    return { ok: false, message: "base_revision은 0 이상의 정수여야 합니다." };
+    return { ok: false, message: "base_revision은 0 이상의 정수여야 해요." };
   }
   const period = parsePeriod(record);
   if (!period.ok) return period;

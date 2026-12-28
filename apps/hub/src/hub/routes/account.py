@@ -79,7 +79,7 @@ class AccountRoutes(HandlerBase):
             payload = self.account.snapshot()
         except Exception as error:  # 자격 증명 관리자 등 환경 문제 — 다른 API에 영향 없이 이 응답만 실패한다
             logger.error("계정 상태를 읽지 못했습니다: %s", type(error).__name__)
-            self._send_error(503, api_error.UNAVAILABLE, "계정 상태를 읽지 못했습니다.")
+            self._send_error(503, api_error.UNAVAILABLE, "계정 상태를 읽지 못했어요.")
             return
         self._send_json(
             status,
@@ -119,18 +119,18 @@ class AccountRoutes(HandlerBase):
             return
         provider = body.get("provider")
         if set(body) != {"provider"} or not isinstance(provider, str):
-            self._send_error(400, api_error.INVALID_REQUEST, "provider 칸 하나만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "provider 칸 하나만 보내야 해요.")
             return
         try:
             self.account.start_login(provider)
         except UnknownProvider:
-            self._send_error(400, api_error.INVALID_REQUEST, "지원하지 않는 로그인 방식입니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "지원하지 않는 로그인 방식이에요.")
             return
         except LoginInProgress:
-            self._send_error(409, api_error.INVALID_REQUEST, "이미 로그인이 진행 중입니다.")
+            self._send_error(409, api_error.INVALID_REQUEST, "이미 로그인이 진행 중이에요.")
             return
         except SyncBusy:
-            self._send_error(409, api_error.INVALID_REQUEST, "계정을 지우는 중이라 지금은 로그인할 수 없습니다. 잠시 뒤 다시 시도해 주세요.")
+            self._send_error(409, api_error.INVALID_REQUEST, "계정을 지우는 중이라 지금은 로그인할 수 없어요. 잠시 뒤 다시 시도해 주세요.")
             return
         except AccountUnavailable:
             self._send_account_unavailable()
@@ -202,7 +202,7 @@ class AccountRoutes(HandlerBase):
             or not all(isinstance(key, str) and 0 < len(key) <= MAX_SYNC_KEY_LENGTH for key in accepted)
         ):
             self._send_error(
-                400, api_error.INVALID_REQUEST, "accepted(항목 이름 목록), email·session(확인한 로그인) 칸만 보내야 합니다."
+                400, api_error.INVALID_REQUEST, "accepted(항목 이름 목록), email·session(확인한 로그인) 칸만 보내야 해요."
             )
             return
         try:
@@ -211,7 +211,7 @@ class AccountRoutes(HandlerBase):
             self._send_account_unavailable()
             return
         except SyncBusy:
-            self._send_error(409, api_error.INVALID_REQUEST, "이미 동기화를 처리하는 중입니다.")
+            self._send_error(409, api_error.INVALID_REQUEST, "이미 동기화를 처리하는 중이에요.")
             return
         except SyncProblem as problem:
             self._send_sync_problem(problem)
@@ -261,7 +261,7 @@ class AccountRoutes(HandlerBase):
             or not _optional_text(body.get("email"), MAX_EMAIL_LENGTH)
             or not _optional_text(body.get("session"), MAX_SESSION_KEY_LENGTH)
         ):
-            self._send_error(400, api_error.INVALID_REQUEST, "name, email·session(확인한 로그인) 칸만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "name, email·session(확인한 로그인) 칸만 보내야 해요.")
             return
         if not _device_name_ok(body["name"]):
             # 이름 칸 옆에 보이게 칸별 오류로 준다(화면은 앞뒤 공백을 다듬고 빈 이름은 null로 보낸다 — 규칙은 여기와 서버가 본다).
@@ -303,7 +303,7 @@ class AccountRoutes(HandlerBase):
             or len(emails[0]) > MAX_EMAIL_LENGTH
             or not 0 < len(sessions[0]) <= MAX_SESSION_KEY_LENGTH
         ):
-            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 해요.")
             return
         confirmed = emails[0] or None  # 빈 값은 "이메일을 알 수 없는 로그인"이다
         try:
@@ -329,7 +329,7 @@ class AccountRoutes(HandlerBase):
             or not _optional_text(email, MAX_EMAIL_LENGTH)
             or not (isinstance(session, str) and 0 < len(session) <= MAX_SESSION_KEY_LENGTH)
         ):
-            self._send_error(400, api_error.INVALID_REQUEST, "email과 session 칸만 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session 칸만 보내야 해요.")
             return
         try:
             result = self.account.delete_account(self.goals_db_path, email, session)
@@ -337,7 +337,7 @@ class AccountRoutes(HandlerBase):
             self._send_account_unavailable()
             return
         except SyncBusy:
-            self._send_error(409, api_error.INVALID_REQUEST, "다른 동기화 작업을 처리하는 중입니다.")
+            self._send_error(409, api_error.INVALID_REQUEST, "다른 동기화 작업을 처리하는 중이에요.")
             return
         except SyncProblem as problem:
             self._send_sync_problem(problem)
@@ -420,7 +420,7 @@ class AccountRoutes(HandlerBase):
             or len(emails[0]) > MAX_EMAIL_LENGTH
             or not 0 < len(sessions[0]) <= MAX_SESSION_KEY_LENGTH
         ):
-            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 합니다.")
+            self._send_error(400, api_error.INVALID_REQUEST, "email과 session을 하나씩만 쿼리로 보내야 해요.")
             return
         confirmed = emails[0] or None
 
@@ -436,7 +436,7 @@ class AccountRoutes(HandlerBase):
 
     def _send_account_unavailable(self) -> None:
         """계정 기능을 쓸 수 없는 환경(cloud 없음)의 요청에 503."""
-        self._send_error(503, api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없습니다.")
+        self._send_error(503, api_error.UNAVAILABLE, "이 설치에서는 로그인 기능을 쓸 수 없어요.")
 
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (

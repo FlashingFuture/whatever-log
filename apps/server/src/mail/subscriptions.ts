@@ -145,7 +145,7 @@ export function withSubscriptionGuard<T>(
       return refusal(
         401,
         "invalid_token",
-        "로그인이 필요합니다. 다시 로그인해 주세요.",
+        "로그인이 필요해요. 다시 로그인해 주세요.",
       );
     }
     if (options.blockSuppressed && (await isSuppressed(db, row.email))) {

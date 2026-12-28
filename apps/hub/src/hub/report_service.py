@@ -27,11 +27,11 @@ _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 def parse_report_day(text: str) -> date:
     """경로의 날짜(`YYYY-MM-DD`)를 읽는다. 모양이 틀리거나 없는 날이면 BadRequest."""
     if not _DAY.fullmatch(text):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "날짜는 YYYY-MM-DD 형식이어야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "날짜는 YYYY-MM-DD 형식이어야 해요.")
     try:
         return date.fromisoformat(text)
     except ValueError:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "없는 날짜입니다.") from None
+        raise BadRequest(400, api_error.INVALID_REQUEST, "없는 날짜예요.") from None
 
 
 def parse_period(query: dict[str, list[str]]) -> tuple[date, date]:
@@ -39,10 +39,10 @@ def parse_period(query: dict[str, list[str]]) -> tuple[date, date]:
     try:
         (start_text,), (end_text,) = query["start"], query["end"]
     except (KeyError, ValueError):
-        raise BadRequest(400, api_error.INVALID_REQUEST, "start와 end를 하나씩 보내야 합니다.") from None
+        raise BadRequest(400, api_error.INVALID_REQUEST, "start와 end를 하나씩 보내야 해요.") from None
     start, end = parse_report_day(start_text), parse_report_day(end_text)
     if end < start or (end - start).days + 1 > MAX_PERIOD_DAYS:
-        raise BadRequest(400, api_error.INVALID_REQUEST, f"구간은 1~{MAX_PERIOD_DAYS}일이어야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"구간은 1~{MAX_PERIOD_DAYS}일이어야 해요.")
     return start, end
 
 
@@ -81,14 +81,14 @@ def settings_fields(body: dict[str, Any]) -> dict[str, Any]:
     """알림 설정 입력의 두 칸(켜짐·받을 시각). 모르는 칸이 있으면 BadRequest, 빠진 칸은 None(검증이 칸별로 알린다)."""
     unknown = sorted(set(body) - set(SETTINGS_FIELDS))
     if unknown:
-        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있습니다: {', '.join(unknown)}")
+        raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(unknown)}")
     return {field: body.get(field) for field in SETTINGS_FIELDS}
 
 
 def reflection_value(body: dict[str, Any]) -> Any:
     """회고 입력(`{"reflection": 글 또는 null}`)의 값. 그 칸 하나만 받는다 — 값의 규칙은 goals가 검증한다."""
     if set(body) != {"reflection"}:
-        raise BadRequest(400, api_error.INVALID_REQUEST, "reflection 칸 하나만 보내야 합니다.")
+        raise BadRequest(400, api_error.INVALID_REQUEST, "reflection 칸 하나만 보내야 해요.")
     return body["reflection"]
 
 

@@ -134,7 +134,7 @@ class ReportRoutes(HandlerBase):
             self._send_json(400, validation_error_body(error))
             return
         except LookupError:
-            self._not_found("report")
+            self._not_found("그날의 보고서가 아직 없어요.")
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)

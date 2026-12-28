@@ -77,7 +77,7 @@ export async function readJson(
       response: errorResponse(
         415,
         "invalid_request",
-        "본문은 application/json이어야 합니다.",
+        "본문은 application/json이어야 해요.",
       ),
     };
   }
@@ -85,7 +85,7 @@ export async function readJson(
   if (declared > maxBytes) {
     return {
       ok: false,
-      response: errorResponse(413, "invalid_request", "본문이 너무 큽니다."),
+      response: errorResponse(413, "invalid_request", "본문이 너무 커요."),
     };
   }
   // 길이를 알리지 않는(chunked) 본문도 maxBytes에서 읽기를 멈춘다.
@@ -97,7 +97,7 @@ export async function readJson(
       response: errorResponse(
         raw.byteLength === 0 ? 400 : 413,
         "invalid_request",
-        raw.byteLength === 0 ? "본문이 비어 있습니다." : "본문이 너무 큽니다.",
+        raw.byteLength === 0 ? "본문이 비어 있어요." : "본문이 너무 커요.",
       ),
     };
   }
@@ -114,7 +114,7 @@ export async function readJson(
       response: errorResponse(
         400,
         "invalid_request",
-        "본문이 올바른 JSON이 아닙니다.",
+        "본문이 올바른 JSON이 아니에요.",
       ),
     };
   }

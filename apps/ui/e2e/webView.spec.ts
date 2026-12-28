@@ -57,7 +57,7 @@ test("브라우저를 열지 못하면 사유와 직접 열 주소를 알린다"
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        error: { code: "unavailable", message: "브라우저를 열지 못했습니다." },
+        error: { code: "unavailable", message: "브라우저를 열지 못했어요." },
       }),
     }),
   );
@@ -67,7 +67,7 @@ test("브라우저를 열지 못하면 사유와 직접 열 주소를 알린다"
   await menu.getByRole("button", { name: "브라우저에서 열기" }).click();
 
   const dialog = await shown;
-  expect(dialog.message()).toContain("브라우저를 열지 못했습니다.");
+  expect(dialog.message()).toContain("브라우저를 열지 못했어요.");
   expect(dialog.message()).toContain(`${new URL(page.url()).origin}/#/goals`);
   await dialog.dismiss();
 });

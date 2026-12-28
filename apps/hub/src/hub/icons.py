@@ -36,7 +36,7 @@ ICON_SIZE = 64  # 표시 크기(~20px)의 HiDPI 3배 정도. PNG 한 장이 몇 
 def encode_png(width: int, height: int, rgba: bytes) -> bytes:
     """RGBA 8비트 픽셀(위에서 아래, 행 우선)을 PNG 바이트로 인코딩한다."""
     if len(rgba) != width * height * 4:
-        raise ValueError("픽셀 수가 width*height*4와 맞지 않습니다.")
+        raise ValueError("픽셀 수가 width*height*4와 맞지 않아요.")
     stride = width * 4
     # 각 행 앞에 필터 타입 0(없음)을 붙인다.
     raw = b"".join(b"\x00" + rgba[y * stride : (y + 1) * stride] for y in range(height))
@@ -56,7 +56,7 @@ def encode_png(width: int, height: int, rgba: bytes) -> bytes:
 def extract_icon_png(exe_path: str, size: int = ICON_SIZE) -> bytes | None:
     """exe의 아이콘을 size×size PNG로 뽑는다. 아이콘이 없거나 실패하면 None."""
     if sys.platform != "win32":
-        raise NotImplementedError(f"{sys.platform}은 아직 지원하지 않습니다.")
+        raise NotImplementedError(f"{sys.platform}은 아직 지원하지 않아요.")
     pixels = _icon_pixels(exe_path, size)
     if pixels is None:
         return None

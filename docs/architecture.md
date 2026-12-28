@@ -64,7 +64,10 @@ flowchart TD
 - **종료 코드**: `EXIT_ARGUMENT_ERROR = 2`, `EXIT_ALREADY_RUNNING = 3`. 앱 고유 코드는 4 이상. supervisor는 `supervision.standard_exit_classifier`로
   정상 종료(0)·인자 오류·이미 실행 중을 "재시작해도 소용없음"으로 보고, 그 밖은 크래시로 보고 다시 띄운다.
 - **API 에러 형식**: `{"error": {"code", "message", "fields?"}}`. `code`는 `invalid_request`·`not_found`·`forbidden`·`conflict`(읽은 뒤 다른 곳이 먼저 바꿈 — 다시 읽고 다시 한다)·`unavailable`·`internal`,
-  `message`는 사용자에게 보여도 되는 문장(내부 경로·스택을 싣지 않는다). TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
+  `message`는 화면이 **그대로 보이는 문장**이다 — 내부 경로·스택을 싣지 않고, 한국어 해요체로 쓴다("…하지 못했어요. 잠시 뒤 다시 시도해 주세요.").
+  "not found" 같은 영어 사유를 보내지 않는다. 화면에 그대로 닿는 곳(hub, 목표·동기화·보고서 패키지의 검사 문장, cloud, 서버 — hub가 서버의 사유를
+  옮겨 보인다)이 모두 같은 말투이고, `scripts/tests/test_user_text.py`가 합니다체 끝맺음과 hub의 영어 사유를 막는다(로그·주석·개발용 명령줄은 보지 않는다).
+  TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
 
 ## 오류 처리 원칙
 

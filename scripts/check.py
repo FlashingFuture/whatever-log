@@ -34,11 +34,20 @@ NODE_EVERYTHING = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "bio
 ISOLATION_TEST = "packages/cloud/tests/test_isolation.py"
 # 이 선택기의 시험: 실제 워크스페이스의 의존 관계를 읽어 검사한다 — 멤버의 pyproject.toml이 바뀌면 함께 돌린다
 SELECTOR_TEST = "scripts/tests/test_check.py"
+# 사용자에게 보이는 문장의 말투를 여러 프로젝트의 소스를 읽어 본다
+USER_TEXT_TEST = "scripts/tests/test_user_text.py"
 
 # 바뀐 경로(앞부분) → 그것을 직접 읽어 검사하는 테스트
 CROSS_CHECKS = {
     # 서버의 nameKey를 node로 실행해 goals의 name_key와 비교한다
-    "apps/server/src/": ("packages/goals/tests/test_name_key_parity.py",),
+    "apps/server/src/": ("packages/goals/tests/test_name_key_parity.py", USER_TEXT_TEST),
+    # 사용자에게 보이는 문장의 말투(해요체)를 USER_TEXT_TEST가 소스를 읽어 본다(서버는 위 줄에 함께)
+    "apps/ui/src/": (USER_TEXT_TEST,),
+    "apps/hub/src/": (USER_TEXT_TEST,),
+    "packages/goals/src/": (USER_TEXT_TEST,),
+    "packages/goalsync/src/": (USER_TEXT_TEST,),
+    "packages/reports/src/": (USER_TEXT_TEST,),
+    "packages/cloud/src/": (USER_TEXT_TEST,),
     # 서버의 API 계약 번호(version.ts)와 앱의 요구(cloud.compat)가 같은지 scripts/tests가 본다
     "apps/server/src/version.ts": ("scripts/tests",),
     "packages/cloud/src/cloud/compat.py": ("scripts/tests",),

@@ -83,17 +83,17 @@ export async function handleResendWebhook(
   deps: { db: Db; secret: string | undefined; now: () => Date },
 ): Promise<Response> {
   if (request.method !== "POST") {
-    return errorResponse(405, "method_not_allowed", "POST만 받습니다.", {
+    return errorResponse(405, "method_not_allowed", "POST만 받아요.", {
       Allow: "POST",
     });
   }
   if (!deps.secret) {
     console.warn("mail config: RESEND_WEBHOOK_SECRET이 설정되지 않았습니다.");
-    return errorResponse(503, "not_configured", "웹훅이 설정되지 않았습니다.");
+    return errorResponse(503, "not_configured", "웹훅이 설정되지 않았어요.");
   }
   const raw = await readLimited(request, MAX_BODY_BYTES);
   if (raw === null) {
-    return errorResponse(413, "invalid_request", "본문이 너무 큽니다.");
+    return errorResponse(413, "invalid_request", "본문이 너무 커요.");
   }
   const body = new TextDecoder().decode(raw);
   const now = deps.now();
@@ -105,7 +105,7 @@ export async function handleResendWebhook(
       Math.floor(now.getTime() / 1000),
     ))
   ) {
-    return errorResponse(401, "invalid_signature", "서명이 올바르지 않습니다.");
+    return errorResponse(401, "invalid_signature", "서명이 올바르지 않아요.");
   }
   let event: Record<string, unknown>;
   try {
@@ -116,7 +116,7 @@ export async function handleResendWebhook(
     return errorResponse(
       400,
       "invalid_request",
-      "본문이 올바른 JSON이 아닙니다.",
+      "본문이 올바른 JSON이 아니에요.",
     );
   }
   const reason = reasonOf(event);

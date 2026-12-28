@@ -14,12 +14,12 @@ _PAGE = (
     '<!doctype html><html lang="ko"><meta charset="utf-8"><title>whatever.log</title>'
     "<body style=\"font-family:system-ui,sans-serif;margin:3rem\"><p>{message}</p></body></html>"
 )
-_DONE = "로그인이 완료됐습니다. 이 창을 닫고 whatever.log로 돌아가세요."
-_CANCELLED = "로그인이 취소됐습니다. 이 창을 닫아도 됩니다."
-_FAILED = "Google 로그인에 실패했습니다. whatever.log에서 안내를 확인해 주세요."
+_DONE = "로그인이 완료됐어요. 이 창을 닫고 whatever.log로 돌아가세요."
+_CANCELLED = "로그인이 취소됐어요. 이 창을 닫아도 돼요."
+_FAILED = "Google 로그인에 실패했어요. whatever.log에서 안내를 확인해 주세요."
 _ERROR_CODE = re.compile(r"[a-z_]{1,40}")
 _REQUEST_TIMEOUT_SECONDS = 5
-_REJECTED = "이 로그인 요청은 처리할 수 없습니다. whatever.log에서 다시 시도해 주세요."
+_REJECTED = "이 로그인 요청은 처리할 수 없어요. whatever.log에서 다시 시도해 주세요."
 
 
 class _Outcome:
@@ -121,10 +121,10 @@ class LoopbackReceiver:
             if self._outcome.cancelled:
                 raise LoginCancelled
             if self._outcome.error is not None:
-                raise LoginFailed(f"Google 로그인 설정에 문제가 있습니다({self._outcome.error}).")
+                raise LoginFailed(f"Google 로그인 설정에 문제가 있어요({self._outcome.error}).")
             if self._outcome.code is not None:
                 # 코드가 도착한 같은 순간에 앱에서 취소했다면 그 코드를 돌려주지 않는다(교환하면 취소한 로그인이 저장된다).
                 if cancelled():
                     raise LoginCancelled
                 return self._outcome.code
-        raise LoginFailed("로그인 시간이 지났습니다. 다시 시도해 주세요.")
+        raise LoginFailed("로그인 시간이 지났어요. 다시 시도해 주세요.")

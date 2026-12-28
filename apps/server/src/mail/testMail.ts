@@ -57,7 +57,7 @@ export async function sendTestMail(
       ok: false,
       status: 401,
       code: "invalid_token",
-      message: "로그인이 필요합니다. 다시 로그인해 주세요.",
+      message: "로그인이 필요해요. 다시 로그인해 주세요.",
     };
   }
 

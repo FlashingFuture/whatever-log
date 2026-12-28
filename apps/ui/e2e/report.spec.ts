@@ -284,7 +284,7 @@ test.describe("보고서 화면", () => {
     state.down = true;
     const hub = await open(page, "#/report/2026-12-07", state);
     await expect(
-      page.getByText(/불러오지 못했습니다: hub에 닿지 못했습니다/),
+      page.getByText(/불러오지 못했어요: hub에 닿지 못했어요/),
     ).toBeVisible();
 
     hub.state.down = false;

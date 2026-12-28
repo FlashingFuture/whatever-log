@@ -487,7 +487,7 @@ export function createReportMailSettings(props: {
   function showStop(state: MailSubscriptionState): void {
     showConfirm({
       title: "보고서 그만 받기",
-      question: "보고서 메일을 그만 받으시겠습니까?",
+      question: "보고서 메일을 그만 받을까요?",
       detail: "다시 받으려면 새로 신청하면 돼요. 잠시 쉬려면 '끄기'를 쓰세요.",
       confirmLabel: "그만 받기",
       onConfirm: async () => {

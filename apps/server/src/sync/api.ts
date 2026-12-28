@@ -88,7 +88,7 @@ interface Route {
   ): Promise<Response>;
 }
 
-const notFound = () => errorResponse(404, "not_found", "없는 주소입니다.");
+const notFound = () => errorResponse(404, "not_found", "없는 주소예요.");
 
 /** 주소의 {id} 자리가 UUID가 아니면 DB까지 가지 않고 404로 돌려보낸다. */
 const withUuid = (
@@ -273,7 +273,7 @@ const ROUTES: { pattern: RegExp; route: Route }[] = [
         );
         return device
           ? jsonResponse({ device })
-          : errorResponse(404, "not_found", "없거나 지운 기기입니다.");
+          : errorResponse(404, "not_found", "없거나 지운 기기예요.");
       }),
     },
   },
@@ -285,7 +285,7 @@ const ROUTES: { pattern: RegExp; route: Route }[] = [
         let mail: MailDeps;
         try {
           if (!deps.mail) {
-            throw new MailConfigError("메일이 설정되지 않았습니다.");
+            throw new MailConfigError("메일이 설정되지 않았어요.");
           }
           mail = deps.mail();
         } catch (error) {
@@ -430,7 +430,7 @@ export async function handleApi(
       return errorResponse(
         405,
         "method_not_allowed",
-        "허용되지 않는 방법입니다.",
+        "허용되지 않는 방법이에요.",
         {
           Allow: route.methods.join(", "),
         },

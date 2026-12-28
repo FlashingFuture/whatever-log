@@ -24,7 +24,7 @@ class CloudConfig:
         secure = parts.scheme == "https" and bool(parts.hostname)
         local = parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS
         if not (secure or local) or parts.query or parts.fragment or parts.username or parts.password:
-            raise ValueError(f"서버 주소는 https(또는 로컬 http)여야 합니다: {self.server_url!r}")
+            raise ValueError(f"서버 주소는 https(또는 로컬 http)여야 해요: {self.server_url!r}")
 
 
 def load_config(environ: dict[str, str] | None = None) -> CloudConfig:
