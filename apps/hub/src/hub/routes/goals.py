@@ -258,7 +258,8 @@ class GoalRoutes(HandlerBase):
             with GoalStore(self.goals_db_path) as store:
                 store.delete_report_schedule(goal_id)
         except GoalNotFoundError:
-            self._not_found(GOAL_NOT_FOUND)
+            # 지울 일정이 없다(이미 지웠거나 목표가 없다) — 목표가 남아 있어도 두 번 지우면 여기로 온다.
+            self._not_found("보고서 일정이 없어요.")
             return
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)

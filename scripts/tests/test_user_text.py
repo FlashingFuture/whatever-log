@@ -24,7 +24,13 @@ TS_SOURCES = ("apps/ui/src", "apps/server/src")
 FORMAL = re.compile(r"[가-힣](니다|니까\?)")
 HANGUL = re.compile(r"[가-힣]")
 LOG_METHODS = {"debug", "info", "warning", "warn", "error", "exception", "critical"}
-TS_STRING = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`")
+# TS 소스의 주석과 문자열 리터럴(템플릿은 여러 줄일 수 있다). 앞에서부터 차례로 찾아, 주석 안의 따옴표를 문자열로 오해하지 않는다.
+TS_TOKEN = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r"|(?P<string>\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)",
+    re.S,
+)
+CONSOLE_CALL = re.compile(r"\bconsole\.\w+\s*\(")
 
 
 def _python_files():
@@ -62,25 +68,72 @@ def test_python_messages_use_the_polite_informal_style() -> None:
     assert found == [], "합니다체 대신 해요체로 써 주세요:\n" + "\n".join(found)
 
 
+def _ts_strings(source: str):
+    """주석과 console 호출(여러 줄이어도 괄호가 닫힐 때까지)을 뺀 문자열 리터럴들: (시작 위치, 글자)."""
+    strings = [(m.start(), m.end(), m.group("string")) for m in TS_TOKEN.finditer(source) if m.group("string")]
+    skipped = {(m.start(), m.end()) for m in TS_TOKEN.finditer(source) if m.group("comment")}
+    for call in CONSOLE_CALL.finditer(source):
+        depth, index = 1, call.end()
+        while depth and index < len(source):
+            token = next(((a, b) for a, b, _ in strings if a == index), None) or next(
+                ((a, b) for a, b in skipped if a == index), None
+            )
+            if token:
+                index = token[1]
+                continue
+            depth += {"(": 1, ")": -1}.get(source[index], 0)
+            index += 1
+        skipped.add((call.start(), index))
+    for start, end, text in strings:
+        if not any(a <= start and end <= b for a, b in skipped):
+            yield start, text
+
+
 def test_ts_messages_use_the_polite_informal_style() -> None:
     found = []
     for folder in TS_SOURCES:
         for path in sorted((ROOT / folder).rglob("*.ts")):
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                stripped = line.strip()
-                if stripped.startswith(("//", "*", "/*")) or "console." in line:
-                    continue
-                code = line.split(" // ", 1)[0]
-                if any(FORMAL.search(literal) for literal in TS_STRING.findall(code)):
-                    found.append(f"{path.relative_to(ROOT).as_posix()}:{number}: {stripped}")
+            source = path.read_text(encoding="utf-8")
+            for start, text in _ts_strings(source):
+                if FORMAL.search(text):
+                    line = source.count("\n", 0, start) + 1
+                    found.append(f"{path.relative_to(ROOT).as_posix()}:{line}: {text}")
     assert found == [], "합니다체 대신 해요체로 써 주세요:\n" + "\n".join(found)
+
+
+def test_ts_string_reading_handles_multiline_templates_and_calls() -> None:
+    """위 검사의 문자열 찾기: 여러 줄 템플릿은 하나의 문자열이고, 여러 줄로 나눈 console 호출 안은 보지 않는다."""
+    source = (
+        "const a = `\n작업을 마쳤습니다.\n`;\n"
+        "console.error(\n  \"교환에 실패했습니다.\",\n  f(\")\"),\n);\n"
+        "// \"주석 안입니다.\"\n"
+        "const b = \"보여요.\";\n"
+    )
+    texts = [text for _, text in _ts_strings(source)]
+    assert texts == ["`\n작업을 마쳤습니다.\n`", '"보여요."']
+
+
+def _module_strings(tree: ast.AST) -> dict[str, str]:
+    """모듈 맨 위의 `이름 = "문장"` 상수들 — 에러 응답에 상수로 넘기는 문장도 검사하려고."""
+    found = {}
+    for node in getattr(tree, "body", []):
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            found[node.targets[0].id] = node.value.value
+    return found
 
 
 def test_hub_error_answers_are_korean_sentences() -> None:
     """hub의 에러 응답 문장은 화면에 그대로 나온다 — "not found" 같은 영어 사유를 보내지 않는다."""
     found = []
-    for path in sorted((ROOT / "apps/hub/src").rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted((ROOT / "apps/hub/src").rglob("*.py"))}
+    constants = {name: text for tree in trees.values() for name, text in _module_strings(tree).items()}
+    for path, tree in trees.items():
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
                 continue
@@ -90,6 +143,12 @@ def test_hub_error_answers_are_korean_sentences() -> None:
                 message = args[2]
             elif node.func.attr == "_not_found" and args:
                 message = args[0]
-            if isinstance(message, ast.Constant) and isinstance(message.value, str) and not HANGUL.search(message.value):
-                found.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}: {message.value}")
+            if isinstance(message, ast.Constant) and isinstance(message.value, str):
+                text = message.value
+            elif isinstance(message, ast.Name) and message.id in constants:
+                text = constants[message.id]  # http_base의 GOAL_NOT_FOUND처럼 여러 경로가 같이 쓰는 문장
+            else:
+                continue
+            if not HANGUL.search(text):
+                found.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}: {text}")
     assert found == []
