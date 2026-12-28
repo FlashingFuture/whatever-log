@@ -1,8 +1,9 @@
 // 앱 전체에 하나씩 있는 것(새 버전 알림)과 상단 막대·카드에서 여는 창(동기화·계정 삭제·하루 보고서 알림)의 모습들.
 // 모두 hub를 부르는 대신 받는 함수를 넣어 그린다(api 주입 — docs/ui.md).
 
-import type { SyncPlan, UpdateState } from "../../api";
+import type { DeviceRow, SyncPlan, UpdateState } from "../../api";
 import { createDeleteAccountDialog } from "../../components/account/DeleteAccountDialog";
+import { createDevicesDialog } from "../../components/account/DevicesDialog";
 import { createButton } from "../../components/common/Button";
 import { createGoalManager } from "../../components/goals/GoalManager";
 import { createProcessGoalLinker } from "../../components/goals/ProcessGoalLinker";
@@ -107,6 +108,54 @@ function opener(id: string, label: string, open: () => void): HTMLElement {
 }
 
 /** 모음 화면의 목표 목록: 가짜 목표를 주고, 고치거나 지워도 답하지 않는다(저장 중에 머문다 — 모음은 모양만 본다). */
+/** 기기 관리 창의 가짜 목록: 이 기기(이름 없음), 이름을 붙인 기기, 지운 뒤 다시 나타난 기기, 이 화면이 모르는 종류(기본 표시). 시각은 모음 화면의 NOW 기준. */
+const CATALOG_DEVICES: DeviceRow[] = [
+  {
+    device_id: "3f2a9c10-0000-4000-8000-000000000001",
+    kind: "windows",
+    name: null,
+    first_seen_at: "2026-11-01T00:00:00.000Z",
+    last_seen_at: "2026-12-08T04:58:00.000Z",
+    reappeared_at: null,
+    last_sent_at: "2026-12-08T04:58:00.000Z",
+    rows: 42,
+    is_this_device: true,
+  },
+  {
+    device_id: "8b51e07d-0000-4000-8000-000000000002",
+    kind: "windows",
+    name: "회사 노트북",
+    first_seen_at: "2026-11-03T00:00:00.000Z",
+    last_seen_at: "2026-12-08T02:00:00.000Z",
+    reappeared_at: null,
+    last_sent_at: "2026-12-08T02:00:00.000Z",
+    rows: 18,
+    is_this_device: false,
+  },
+  {
+    device_id: "c4d9e2aa-0000-4000-8000-000000000003",
+    kind: "windows",
+    name: null,
+    first_seen_at: "2026-11-10T00:00:00.000Z",
+    last_seen_at: "2026-12-07T05:00:00.000Z",
+    reappeared_at: "2026-12-07T05:00:00.000Z",
+    last_sent_at: "2026-12-07T05:00:00.000Z",
+    rows: 0,
+    is_this_device: false,
+  },
+  {
+    device_id: "e7f01b33-0000-4000-8000-000000000004",
+    kind: "android",
+    name: null,
+    first_seen_at: "2026-12-01T00:00:00.000Z",
+    last_seen_at: "2026-12-01T00:00:00.000Z",
+    reappeared_at: null,
+    last_sent_at: "2026-12-01T00:00:00.000Z",
+    rows: 3,
+    is_this_device: false,
+  },
+];
+
 function catalogGoals() {
   return createGoalsStore({
     fetchGoals: async () => GOALS,
@@ -142,7 +191,7 @@ export const APP_ENTRIES: CatalogEntry[] = [
   {
     id: "dialogs",
     title:
-      "창 (SyncDialog, DeleteAccountDialog, GoalManager, ProcessGoalLinker)",
+      "창 (SyncDialog, DeleteAccountDialog, GoalManager, ProcessGoalLinker, DevicesDialog)",
     interactive: true,
     states: [
       {
@@ -179,6 +228,23 @@ export const APP_ENTRIES: CatalogEntry[] = [
             process: "Code.exe",
             goals,
           });
+          const devices = createDevicesDialog({
+            onSignedOut: noop,
+            api: {
+              fetchDevices: async () => ({
+                email: "user@example.com",
+                session: "catalog",
+                devices: CATALOG_DEVICES,
+              }),
+              renameDevice: async (deviceId, name) => ({
+                ...(CATALOG_DEVICES.find(
+                  (device) => device.device_id === deviceId,
+                ) ?? CATALOG_DEVICES[0]),
+                name,
+              }),
+              deleteDevice: async () => {},
+            },
+          });
           return row(
             opener(
               "open-sync",
@@ -194,6 +260,7 @@ export const APP_ENTRIES: CatalogEntry[] = [
             opener("open-process-goal-linker", "프로세스 연결", () =>
               processGoalLinker.open(),
             ),
+            opener("open-devices", "기기 관리", () => void devices.open()),
           );
         },
       },

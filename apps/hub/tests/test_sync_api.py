@@ -1,3 +1,4 @@
+import dataclasses
 import http.client
 import json
 import threading
@@ -78,6 +79,18 @@ class FakeApi:
         if FakeApi.fail:
             raise FakeApi.fail
         return list(FakeApi.devices)
+
+    renamed: list[tuple[str, str | None]] = []
+
+    def rename_device(self, device_id, name):
+        FakeApi.calls.append("rename_device")
+        if FakeApi.fail:
+            raise FakeApi.fail
+        found = next((d for d in FakeApi.devices if d.device_id == device_id), None)
+        if found is None:
+            raise cloud.ServerError(404, "not_found", "없거나 지운 기기입니다.")
+        FakeApi.renamed.append((device_id, name))
+        return dataclasses.replace(found, name=name)
 
     def delete_device(self, device_id):
         FakeApi.calls.append("delete_device")
@@ -162,6 +175,7 @@ def sync_server(tmp_path, monkeypatch):
     backend.set_password("whatever.log", "session", json.dumps({"token": "secret-token", "expires_at": None, "email": "a@example.com"}))
     FakeApi.goals, FakeApi.fail, FakeApi.created, FakeApi.tokens, FakeApi.calls = {}, None, [], [], []
     FakeApi.devices, FakeApi.deleted_devices, FakeApi.account_deleted = [], [], False
+    FakeApi.renamed = []
     FakeApi.days, FakeApi.progress_requests = [], []
     FakeApi.mail, FakeApi.mail_daily, FakeApi.mail_refuse, FakeApi.mail_puts, FakeApi.test_mails = None, True, None, [], 0
     monkeypatch.setattr(cloud, "ServerApi", FakeApi)
@@ -539,27 +553,96 @@ def test_the_sync_status_is_readable_even_without_the_account_feature(sync_serve
     assert call(port, "GET", "/api/sync/status")[0] == 200
 
 
-def test_the_device_list_marks_this_pc_by_the_agents_device_id(sync_server, tmp_path) -> None:
+def _device(device_id, *, name=None, reappeared_at=None, rows=3, kind="windows"):
     from cloud import DeviceInfo
+
+    return DeviceInfo(
+        device_id, kind, name, "2026-11-01T00:00:00.000Z", "2026-11-06T03:05:00.000Z", reappeared_at, "2026-11-06T03:00:00.000Z", rows
+    )
+
+
+def _rename(port, device_id, name, *, email=EMAIL, session=None, **kwargs):
+    return call(port, "PUT", f"/api/devices/{device_id}/name", {"name": name, "email": email, "session": session or _session(port)}, **kwargs)
+
+
+def test_a_device_can_be_named_and_the_name_cleared_including_this_pcs_own(sync_server, tmp_path) -> None:
     from goalsync import SyncState
 
     port, _, _ = sync_server
     with SyncState(tmp_path / "sync.db") as state:
         mine = state.device_id()
-    FakeApi.devices = [DeviceInfo(DEVICE_A, "2026-11-06T03:00:00.000Z", 3), DeviceInfo(mine, "2026-11-07T03:00:00.000Z", 9)]
+    FakeApi.devices = [_device(DEVICE_A), _device(mine)]
+
+    status, body = _rename(port, DEVICE_A, "회사 PC")
+    assert status == 200 and body["name"] == "회사 PC" and body["is_this_device"] is False
+    assert _rename(port, mine, "집 PC")[1]["is_this_device"] is True
+    assert _rename(port, DEVICE_A, None)[0] == 200
+
+    assert FakeApi.renamed == [(DEVICE_A, "회사 PC"), (mine, "집 PC"), (DEVICE_A, None)]
+
+
+@pytest.mark.parametrize("name", ["", " 공백", "줄\n바꿈", "가" * 31, "e\u0301", 3])
+def test_a_device_name_that_breaks_the_rules_is_refused_before_the_server(sync_server, name) -> None:
+    port, _, _ = sync_server
+    FakeApi.devices = [_device(DEVICE_A)]
+
+    status, body = _rename(port, DEVICE_A, name)
+
+    assert status == 400 and body["error"]["fields"][0]["field"] == "name"
+    assert "1~30자" in body["error"]["fields"][0]["message"]
+    assert FakeApi.renamed == []
+
+
+def test_renaming_needs_the_same_login_the_exact_fields_and_the_ui_origin(sync_server) -> None:
+    port, _, backend = sync_server
+    FakeApi.devices = [_device(DEVICE_A)]
+
+    assert _rename(port, DEVICE_A, "PC", origin="http://evil.example")[0] == 403
+    assert call(port, "PUT", f"/api/devices/{DEVICE_A}/name", {"name": "PC"})[0] == 400  # 로그인 칸이 없다
+    session = _session(port)
+    backend.set_password("whatever.log", "session", json.dumps({"token": "tok-b", "expires_at": None, "email": "b@example.com"}))
+    status, body = _rename(port, DEVICE_A, "PC", session=session)
+    assert status == 503 and "계정이 바뀌었어요" in body["error"]["message"]
+    assert FakeApi.renamed == []
+
+
+def test_renaming_a_device_deleted_meanwhile_says_so(sync_server) -> None:
+    port, _, _ = sync_server
+    FakeApi.devices = []
+
+    status, body = _rename(port, DEVICE_A, "PC")
+
+    assert status == 503 and "그새 지워졌어요" in body["error"]["message"]
+
+
+def test_the_device_list_marks_this_pc_by_the_agents_device_id(sync_server, tmp_path) -> None:
+    from goalsync import SyncState
+
+    port, _, _ = sync_server
+    with SyncState(tmp_path / "sync.db") as state:
+        mine = state.device_id()
+    FakeApi.devices = [_device(DEVICE_A, name="회사 PC", reappeared_at="2026-11-06T04:00:00.000Z"), _device(mine, rows=9)]
 
     status, body = call(port, "GET", "/api/devices")
 
     assert status == 200
     assert [(d["device_id"], d["is_this_device"]) for d in body["devices"]] == [(DEVICE_A, False), (mine, True)]
-    assert set(body["devices"][0]) == {"device_id", "last_sent_at", "rows", "is_this_device"}  # 이름 같은 칸이 없다
+    assert body["devices"][0] == {
+        "device_id": DEVICE_A,
+        "kind": "windows",
+        "name": "회사 PC",
+        "first_seen_at": "2026-11-01T00:00:00.000Z",
+        "last_seen_at": "2026-11-06T03:05:00.000Z",
+        "reappeared_at": "2026-11-06T04:00:00.000Z",
+        "last_sent_at": "2026-11-06T03:00:00.000Z",
+        "rows": 3,
+        "is_this_device": False,
+    }
 
 
 def test_no_device_is_marked_as_this_pc_before_the_agent_has_ever_run(sync_server) -> None:
-    from cloud import DeviceInfo
-
     port, _, _ = sync_server
-    FakeApi.devices = [DeviceInfo(DEVICE_A, "t", 1)]
+    FakeApi.devices = [_device(DEVICE_A)]
 
     assert call(port, "GET", "/api/devices")[1]["devices"][0]["is_this_device"] is False
 
@@ -816,12 +899,10 @@ def test_the_device_delete_needs_exactly_one_email_and_session(sync_server, quer
 
 
 def test_this_pc_is_recognized_through_the_shared_goals_db_even_if_the_sync_db_path_differs(sync_server) -> None:
-    from cloud import DeviceInfo
-
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
         store.set_meta("device_id", DEVICE_B)  # 에이전트가 goals.db에 알린 이 PC의 기기 ID(sync.db는 hub가 보는 위치에 없다)
-    FakeApi.devices = [DeviceInfo(DEVICE_B, "t", 1), DeviceInfo(DEVICE_A, "t", 1)]
+    FakeApi.devices = [_device(DEVICE_B), _device(DEVICE_A)]
 
     devices = call(port, "GET", "/api/devices")[1]["devices"]
     refused = call(port, "DELETE", f"/api/devices/{DEVICE_B}?email={EMAIL}&session={_session(port)}")
@@ -1064,7 +1145,6 @@ def test_a_definite_failure_does_not_leave_an_uncertain_mark(sync_server) -> Non
 
 def test_both_known_device_ids_are_treated_as_this_pc(sync_server, tmp_path) -> None:
     """에이전트의 상태 DB를 바꾼 직후에는 goals.db의 옛 ID와 sync.db의 새 ID가 다를 수 있다. 어느 쪽이 현재인지 단정하지 않고 둘 다 지키지 않는다."""
-    from cloud import DeviceInfo
     from goalsync import SyncState
 
     port, goals_db, _ = sync_server
@@ -1072,7 +1152,7 @@ def test_both_known_device_ids_are_treated_as_this_pc(sync_server, tmp_path) -> 
         store.set_meta("device_id", DEVICE_A)  # goals.db에 남은 옛 ID
     with SyncState(tmp_path / "sync.db") as state:
         current = state.device_id()  # 에이전트가 지금 쓰는 새 ID
-    FakeApi.devices = [DeviceInfo(DEVICE_A, "t", 1), DeviceInfo(current, "t", 1), DeviceInfo(DEVICE_B, "t", 1)]
+    FakeApi.devices = [_device(DEVICE_A), _device(current), _device(DEVICE_B)]
 
     marks = {d["device_id"]: d["is_this_device"] for d in call(port, "GET", "/api/devices")[1]["devices"]}
     refused_old = call(port, "DELETE", f"/api/devices/{DEVICE_A}?email={EMAIL}&session={_session(port)}")

@@ -101,6 +101,27 @@ export const nameKey = (name: string): string =>
 
 const isInt = (value: unknown): value is number => Number.isInteger(value);
 
+/**
+ * 사용자가 쓴 이름 칸(목표 이름·기기 이름)의 규칙: NFC, 제어 문자 없음, 앞뒤 공백 없음, 1~maxChars자.
+ * 고쳐 받지 않고 거절한다(앱이 같은 규칙으로 먼저 거른다). 맞으면 null, 아니면 사용자에게 보일 문장.
+ */
+export function nameProblem(name: string, maxChars: number): string | null {
+  if (name !== name.normalize("NFC")) {
+    return "name은 유니코드 NFC여야 합니다.";
+  }
+  if (/\p{C}/u.test(name)) {
+    return "name에 제어 문자를 쓸 수 없습니다.";
+  }
+  if (name !== name.trim()) {
+    return "name의 앞뒤에 공백이 있으면 안 됩니다.";
+  }
+  const length = [...name].length;
+  if (length < 1 || length > maxChars) {
+    return `name은 1~${maxChars}자여야 합니다.`;
+  }
+  return null;
+}
+
 export function parseGoalInput(body: unknown): GoalParse {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { ok: false, message: "본문은 JSON 객체여야 합니다." };
@@ -123,18 +144,9 @@ export function parseGoalInput(body: unknown): GoalParse {
   if (typeof name !== "string") {
     return { ok: false, message: "name은 문자열이어야 합니다." };
   }
-  if (name !== name.normalize("NFC")) {
-    return { ok: false, message: "name은 유니코드 NFC여야 합니다." };
-  }
-  if (/\p{C}/u.test(name)) {
-    return { ok: false, message: "name에 제어 문자를 쓸 수 없습니다." };
-  }
-  if (name !== name.trim()) {
-    return { ok: false, message: "name의 앞뒤에 공백이 있으면 안 됩니다." };
-  }
-  const length = [...name].length;
-  if (length < 1 || length > NAME_MAX_CHARS) {
-    return { ok: false, message: `name은 1~${NAME_MAX_CHARS}자여야 합니다.` };
+  const nameError = nameProblem(name, NAME_MAX_CHARS);
+  if (nameError !== null) {
+    return { ok: false, message: nameError };
   }
   if (!isInt(minutes) || minutes < 1 || minutes > 1440) {
     return {

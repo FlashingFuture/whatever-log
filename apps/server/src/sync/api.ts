@@ -20,15 +20,16 @@ import { type MailDeps, sendTestMail } from "../mail/testMail.ts";
 import { sendWelcome } from "../mail/welcome.ts";
 import { deleteAccount, revokeToken } from "./account.ts";
 import { authenticate } from "./authenticate.ts";
-import { isUuid, parseGoalInput } from "./goalInput.ts";
-import { deleteGoal, listGoals, putGoal } from "./goals.ts";
+import { parseRegisterDevice, parseRenameDevice } from "./deviceInput.ts";
 import {
   deleteDevice,
-  getProgress,
   listDevices,
-  putProgress,
-  removeProgress,
-} from "./progress.ts";
+  registerDevice,
+  renameDevice,
+} from "./devices.ts";
+import { isUuid, parseGoalInput } from "./goalInput.ts";
+import { deleteGoal, listGoals, putGoal } from "./goals.ts";
+import { getProgress, putProgress, removeProgress } from "./progress.ts";
 import {
   parsePutProgress,
   parseRange,
@@ -72,6 +73,7 @@ function mailOrNull(deps: ApiDeps): (MailDeps & { links?: LinkConfig }) | null {
 
 const GOAL_BODY_BYTES = 1024;
 const PROGRESS_BODY_BYTES = 16 * 1024;
+const DEVICE_BODY_BYTES = 512;
 const noContent = () =>
   new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
@@ -235,10 +237,43 @@ const ROUTES: { pattern: RegExp; route: Route }[] = [
   {
     pattern: /^\/devices\/([^/]+)$/,
     route: {
-      methods: ["DELETE"],
-      handle: withUuid(async (_request, id, caller, deps) => {
-        await deleteDevice(deps.db, caller.userId, id);
-        return noContent();
+      methods: ["PUT", "PATCH", "DELETE"],
+      handle: withUuid(async (request, id, caller, deps) => {
+        if (request.method === "DELETE") {
+          await deleteDevice(deps.db, caller.userId, id, deps.now());
+          return noContent();
+        }
+        const read = await readJson(request, DEVICE_BODY_BYTES);
+        if (!read.ok) return read.response;
+        if (request.method === "PUT") {
+          const parsed = parseRegisterDevice(read.body);
+          if (!parsed.ok) {
+            return errorResponse(400, "invalid_request", parsed.message);
+          }
+          const result = await registerDevice(
+            deps.db,
+            caller.userId,
+            id,
+            parsed.kind,
+            deps.now(),
+          );
+          return result.ok
+            ? noContent()
+            : errorResponse(409, result.code, result.message);
+        }
+        const parsed = parseRenameDevice(read.body);
+        if (!parsed.ok) {
+          return errorResponse(400, "invalid_request", parsed.message);
+        }
+        const device = await renameDevice(
+          deps.db,
+          caller.userId,
+          id,
+          parsed.name,
+        );
+        return device
+          ? jsonResponse({ device })
+          : errorResponse(404, "not_found", "없거나 지운 기기입니다.");
       }),
     },
   },

@@ -8,7 +8,7 @@
     #       호스트면 apps/server에서 TOKEN=$(node scripts/dev-token.mjs e2e@example.com)   (자세히: docs/development.md)
     WHATEVER_LOG_E2E_SERVER=http://127.0.0.1:8790 WHATEVER_LOG_E2E_TOKEN=$TOKEN uv run pytest apps/sync/tests/test_e2e_server.py
 
-시험이 만든 목표는 끝에 지운다(서버에는 삭제 표시만 30일 남는다). 이름에 무작위 접미사를 붙여 다른 실행과 겹치지 않는다.
+시험이 만든 목표와 기기는 끝에 지운다(서버에는 삭제 표시만 남는다). 이름에 무작위 접미사를 붙여 다른 실행과 겹치지 않는다.
 """
 
 import os
@@ -33,14 +33,37 @@ pytestmark = pytest.mark.skipif(
 TODAY = datetime.now().astimezone().date()
 
 
+class _RecordingApi(ServerApi):
+    """이 시험이 쓴 기기 ID를 적어 두는 ServerApi — 끝에 그 기기만 지우려고 쓴다(같은 계정의 다른 기기나 다른 실행의 기기는 건드리지 않는다)."""
+
+    def __init__(self, base_url: str, token: str) -> None:
+        super().__init__(base_url, token)
+        self.used_devices: set[str] = set()
+
+    def register_device(self, device_id, kind):
+        self.used_devices.add(device_id)
+        return super().register_device(device_id, kind)
+
+    def put_progress(self, device_id, entries):
+        self.used_devices.add(device_id)
+        return super().put_progress(device_id, entries)
+
+    def remove_progress(self, device_id, keys):
+        self.used_devices.add(device_id)
+        return super().remove_progress(device_id, keys)
+
+
 @pytest.fixture
 def api():
-    client = ServerApi(SERVER, TOKEN)
+    client = _RecordingApi(SERVER, TOKEN)
     yield client
     # 이 시험이 만든 목표를 모두 지운다(다른 목표는 건드리지 않는다).
     for goal in client.list_goals():
         if not goal.deleted and (goal.name or "").startswith("e2e-"):
             client.delete_goal(goal.id)
+    # 시험마다 동기화가 무작위 기기 ID를 새로 만든다. 지우지 않으면 같은 계정으로 되풀이할 때 기기 10대 제한에 걸린다(목표를 지워도 기기는 남는다).
+    for device_id in client.used_devices:
+        client.delete_device(device_id)
 
 
 @pytest.fixture
@@ -275,9 +298,14 @@ def test_devices_are_listed_by_id_and_deleted_on_the_real_server(tmp_path, api, 
 
     assert mine in devices and devices[mine].rows >= 1
     assert devices[mine].last_sent_at.endswith("Z")
+    assert devices[mine].kind == "windows"  # 주기마다 종류를 알린다
+    assert api.rename_device(mine, f"e2e-PC-{suffix}"[:30]).name == f"e2e-PC-{suffix}"[:30]
     api.delete_device(mine)
     assert mine not in {device.device_id for device in api.list_devices()}
     api.delete_device(mine)  # 이미 없어도 성공이다
+    api.register_device(mine, "windows")  # 지운 기기가 다시 동기화하면 이름 없이 "다시 나타남"으로 돌아온다
+    back = {device.device_id: device for device in api.list_devices()}[mine]
+    assert back.reappeared_at is not None and back.name is None
 
 
 OTHER_TOKEN = os.environ.get("WHATEVER_LOG_E2E_TOKEN_OTHER")

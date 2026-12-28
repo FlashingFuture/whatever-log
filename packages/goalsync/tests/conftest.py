@@ -14,6 +14,7 @@ class FakeServer:
     def __init__(self) -> None:
         self.goals: dict[str, RemoteGoal] = {}
         self.progress: dict[tuple[str, str, str], tuple[int, int]] = {}
+        self.devices: dict[str, str] = {}  # 알린 기기 → 종류
         self.calls: list[str] = []
         self.unreachable = False
         self.limit = 20
@@ -124,6 +125,10 @@ class FakeServer:
             self.progress[(entry.goal_id, device_id, entry.day)] = (entry.minutes, entry.target_minutes)
             accepted += 1
         return ProgressResult(accepted, tuple(ignored))
+
+    def register_device(self, device_id: str, kind: str) -> None:
+        self._enter("register_device")
+        self.devices[device_id] = kind
 
     def remove_progress(self, device_id: str, keys) -> int:
         self._enter("remove_progress")

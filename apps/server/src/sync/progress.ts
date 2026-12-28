@@ -1,22 +1,16 @@
 import type { Db } from "../db.ts";
+import { registerDevice } from "./devices.ts";
 import type { ProgressEntry, ProgressKey } from "./progressInput.ts";
-
-/** 사용자당 달성도를 보낼 수 있는 기기 수. 쓰지 않는 기기는 `DELETE /devices/{id}`로 지운다. */
-export const MAX_DEVICES = 10;
 
 export type PutProgressResult =
   | { ok: true; accepted: number; ignoredGoalIds: string[] }
-  | { ok: false; code: "too_many_devices"; message: string };
-
-const tooManyDevices = (): PutProgressResult => ({
-  ok: false,
-  code: "too_many_devices",
-  message: `기기는 ${MAX_DEVICES}대까지 연결할 수 있습니다. 쓰지 않는 기기를 지워 주세요.`,
-});
+  | { ok: false; code: "too_many_devices" | "device_deleted"; message: string };
 
 /**
  * 이 기기의 (목표, 날짜) 줄들을 덮어쓴다. 없거나 삭제된 목표는 저장하지 않고 ignoredGoalIds로 알린다(다른
  * 기기에서 목표를 지운 직후에 흔히 생긴다). 기기마다 자기 줄만 쓰므로 다른 기기와 충돌하지 않는다.
+ * 먼저 기기를 적는다(`registerDevice` — 기기 수 제한도 여기서 본다). 종류를 알리지 않는 옛 앱도 기기 목록에 나오게 하려는 것이다.
+ * 적은 뒤 쓰기 전에 그 기기가 지워졌으면 아무 줄도 쓰지 않고 `device_deleted`로 거절한다(다시 보내면 기기가 다시 나타나며 받는다).
  */
 export async function putProgress(
   db: Db,
@@ -25,21 +19,8 @@ export async function putProgress(
   entries: ProgressEntry[],
   now: Date,
 ): Promise<PutProgressResult> {
-  const known = await db
-    .prepare(
-      "SELECT 1 AS present FROM progress WHERE user_id = ? AND device_id = ? LIMIT 1",
-    )
-    .bind(userId, deviceId)
-    .first();
-  if (!known) {
-    const devices = await db
-      .prepare(
-        "SELECT COUNT(DISTINCT device_id) AS count FROM progress WHERE user_id = ?",
-      )
-      .bind(userId)
-      .first<{ count: number }>();
-    if ((devices?.count ?? 0) >= MAX_DEVICES) return tooManyDevices();
-  }
+  const registered = await registerDevice(db, userId, deviceId, null, now);
+  if (!registered.ok) return registered;
 
   const stamp = now.toISOString();
   const upserts = entries.map((entry) =>
@@ -47,10 +28,8 @@ export async function putProgress(
       .prepare(
         "INSERT INTO progress (user_id, goal_id, device_id, day, minutes, target_minutes, updated_at) " +
           "SELECT ?, id, ?, ?, ?, ?, ? FROM goals WHERE user_id = ? AND id = ? AND deleted_at IS NULL " +
-          // 이미 등록된 기기이거나 아직 자리가 있을 때만 넣는다. 확인과 삽입이 한 문장이라, 두 새 기기가 동시에
-          // 마지막 자리를 노려도 D1이 문장을 차례로 처리하므로 하나만 들어간다.
-          "AND (EXISTS (SELECT 1 FROM progress WHERE user_id = ? AND device_id = ?) " +
-          "OR (SELECT COUNT(DISTINCT device_id) FROM progress WHERE user_id = ?) < ?) " +
+          // 그사이 다른 기기에서 이 기기를 지웠으면 넣지 않는다(지운 기기의 줄이 남지 않게 — 다음 주기에 다시 나타나며 보낸다).
+          "AND EXISTS (SELECT 1 FROM devices WHERE user_id = ? AND id = ? AND deleted_at IS NULL) " +
           "ON CONFLICT(user_id, goal_id, device_id, day) DO UPDATE SET " +
           "minutes = excluded.minutes, target_minutes = excluded.target_minutes, updated_at = excluded.updated_at",
       )
@@ -65,29 +44,25 @@ export async function putProgress(
         entry.goalId,
         userId,
         deviceId,
-        userId,
-        MAX_DEVICES,
       ),
   );
-  const results = await db.batch(upserts);
-  if (!known) {
-    // 미리 본 사이에 다른 기기가 마지막 자리를 차지했다면 위 조건에 막혀 아무 줄도 들어가지 않았다.
-    const registered = await db
-      .prepare(
-        "SELECT 1 AS present FROM progress WHERE user_id = ? AND device_id = ? LIMIT 1",
-      )
-      .bind(userId, deviceId)
-      .first();
-    const live = results.some((result) => result.meta.changes > 0);
-    if (!registered && !live) {
-      const devices = await db
-        .prepare(
-          "SELECT COUNT(DISTINCT device_id) AS count FROM progress WHERE user_id = ?",
-        )
-        .bind(userId)
-        .first<{ count: number }>();
-      if ((devices?.count ?? 0) >= MAX_DEVICES) return tooManyDevices();
-    }
+  // 첫 문장은 "이 기기가 아직 있는가"다(있으면 마지막 동기화 시각을 적어 바뀐 줄이 1이 된다). 줄 쓰기와 한 트랜잭션이라, 기기를 적은 뒤 다른 기기에서
+  // 이 기기를 지웠는지를 줄 쓰기와 같은 시점으로 본다(따로 물으면 그사이 다시 나타난 기기를 살아 있다고 보고 있는 목표를 "없는 목표"로 알린다).
+  const live = db
+    .prepare(
+      "UPDATE devices SET last_seen_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+    )
+    .bind(stamp, userId, deviceId);
+  const [check, ...results] = await db.batch([live, ...upserts]);
+  // 지워졌으면 줄이 하나도 들어가지 않았다. 그것을 "없는 목표"로 알리면 계약(ignored_goal_ids는 없거나 지운 목표)이 틀어지므로 따로 거절한다 —
+  // 에이전트는 이 주기를 실패로 두고 다시 시도하며, 그때 기기가 "다시 나타남"으로 돌아온다.
+  if (check.meta.changes === 0) {
+    return {
+      ok: false,
+      code: "device_deleted",
+      message:
+        "이 기기가 그사이 기기 관리에서 지워졌습니다. 다음 동기화 때 다시 나타납니다.",
+    };
   }
   const ignored = new Set<string>();
   results.forEach((result, index) => {
@@ -168,42 +143,4 @@ export async function getProgress(
     percent: Math.round((row.minutes * 100) / row.target_minutes),
     devices: row.devices,
   }));
-}
-
-export interface DeviceInfo {
-  device_id: string;
-  /** 이 기기가 달성도를 마지막으로 보낸 시각. */
-  last_sent_at: string;
-  /** 서버에 있는 이 기기의 달성 줄(목표·날짜) 수. */
-  rows: number;
-}
-
-/**
- * 달성도를 보낸 기기들(최근에 보낸 순). 기기에는 이름이 없다 — 이름을 받으면 PC 이름 같은 새 개인 정보가 서버에 생기므로,
- * 화면은 기기 ID(무작위 UUID)와 마지막으로 보낸 시각만으로 "이 기기"를 알아본다. 기기는 `DELETE /devices/{id}`로 지운다.
- */
-export async function listDevices(
-  db: Db,
-  userId: number,
-): Promise<DeviceInfo[]> {
-  const { results } = await db
-    .prepare(
-      "SELECT device_id, MAX(updated_at) AS last_sent_at, COUNT(*) AS rows FROM progress " +
-        "WHERE user_id = ? GROUP BY device_id ORDER BY last_sent_at DESC, device_id",
-    )
-    .bind(userId)
-    .all<DeviceInfo>();
-  return results;
-}
-
-/** 기기가 보낸 달성 줄을 모두 지운다(없어도 오류가 아니다). */
-export async function deleteDevice(
-  db: Db,
-  userId: number,
-  deviceId: string,
-): Promise<void> {
-  await db
-    .prepare("DELETE FROM progress WHERE user_id = ? AND device_id = ?")
-    .bind(userId, deviceId)
-    .run();
 }

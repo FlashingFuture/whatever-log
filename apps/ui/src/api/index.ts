@@ -64,6 +64,7 @@ export {
   fetchDevices,
   fetchSyncPlan,
   fetchSyncStatus,
+  renameDevice,
 } from "./sync";
 export type {
   AccountSnapshot,

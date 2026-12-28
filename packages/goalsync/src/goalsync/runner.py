@@ -22,6 +22,8 @@ NORMAL_DAYS = 8  # 오늘 + 지난 7일
 FIRST_DAYS = 30  # 연결한 직후에는 한 달치를 보낸다
 BATCH = 50  # 서버가 한 번에 받는 줄 수
 REMOVABLE_DAYS = 400  # 서버가 지우기 요청에서 받는 날짜 범위(오늘부터 거슬러). 그보다 오래된 줄은 건드리지 않는다
+# 서버에 알리는 이 기기의 종류(docs/server.md "기기"). 이 에이전트는 Windows에서만 돈다 — 다른 종류는 그 앱이 자기 값을 보낸다.
+DEVICE_KIND = "windows"
 
 
 class _GenerationGuard:
@@ -99,6 +101,8 @@ def sync_once(
         _upload_new_goals(guarded, server, report, new_id)
         _push_edits(guarded, server, report)
         _pull(guarded, state, server, report)
+        # 목표를 맞춘 뒤 기기를 알린다(마지막 동기화 시각·종류) — 기기가 10대로 차서 거절돼도 목표 동기화는 이번 주기에 이미 끝났다.
+        server.register_device(state.device_id(), DEVICE_KIND)
         _push_progress(guarded, state, server, recorder_db, today, report)
     except StaleSyncError:
         # 주기가 도는 사이에 계정이 정리되었다(화면에서 계정 삭제 등). 이번 주기의 나머지 결과는 버리고 다음 주기에 새로 시작한다.

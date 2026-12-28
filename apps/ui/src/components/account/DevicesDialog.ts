@@ -1,26 +1,51 @@
 import {
   ApiError,
+  type DeviceList,
   type DeviceRow,
   deleteDevice,
   fetchDevices,
+  renameDevice,
 } from "../../api";
 import {
   canDelete,
-  deleteWarning,
-  deviceLabel,
+  deleteDetail,
+  deviceKindView,
+  deviceMeta,
+  deviceNameValue,
+  deviceTitle,
+  reappearedNote,
   sortDevices,
 } from "../../lib/devices";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
-import { relativeTime } from "../../lib/syncStatus";
 import { createButton } from "../common/Button";
+import { createConfirmScene } from "../common/ConfirmScene";
+import { createForm, createFormHint, createTextInput } from "../common/Form";
+import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
 import styles from "./DevicesDialog.module.css";
 
+/** 창이 hub에 바라는 것. 기본은 진짜 api이고, 모음 화면·시험은 가짜를 넣는다. */
+export interface DevicesApi {
+  fetchDevices: () => Promise<DeviceList>;
+  renameDevice: (
+    deviceId: string,
+    name: string | null,
+    email: string | null,
+    session: string | null,
+  ) => Promise<DeviceRow>;
+  deleteDevice: (
+    deviceId: string,
+    email: string | null,
+    session: string | null,
+  ) => Promise<void>;
+}
+
 export interface DevicesDialogProps {
   /** 로그인이 필요한 상황(만료 등)이라는 응답을 받았다 — 계정 상태를 다시 확인하게 한다. */
   onSignedOut: () => void;
+  api?: DevicesApi;
 }
 
 export interface DevicesDialog {
@@ -28,146 +53,137 @@ export interface DevicesDialog {
   destroy: () => void;
 }
 
-function message(error: unknown): string {
-  return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
-}
+const DEFAULT_API: DevicesApi = { fetchDevices, renameDevice, deleteDevice };
+
+// 목록으로 돌아온 뒤 포커스를 둘 단추(어느 기기의 어느 단추). 장면을 갈아 끼우면 누른 단추가 사라지므로, 돌아온 자리의 짝 단추로 옮겨 준다.
+type Focus = { device: string; role: "rename" | "delete" };
 
 /**
- * "기기 관리" 창: 서버에 달성 기록을 보낸 기기들을 보여 주고, 쓰지 않는 기기의 기록을 지운다(기기는 10대까지라 자리를 비우는 용도다).
+ * "기기 관리" 창: 이 계정으로 동기화하는 기기들을 알아볼 수 있게 보여 주고(종류·이름·마지막 동기화·기록 수·"이 기기"·"다시 나타남"),
+ * 이름을 붙이고, 쓰지 않는 기기를 지운다(기기는 10대까지라 자리를 비우는 용도다). 종류마다 다른 표시는 `lib/devices`의 표 한 곳에 있다.
  *
- * 기기에는 이름이 없다 — 이름을 받으면 PC 이름 같은 새 개인 정보가 서버에 생기므로, 무작위 기기 ID의 앞 6글자와 마지막으로 보낸 시각으로
- * 구분한다. 이 기기의 기록은 에이전트가 곧 다시 보내므로 지울 수 없다. 지우기는 두 번 눌러야 한다(되돌릴 수 없다).
- * 목록·확인 중인 기기·오류는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui.md).
+ * 장면은 목록 → 이름 바꾸기(폼) / 지우기 확인(공통 확인 장면)이다. 이 기기는 에이전트가 곧 다시 알리므로 지울 수 없다.
+ * 목록·오류는 이 창 안의 일시적 상태라 클로저에 둔다(docs/ui.md).
  */
 export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
+  const api = props.api ?? DEFAULT_API;
   const modal = createModal({ label: "기기 관리", onClose: () => {} });
   let devices: DeviceRow[] | null = null;
-  // 목록을 받았을 때의 계정. 지우기 요청에 되돌려 보낸다(그 사이 계정이 바뀌면 hub가 거절한다).
+  // 목록을 받았을 때의 로그인(이메일·로그인 키). 이름 바꾸기·지우기 요청에 되돌려 보낸다(그 사이 로그인이 바뀌면 hub가 거절한다).
   let listEmail: string | null = null;
-  // 목록을 받았을 때의 로그인 키. 이메일이 같거나 없어도 다른 로그인을 가려낸다.
   let listSession: string | null = null;
-  // 지우는 중에 창을 닫았다 다시 열었다. 그 사이 다른 계정으로 바뀌었을 수 있어서, 지우기가 끝나면 목록을 새로 받는다.
-  let reloadAfterBusy = false;
   let failure: string | null = null;
-  let confirming: string | null = null;
-  let busy = false;
+  // 진행 중인 이름 바꾸기·지우기 요청 수. 하나라도 있으면 창을 닫았다 다시 열어도 목록을 새로 받지 않고 지금 장면을 그대로 보인다 — 새로 받으면
+  // 먼저 보낸 요청이 끝났을 때 새 장면을 덮어쓴다. 참·거짓이 아니라 수인 까닭: 지우기가 진행 중일 때 다른 기기 이름을 저장하는 등 요청이
+  // 겹치면, 먼저 끝난 요청이 "진행 중 아님"으로 되돌려 남은 요청이 있는데도 목록을 새로 받게 된다.
+  let writes = 0;
   let loadId = 0;
+  // 장면을 바꿀 때마다 오른다. 요청이 끝났을 때 시작한 장면이 아직 그대로인지 본다 — 그사이 취소·뒤로로 옮겨 간 장면(다른 기기의 이름 입력 등)을
+  // 늦게 끝난 요청이 덮어쓰지 않게(보고서 메일 설정과 같은 방식).
+  let scene = 0;
+  let listScene = -1;
 
-  // 다시 그린 뒤 포커스를 둘 곳. 창 안의 버튼이 교체되면 포커스가 제목으로 빠지므로, 누른 자리의 짝 버튼으로 옮겨 준다.
-  type Focus = { device: string; role: "ask" | "confirm" | "cancel" };
+  function showScene(view: Parameters<typeof modal.show>[0]): void {
+    scene++;
+    modal.show(view);
+  }
 
-  function row(device: DeviceRow, position: number): HTMLLIElement {
+  /** 이름 바꾸기·지우기가 끝났다. 시작한 장면이 그대로면 목록으로 가고, 사용자가 목록으로 먼저 돌아가 있으면 바뀐 목록을 다시 그린다. */
+  function finished(startedScene: number, focus?: Focus): void {
+    if (scene === startedScene || scene === listScene) {
+      showList(scene === startedScene ? focus : undefined);
+    }
+  }
+
+  /** 로그인이 필요하다는 응답이면 계정 상태를 다시 확인하게 하고, 실패는 그대로 올린다(장면이 사유를 보인다). */
+  async function guarded(request: () => Promise<void>): Promise<void> {
+    writes++;
+    try {
+      await request();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        props.onSignedOut();
+      }
+      throw error;
+    } finally {
+      writes--;
+    }
+  }
+
+  function row(device: DeviceRow): HTMLLIElement {
+    const now = new Date();
+    const title = deviceTitle(device);
     const li = document.createElement("li");
     li.className = styles.row;
-    const info = document.createElement("div");
-    info.className = styles.info;
+
+    const head = document.createElement("div");
+    head.className = styles.head;
+    const icon = document.createElement("span");
+    icon.className = styles.icon;
+    icon.append(createIcon(deviceKindView(device.kind).icon, 20));
     const name = document.createElement("span");
     name.className = styles.name;
-    name.textContent = deviceLabel(device, position);
-    const meta = document.createElement("span");
-    meta.className = styles.meta;
-    const when = relativeTime(device.last_sent_at, new Date());
-    meta.textContent = `${when ? `${when} 보냄` : "보낸 시각을 알 수 없음"} · 기록 ${device.rows}줄`;
-    info.append(name, meta);
-    li.append(info);
-
-    if (!canDelete(device)) {
-      li.append(
-        createParagraph(
-          "이 기기의 기록은 동기화 에이전트가 계속 보내서 지울 수 없어요.",
-          styles.note,
-        ),
-      );
-      return li;
+    name.textContent = title;
+    head.append(icon, name);
+    if (device.is_this_device) {
+      const badge = document.createElement("span");
+      badge.className = styles.badge;
+      badge.textContent = "이 기기";
+      head.append(badge);
     }
-    if (confirming === device.device_id) {
-      li.append(createParagraph(deleteWarning(device), styles.warning));
-      const actions = document.createElement("div");
-      actions.className = styles.actions;
+    li.append(head, createParagraph(deviceMeta(device, now), styles.meta));
+
+    const note = reappearedNote(device, now);
+    if (note) {
+      li.append(createParagraph(note, styles.reappeared));
+    }
+
+    const actions = document.createElement("div");
+    actions.className = styles.actions;
+    actions.append(
+      tag(
+        createButton({
+          label: "이름 바꾸기",
+          ariaLabel: `${title} 이름 바꾸기`,
+          onClick: () => showRename(device),
+        }),
+        device.device_id,
+        "rename",
+      ),
+    );
+    if (canDelete(device)) {
       actions.append(
         tag(
           createButton({
-            label: busy ? "지우는 중…" : "기록 지우기",
-            disabled: busy,
-            onClick: () => void remove(device.device_id),
+            label: "지우기",
+            ariaLabel: `${title} 지우기`,
+            variant: "danger",
+            onClick: () => showDelete(device),
           }),
           device.device_id,
-          "confirm",
-        ),
-        tag(
-          createButton({
-            label: "취소",
-            disabled: busy,
-            onClick: () => {
-              confirming = null;
-              // 취소하면 처음의 "지우기" 버튼으로 돌아간다
-              render({ device: device.device_id, role: "ask" });
-            },
-          }),
-          device.device_id,
-          "cancel",
+          "delete",
         ),
       );
-      li.append(actions);
-      return li;
+    } else {
+      actions.append(
+        createParagraph(
+          "이 기기는 동기화 에이전트가 계속 알려서 지울 수 없어요.",
+          styles.note,
+        ),
+      );
     }
-    li.append(
-      tag(
-        createButton({
-          label: "지우기",
-          ariaLabel: `${deviceLabel(device, position)}의 기록 지우기`,
-          disabled: busy,
-          onClick: () => {
-            confirming = device.device_id;
-            failure = null;
-            // 확인을 열면 안전한 쪽(취소)에 포커스를 둔다 — 실수로 Enter를 눌러도 지워지지 않는다
-            render({ device: device.device_id, role: "cancel" });
-          },
-        }),
-        device.device_id,
-        "ask",
-      ),
-    );
+    li.append(actions);
     return li;
   }
 
-  /** 버튼에 "어느 기기의 어느 버튼인지"를 적어 둔다(다시 그린 뒤 포커스를 되돌릴 때 찾는다). */
+  /** 단추에 "어느 기기의 어느 단추인지"를 적어 둔다(목록으로 돌아온 뒤 포커스를 되돌릴 때 찾는다). */
   function tag(button: HTMLButtonElement, device: string, role: Focus["role"]) {
     button.dataset.device = device;
     button.dataset.role = role;
     return button;
   }
 
-  async function remove(deviceId: string): Promise<void> {
-    if (busy) {
-      return;
-    }
-    busy = true;
-    failure = null;
-    render({ device: deviceId, role: "confirm" });
-    let focus: Focus | undefined;
-    try {
-      await deleteDevice(deviceId, listEmail, listSession);
-      confirming = null;
-      devices = (devices ?? []).filter((item) => item.device_id !== deviceId);
-    } catch (error) {
-      failure = message(error);
-      focus = { device: deviceId, role: "confirm" }; // 실패하면 다시 시도할 수 있는 자리에 둔다
-      if (error instanceof ApiError && error.status === 409) {
-        props.onSignedOut();
-      }
-    } finally {
-      busy = false;
-      render(focus);
-    }
-    if (reloadAfterBusy) {
-      reloadAfterBusy = false;
-      await load();
-      render();
-    }
-  }
-
-  function render(focus?: Focus): void {
+  function showList(focus?: Focus): void {
     const content = document.createElement("div");
     content.className = styles.root;
     if (devices === null) {
@@ -177,41 +193,29 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
           : createStatusView({
               state: "error",
               message: failure,
-              onRetry: () => void load().then(() => render()),
+              onRetry: () => void reload(),
             }),
       );
     } else {
       content.append(
         createParagraph(
-          "서버에 달성 기록을 보낸 기기들이에요. 기기는 이름 없이 무작위 번호로만 구분해요(PC 이름을 서버로 보내지 않으려는 거예요). 쓰지 않는 기기의 기록을 지우면 자리가 비어요(10대까지).",
+          "이 계정으로 동기화하는 기기들이에요. 붙인 이름은 서버에 저장돼 다른 PC에서도 보여요. 쓰지 않는 기기를 지우면 자리가 비어요(10대까지).",
           styles.intro,
         ),
       );
       if (devices.length === 0) {
         content.append(
-          createParagraph("아직 달성 기록을 보낸 기기가 없어요.", styles.empty),
+          createParagraph("아직 동기화한 기기가 없어요.", styles.empty),
         );
       } else {
         const list = document.createElement("ul");
         list.className = styles.list;
-        let other = 0;
-        list.append(
-          ...sortDevices(devices).map((device) => {
-            if (!device.is_this_device) {
-              other += 1;
-            }
-            return row(device, other);
-          }),
-        );
+        list.append(...sortDevices(devices).map(row));
         content.append(list);
       }
-      if (failure) {
-        const alert = createParagraph(failure, styles.error);
-        alert.setAttribute("role", "alert");
-        content.append(alert);
-      }
     }
-    modal.show({ title: "기기 관리", content });
+    showScene({ title: "기기 관리", content });
+    listScene = scene;
     if (focus) {
       modal.body
         .querySelector<HTMLElement>(
@@ -221,45 +225,107 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     }
   }
 
-  /** 목록을 불러온다. 가장 최근 호출의 응답만 반영한다. */
-  async function load(): Promise<void> {
+  function showRename(device: DeviceRow): void {
+    const focus: Focus = { device: device.device_id, role: "rename" };
+    const back = () => showList(focus);
+    const kit = createForm("device-name");
+    const input = createTextInput(device.name ?? "");
+    input.maxLength = 60; // 규칙(30자)은 hub·서버가 본다 — 붙여 넣은 긴 글이 칸을 넘치지 않을 만큼만 막는다
+    kit.form.append(
+      kit.field("name", "기기 이름", input),
+      createFormHint(
+        `비워 두면 "${deviceTitle({ ...device, name: null })}"처럼 종류로 불러요. 이름은 서버에 저장돼 다른 PC에서도 보여요.`,
+      ),
+      kit.actions("저장", back),
+    );
+    kit.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const startedScene = scene;
+      kit.submit(() =>
+        guarded(async () => {
+          const saved = await api.renameDevice(
+            device.device_id,
+            deviceNameValue(input.value),
+            listEmail,
+            listSession,
+          );
+          devices = (devices ?? []).map((item) =>
+            item.device_id === saved.device_id ? saved : item,
+          );
+          finished(startedScene, focus);
+        }),
+      );
+    });
+    showScene({ title: "기기 이름", content: kit.form, onBack: back });
+    input.focus({ preventScroll: true });
+  }
+
+  function showDelete(device: DeviceRow): void {
+    const startedScene = scene + 1; // 아래 showScene이 이 장면의 번호를 이 값으로 올린다
+    const content = createConfirmScene({
+      question: `"${deviceTitle(device)}" 기기를 지울까요?`,
+      detail: deleteDetail(device),
+      confirmLabel: "지우기",
+      onConfirm: () =>
+        guarded(() =>
+          api.deleteDevice(device.device_id, listEmail, listSession),
+        ),
+      onDone: () => {
+        devices = (devices ?? []).filter(
+          (item) => item.device_id !== device.device_id,
+        );
+        finished(startedScene);
+      },
+      onCancel: () => showList({ device: device.device_id, role: "delete" }),
+    });
+    showScene({
+      title: "기기 지우기",
+      content,
+      onBack: () => showList({ device: device.device_id, role: "delete" }),
+    });
+  }
+
+  /** 목록을 불러온다. 가장 최근 호출의 응답만 반영하고, 이 호출의 응답을 반영했는지 돌려준다. */
+  async function load(): Promise<boolean> {
     const id = ++loadId;
     failure = null;
     try {
-      const loaded = await fetchDevices();
-      if (id === loadId) {
-        devices = loaded.devices;
-        listEmail = loaded.email;
-        listSession = loaded.session;
-        confirming = null;
-      }
+      const loaded = await api.fetchDevices();
+      if (id !== loadId) return false;
+      devices = loaded.devices;
+      listEmail = loaded.email;
+      listSession = loaded.session;
     } catch (error) {
-      if (id === loadId) {
-        devices = null;
-        // 목록을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다(지우기 실패는 아래 message).
-        failure = errorText(error, HUB_UNREACHABLE_TEXT);
-        if (error instanceof ApiError && error.status === 409) {
-          props.onSignedOut();
-        }
+      if (id !== loadId) return false;
+      devices = null;
+      // 목록을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다.
+      failure = errorText(error, HUB_UNREACHABLE_TEXT);
+      if (error instanceof ApiError && error.status === 409) {
+        props.onSignedOut();
       }
+    }
+    return true;
+  }
+
+  /** "불러오는 중"을 먼저 보이고(다시 시도를 눌러도 바로 바뀐다) 목록을 새로 받는다. */
+  async function reload(): Promise<void> {
+    devices = null;
+    failure = null;
+    showList();
+    // 늦게 온 이전 응답은 그리지 않는다 — 그사이 최신 목록에서 연 장면(이름 입력 등)을 덮어쓰게 된다. 최신 호출이 끝나며 그린다.
+    if (await load()) {
+      showList();
     }
   }
 
   return {
     async open() {
-      // 지우는 중에 창을 닫았다 다시 연 경우: 목록을 새로 받지 않고 진행 중인 화면을 그대로 보여 준다. 새로 받으면 처리 중 표시가
-      // 사라져 다른 기기를 또 지울 수 있고, 먼저 보낸 삭제가 끝났을 때 새 화면의 상태를 덮어쓰게 된다.
-      if (busy) {
-        reloadAfterBusy = true;
-        render();
+      if (writes > 0) {
         modal.open();
         return;
       }
-      devices = null;
-      render(); // "불러오는 중…"을 먼저 보여 준다
       modal.open();
-      await load();
-      render();
+      await reload();
     },
     destroy: () => modal.destroy(),
   };

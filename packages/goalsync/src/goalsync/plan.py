@@ -47,6 +47,10 @@ class ServerPort(Protocol):
         """이 기기가 보냈던 (목표 id, 날짜) 줄들을 지운다."""
         ...
 
+    def register_device(self, device_id: str, kind: str) -> None:
+        """이 기기가 동기화한다고 알린다(마지막 동기화 시각·종류)."""
+        ...
+
     def delete_goal(self, goal_id: str) -> bool:
         """목표를 삭제한다(이미 없으면 False)."""
         ...

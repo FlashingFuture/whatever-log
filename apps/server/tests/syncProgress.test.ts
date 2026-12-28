@@ -428,7 +428,7 @@ test("조회는 내 데이터만 준다", async () => {
   );
 });
 
-test("서버에 저장되는 칸에는 프로세스·사이트·기기 이름이 없다", async () => {
+test("서버에 저장되는 칸에는 프로세스·사이트가 없고, 기기는 정해 둔 칸뿐이다", async () => {
   const { sqlite } = await withGoal();
 
   const columns = (table: string) =>
@@ -460,44 +460,17 @@ test("서버에 저장되는 칸에는 프로세스·사이트·기기 이름이
     "start_date",
     "end_date",
   ]);
-});
-
-test("기기 수 제한은 확인과 삽입이 한 문장이라, 확인한 뒤 자리가 찬 경우에도 넘지 않는다", async () => {
-  const { call, token, goalId, deps, sqlite } = await withGoal();
-  for (let n = 0; n < 9; n += 1) {
-    await call("PUT", "/progress", {
-      token,
-      body: { device_id: uuid(), entries: [entry(goalId)] },
-    });
-  }
-  const real = deps.db;
-  deps.db = {
-    prepare: (sql: string) => real.prepare(sql),
-    async batch(statements) {
-      // 이 요청이 "9대 → 자리가 있다"고 확인한 뒤, 다른 새 기기가 마지막 자리를 먼저 차지한 상황
-      sqlite.exec(
-        `INSERT INTO progress (user_id, goal_id, device_id, day, minutes, target_minutes, updated_at)
-         SELECT user_id, goal_id, '${uuid()}', day, 1, 120, 't' FROM progress LIMIT 1`,
-      );
-      return real.batch(statements);
-    },
-  };
-
-  const late = await call("PUT", "/progress", {
-    token,
-    body: { device_id: uuid(), entries: [entry(goalId)] },
-  });
-
-  assert.equal(late.status, 409);
-  assert.equal(late.json.error.code, "too_many_devices");
-  assert.equal(
-    (
-      sqlite
-        .prepare("SELECT COUNT(DISTINCT device_id) AS n FROM progress")
-        .get() as { n: number }
-    ).n,
-    10,
-  );
+  // 기기: 무작위 ID·종류·사용자가 붙인 이름·시각뿐이다(PC 이름·하드웨어 값은 없다 — docs/data-handling.md).
+  assert.deepEqual(columns("devices"), [
+    "user_id",
+    "id",
+    "kind",
+    "name",
+    "first_seen_at",
+    "last_seen_at",
+    "deleted_at",
+    "reappeared_at",
+  ]);
 });
 
 test("같은 시각에 서로 다른 목표량을 올려도 기기 ID가 큰 쪽으로 정해져 조회마다 같다", async () => {
@@ -526,57 +499,4 @@ test("같은 시각에 서로 다른 목표량을 올려도 기기 ID가 큰 쪽
     assert.equal(row.target_minutes, 100);
     assert.equal(row.minutes, 20);
   }
-});
-
-test("기기 목록은 기기 ID·마지막으로 보낸 시각·줄 수만 담고, 최근에 보낸 기기가 먼저다", async () => {
-  const { call, token, goalId, clock } = await withGoal();
-  const first = uuid();
-  const second = uuid();
-  await call("PUT", "/progress", {
-    token,
-    body: {
-      device_id: first,
-      entries: [entry(goalId), entry(goalId, { day: "2026-11-04" })],
-    },
-  });
-  clock.now = new Date(clock.now.getTime() + 60_000);
-  await call("PUT", "/progress", {
-    token,
-    body: { device_id: second, entries: [entry(goalId)] },
-  });
-
-  const listed = await call("GET", "/devices", { token });
-
-  assert.equal(listed.status, 200);
-  assert.deepEqual(listed.json.devices, [
-    { device_id: second, last_sent_at: "2026-11-06T03:01:00.000Z", rows: 1 },
-    { device_id: first, last_sent_at: "2026-11-06T03:00:00.000Z", rows: 2 },
-  ]);
-  assert.equal(listed.response.headers.get("Cache-Control"), "no-store");
-});
-
-test("기기 목록은 내 기기만 보여 주고, 지운 기기는 목록에서 사라진다", async () => {
-  const { call, token, goalId, signIn } = await withGoal();
-  const mine = uuid();
-  await call("PUT", "/progress", {
-    token,
-    body: { device_id: mine, entries: [entry(goalId)] },
-  });
-  const other = await signIn("sub-o", "o@example.com");
-
-  assert.deepEqual(
-    (await call("GET", "/devices", { token: other })).json.devices,
-    [],
-  );
-  await call("DELETE", `/devices/${mine}`, { token });
-  assert.deepEqual((await call("GET", "/devices", { token })).json.devices, []);
-});
-
-test("기기 목록은 토큰이 있어야 하고 GET만 받는다", async () => {
-  const { call } = setup();
-
-  assert.equal((await call("GET", "/devices")).status, 401);
-  const wrong = await call("POST", "/devices");
-  assert.equal(wrong.status, 405);
-  assert.equal(wrong.response.headers.get("Allow"), "GET");
 });

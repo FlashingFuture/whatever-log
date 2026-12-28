@@ -2,6 +2,7 @@ import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client.ts";
 import type {
   DeleteAccountResult,
   DeviceList,
+  DeviceRow,
   SyncPlan,
   SyncResult,
   SyncStatus,
@@ -40,9 +41,27 @@ export function fetchSyncStatus(): Promise<SyncStatus> {
   return getJson("/api/sync/status", SHORT_REQUEST_TIMEOUT_MS);
 }
 
-/** 달성도를 보낸 기기들(서버에서 받는다)과, 목록을 받은 계정. */
+/** 동기화하는 기기들(서버에서 받는다)과, 목록을 받은 계정. */
 export function fetchDevices(): Promise<DeviceList> {
   return getJson("/api/devices", SYNC_TIMEOUT_MS);
+}
+
+/**
+ * 기기 이름을 서버에 저장한다(null이면 지운다 — 종류로 부른다). 이름은 다른 PC에서도 보인다. email·session은 목록을 받았을 때의 로그인이고,
+ * 지금 로그인과 다르면 hub가 거절한다(지우기와 같은 규칙). 바뀐 기기 한 줄을 돌려준다.
+ */
+export function renameDevice(
+  deviceId: string,
+  name: string | null,
+  email: string | null,
+  session: string | null,
+): Promise<DeviceRow> {
+  return sendJson(
+    "PUT",
+    `/api/devices/${encodeURIComponent(deviceId)}/name`,
+    { name, email, session },
+    SYNC_TIMEOUT_MS,
+  );
 }
 
 /**

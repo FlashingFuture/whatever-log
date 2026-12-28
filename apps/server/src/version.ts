@@ -6,5 +6,6 @@
  * 1: 로그인, 목표·달성도 동기화, 기기, 계정 삭제, 시험 메일
  * 2: 목표 기간(`start_date`·`end_date`), `POST /progress/remove`
  * 3: 보고서 메일 구독(`GET·PUT·PATCH·DELETE /mail/subscription`) — 앱(hub)이 쓰기 시작했다
+ * 4: 기기 알리기·이름(`PUT·PATCH /devices/{id}`), 기기 목록의 종류·이름·마지막 동기화·다시 나타남 칸
  */
-export const API_VERSION = 3;
+export const API_VERSION = 4;

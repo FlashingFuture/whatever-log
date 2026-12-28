@@ -280,27 +280,60 @@ def test_get_progress_parses_days_and_sends_the_range(serve) -> None:
     assert server.requests[0]["path"] == "/progress?from=2026-11-01&to=2026-11-06"
 
 
-def test_list_devices_parses_ids_times_and_row_counts_and_nothing_else(serve) -> None:
+_DEVICE = {
+    "device_id": "d-1",
+    "kind": "windows",
+    "name": "회사 PC",
+    "first_seen_at": "2026-11-01T00:00:00.000Z",
+    "last_seen_at": "2026-11-06T03:05:00.000Z",
+    "reappeared_at": None,
+    "last_sent_at": "2026-11-06T03:01:00.000Z",
+    "rows": 4,
+}
+
+
+def test_list_devices_parses_every_field_of_a_device(serve) -> None:
     from cloud import DeviceInfo
 
-    server = serve(
-        200,
-        {"devices": [{"device_id": "d-1", "last_sent_at": "2026-11-06T03:01:00.000Z", "rows": 4}]},
-    )
+    server = serve(200, {"devices": [_DEVICE, {**_DEVICE, "device_id": "d-2", "kind": None, "name": None, "reappeared_at": "t"}]})
 
-    assert ServerApi(server.url, TOKEN).list_devices() == [DeviceInfo("d-1", "2026-11-06T03:01:00.000Z", 4)]
+    assert ServerApi(server.url, TOKEN).list_devices() == [
+        DeviceInfo("d-1", "windows", "회사 PC", "2026-11-01T00:00:00.000Z", "2026-11-06T03:05:00.000Z", None, "2026-11-06T03:01:00.000Z", 4),
+        DeviceInfo("d-2", None, None, "2026-11-01T00:00:00.000Z", "2026-11-06T03:05:00.000Z", "t", "2026-11-06T03:01:00.000Z", 4),
+    ]
     assert server.requests[0]["method"] == "GET" and server.requests[0]["path"] == "/devices"
 
 
 @pytest.mark.parametrize(
     "body",
-    [{"devices": [{"device_id": "d", "last_sent_at": "t", "rows": "4"}]}, {"devices": [{"device_id": "d"}]}, {"devices": 5}, {}],
+    [
+        {"devices": [{**_DEVICE, "rows": "4"}]},
+        {"devices": [{**_DEVICE, "name": 3}]},
+        {"devices": [{**_DEVICE, "last_seen_at": None}]},
+        {"devices": [{"device_id": "d"}]},
+        {"devices": 5},
+        {},
+    ],
 )
 def test_a_device_list_with_the_wrong_shape_is_rejected(serve, body) -> None:
     with pytest.raises(ServerError) as raised:
         ServerApi(serve(200, body).url, TOKEN).list_devices()
 
     assert raised.value.code == "bad_response"
+
+
+def test_register_and_rename_device_send_only_the_kind_and_the_name(serve) -> None:
+    server = serve(200, {"device": {**_DEVICE, "name": "집 PC"}})
+    api = ServerApi(server.url, TOKEN)
+
+    api.register_device("d-1", "windows")
+    renamed = api.rename_device("d-1", "집 PC")
+
+    assert renamed.name == "집 PC"
+    assert [(r["method"], r["path"], r["body"]) for r in server.requests] == [
+        ("PUT", "/devices/d-1", {"kind": "windows"}),
+        ("PATCH", "/devices/d-1", {"name": "집 PC"}),
+    ]
 
 
 def test_delete_device_and_delete_account_use_the_right_verbs_and_paths(serve) -> None:
