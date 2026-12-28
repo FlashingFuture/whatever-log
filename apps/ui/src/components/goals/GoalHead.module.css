@@ -1,0 +1,22 @@
+/* 목표 화면의 위쪽: 맨 위 제목(목표 이름과 설명), 구간 이동 줄의 왼쪽 조각(캐러셀, 목표 도구, 구역 탭). */
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+}
+.meta {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-muted);
+}
+.head {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--size-period-row);
+}
+.tools {
+  display: flex;
+  gap: var(--space-1);
+}

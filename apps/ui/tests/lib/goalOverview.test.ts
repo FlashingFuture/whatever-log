@@ -6,6 +6,7 @@ import {
   goalProcessRows,
   goalSiteRows,
   goalTargets,
+  inBrowserOrder,
 } from "../../src/lib/goalOverview.ts";
 
 const usage = (process: string, active: number) => ({
@@ -160,4 +161,17 @@ test("연결한 사이트의 대소문자만 다른 중복은 한 번만 담는�
     { browser: "chrome.exe", domain: "a.com" },
   ]);
   assert.deepEqual([...grouped], [["chrome.exe", ["A.com"]]]);
+});
+
+test("브라우저마다 받은 사이트 줄은 끝난 순서와 상관없이 연결한 브라우저 순서로 놓는다(같은 브라우저 안은 받은 순서)", () => {
+  const rows = [
+    { browser: "msedge.exe", domain: "c.com" },
+    { browser: "chrome.exe", domain: "a.com" },
+    { browser: "msedge.exe", domain: "d.com" },
+    { browser: "chrome.exe", domain: "b.com" },
+  ];
+  assert.deepEqual(
+    inBrowserOrder(rows, ["chrome.exe", "msedge.exe"]).map((row) => row.domain),
+    ["a.com", "b.com", "c.com", "d.com"],
+  );
 });

@@ -4,7 +4,12 @@ import { createAlertForm } from "../../components/goals/AlertForm";
 import { createGoalAlertsSummary } from "../../components/goals/GoalAlertsSummary";
 import { createGoalCarousel } from "../../components/goals/GoalCarousel";
 import { createGoalForm } from "../../components/goals/GoalForm";
+import { createGoalHead } from "../../components/goals/GoalHead";
 import { createGoalList } from "../../components/goals/GoalList";
+import {
+  createGoalOverview,
+  type OverviewData,
+} from "../../components/goals/GoalOverview";
 import { createGoalProcesses } from "../../components/goals/GoalProcesses";
 import { createPeriodField } from "../../components/goals/PeriodField";
 import { createScheduleForm } from "../../components/goals/ScheduleForm";
@@ -16,8 +21,11 @@ import {
   goal,
   NO_ALERTS,
   noop,
+  PROGRESS,
   pretendSave,
+  SITES,
   SPLIT,
+  USAGE,
 } from "../fixtures";
 import { sized } from "../parts";
 import type { CatalogEntry } from "../types";
@@ -39,6 +47,38 @@ function rule(
     enabled: fields.enabled ?? true,
   };
 }
+
+/** 목표 화면의 목표 줄과 제목을 한 덩어리로(화면에서는 제목이 위, 목표 줄이 구간 이동 줄 왼쪽에 있다). */
+function goalHead(selectedId: number | null) {
+  const head = createGoalHead({
+    onSelect: noop,
+    onCreate: noop,
+    onEdit: noop,
+    onDelete: noop,
+    onPart: noop,
+  });
+  head.update({ goals: GOALS, selectedId, missing: false, part: "overview" });
+  const box = document.createElement("div");
+  box.append(head.header, head.row);
+  return box;
+}
+
+/** 목표 화면의 현황이 받는 자료(오늘, 보고서 자리 없음). */
+const OVERVIEW: OverviewData = {
+  goals: GOALS,
+  usage: USAGE,
+  progress: PROGRESS,
+  totals: null,
+  todayAlerts: NO_ALERTS,
+  launchable: LAUNCHABLE,
+  report: null,
+};
+
+const OVERVIEW_ACTIONS = {
+  onOpenGoalAlerts: noop,
+  onAddAlert: noop,
+  onShowLinks: noop,
+};
 
 export const GOAL_ENTRIES: CatalogEntry[] = [
   {
@@ -176,6 +216,48 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
           carousel.update({ goals: GOALS, selectedId: 1 });
           return sized("16rem", carousel.element);
         },
+      },
+    ],
+  },
+  {
+    id: "goal-head",
+    title: "목표 화면의 제목과 목표 줄 (GoalHead)",
+    states: [
+      { name: "목표 전체", render: () => sized("40rem", goalHead(null)) },
+      { name: "목표 하나(현황)", render: () => sized("40rem", goalHead(1)) },
+    ],
+  },
+  {
+    id: "goal-overview",
+    title: "목표 하나의 현황 (GoalOverview)",
+    states: [
+      {
+        name: "프로세스·사이트, 한 브라우저는 못 받음",
+        wide: true,
+        render: () =>
+          createGoalOverview(
+            OVERVIEW,
+            GOALS[0],
+            {
+              rows: SITES.by_site
+                .slice(0, 1)
+                .map((row) => ({ ...row, browser: "chrome.exe" })),
+              failed: ["msedge.exe"],
+            },
+            OVERVIEW_ACTIONS,
+          ),
+      },
+      {
+        name: "연결한 것 없음",
+        wide: true,
+        render: () =>
+          createGoalOverview(
+            // 진행 자료는 첫 목표 것뿐이라 빼고 그린다(다른 목표의 숫자가 보이지 않게).
+            { ...OVERVIEW, progress: null },
+            GOALS[1],
+            { rows: [], failed: [] },
+            OVERVIEW_ACTIONS,
+          ),
       },
     ],
   },
