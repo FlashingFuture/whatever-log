@@ -100,6 +100,10 @@ Cloudflare Workers + D1(무료 플랜). 로그인(토큰 발급), 목표 동기�
 되돌리기: 코드는 Cloudflare에서 이전 Worker로(규칙 1 덕에 새 DB에서 돈다). DB는 앞으로만 가고, 데이터 사고는 D1 Time Travel(최근 30일)이 마지막 수단이다.
 **API 번호가 바뀐 배포는 그 앞 Worker로 되돌리지 않고 고쳐서 앞으로 배포한다** — 이미 설치된 새 앱이 새 주소에 기대고(예: API 4의 기기 알리기·이름),
 옛 Worker는 새 표를 모르고 써서 둘이 어긋난다(예: 기기를 지운 뒤 옛 Worker가 받은 달성 줄은 목록에 없는 기기의 줄로 남는다).
+같은 어긋남이 마이그레이션 적용과 Worker 배포 사이에도 생긴다(새 표에 옛 Worker가 쓴다). 그래서:
+- **마이그레이션 뒤 배포 단계가 실패하면 바로 다시 실행한다.** 다시 실행해도 이미 적용된 마이그레이션은 건너뛰므로 그사이 어긋남은 메워지지 않는다.
+- **그 틈이 길었다면 다음 서버 배포에 메우는 마이그레이션을 더한다**(예: 0008의 기기 옮기기를 `ON CONFLICT DO NOTHING`으로 다시). 운영이 모두 새
+  Worker가 된 뒤에 적용되므로 한 번이면 된다. 틈 동안 옛 Worker로 지운 기기는 지운 표시가 없어 되살아난 채로 남고, 사용자가 다시 지워야 한다.
 운영 비밀(`GOOGLE_CLIENT_SECRET`·`RESEND_API_KEY`·`MAIL_LINK_SECRET`·`RESEND_WEBHOOK_SECRET`)은 `wrangler secret put`으로 Cloudflare에만 둔다.
 
 ## 로컬 시험
