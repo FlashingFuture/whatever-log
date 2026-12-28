@@ -328,9 +328,7 @@ test("닫았다 다시 연 뒤 앞서 연 목록 요청이 늦게 와도, 그사
   await expect(
     reopened.getByRole("heading", { name: "기기 이름" }),
   ).toBeVisible();
-  await expect(reopened.getByLabel("기기 이름")).toHaveValue(
-    "아직 저장 안 함",
-  );
+  await expect(reopened.getByLabel("기기 이름")).toHaveValue("아직 저장 안 함");
 });
 
 test("목록을 받지 못하면 사유와 다시 시도를 보이고, 다시 시도하면 불러오는 중을 거쳐 목록을 보인다", async ({
