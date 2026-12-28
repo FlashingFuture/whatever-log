@@ -283,6 +283,46 @@ test("지우는 중에 목록으로 돌아가 다른 기기의 이름을 고치�
   await expect(dialog).not.toContainText("회사 노트북");
 });
 
+test("이름을 저장하는 중에 취소하고 다른 기기의 이름을 고치면, 저장이 끝나도 그 입력을 덮지 않는다", async ({
+  page,
+}) => {
+  const hub = await open(page, signedIn());
+  const dialog = await openDevices(page);
+  const saving = holdable();
+  await page.route(
+    (url) => url.pathname === `/api/devices/${LAPTOP}/name`,
+    async (route) => {
+      await saving.held;
+      await route.fallback();
+    },
+  );
+
+  await dialog.getByRole("button", { name: "회사 노트북 이름 바꾸기" }).click();
+  await dialog.getByLabel("기기 이름").fill("집 노트북");
+  await dialog.getByRole("button", { name: "저장" }).click();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await dialog
+    .getByRole("button", { name: "Windows PC c4d9e2 이름 바꾸기" })
+    .click();
+  await dialog.getByLabel("기기 이름").fill("아직 저장 안 함");
+
+  const finished = page.waitForEvent(
+    "requestfinished",
+    (request) => request.method() === "PUT",
+  );
+  saving.release();
+  await finished;
+  await settle(page);
+
+  await expect(dialog.getByLabel("기기 이름")).toHaveValue("아직 저장 안 함");
+  // 저장은 끝났다 — 목록으로 돌아가면 새 이름으로 보인다.
+  expect(hub.state.devices?.find((d) => d.device_id === LAPTOP)?.name).toBe(
+    "집 노트북",
+  );
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog).toContainText("집 노트북");
+});
+
 test("닫았다 다시 연 뒤 앞서 연 목록 요청이 늦게 와도, 그사이 연 이름 바꾸기를 덮지 않는다", async ({
   page,
 }) => {

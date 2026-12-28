@@ -33,20 +33,37 @@ pytestmark = pytest.mark.skipif(
 TODAY = datetime.now().astimezone().date()
 
 
+class _RecordingApi(ServerApi):
+    """이 시험이 쓴 기기 ID를 적어 두는 ServerApi — 끝에 그 기기만 지우려고 쓴다(같은 계정의 다른 기기나 다른 실행의 기기는 건드리지 않는다)."""
+
+    def __init__(self, base_url: str, token: str) -> None:
+        super().__init__(base_url, token)
+        self.used_devices: set[str] = set()
+
+    def register_device(self, device_id, kind):
+        self.used_devices.add(device_id)
+        return super().register_device(device_id, kind)
+
+    def put_progress(self, device_id, entries):
+        self.used_devices.add(device_id)
+        return super().put_progress(device_id, entries)
+
+    def remove_progress(self, device_id, keys):
+        self.used_devices.add(device_id)
+        return super().remove_progress(device_id, keys)
+
+
 @pytest.fixture
 def api():
-    client = ServerApi(SERVER, TOKEN)
-    # 시험마다 동기화가 무작위 기기 ID를 새로 만든다. 지우지 않으면 같은 계정으로 되풀이할 때 기기 10대 제한에 걸린다 —
-    # 시작할 때 있던 기기를 기억해 두고 그 뒤에 생긴 기기를 끝에 지운다(목표를 지워도 기기는 남는다).
-    devices_before = {device.device_id for device in client.list_devices()}
+    client = _RecordingApi(SERVER, TOKEN)
     yield client
     # 이 시험이 만든 목표를 모두 지운다(다른 목표는 건드리지 않는다).
     for goal in client.list_goals():
         if not goal.deleted and (goal.name or "").startswith("e2e-"):
             client.delete_goal(goal.id)
-    for device in client.list_devices():
-        if device.device_id not in devices_before:
-            client.delete_device(device.device_id)
+    # 시험마다 동기화가 무작위 기기 ID를 새로 만든다. 지우지 않으면 같은 계정으로 되풀이할 때 기기 10대 제한에 걸린다(목표를 지워도 기기는 남는다).
+    for device_id in client.used_devices:
+        client.delete_device(device_id)
 
 
 @pytest.fixture

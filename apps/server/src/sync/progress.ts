@@ -1,5 +1,5 @@
 import type { Db } from "../db.ts";
-import { isLiveDevice, registerDevice } from "./devices.ts";
+import { registerDevice } from "./devices.ts";
 import type { ProgressEntry, ProgressKey } from "./progressInput.ts";
 
 export type PutProgressResult =
@@ -46,13 +46,17 @@ export async function putProgress(
         deviceId,
       ),
   );
-  const results = await db.batch(upserts);
-  // 기기를 적은 뒤 쓰기 전에 다른 기기에서 이 기기를 지웠으면 줄이 하나도 들어가지 않는다. 그것을 "없는 목표"로 알리면 계약(ignored_goal_ids는
-  // 없거나 지운 목표)이 틀어지므로 따로 거절한다 — 에이전트는 이 주기를 실패로 두고 다시 시도하며, 그때 기기가 "다시 나타남"으로 돌아온다.
-  if (
-    results.some((result) => result.meta.changes === 0) &&
-    !(await isLiveDevice(db, userId, deviceId))
-  ) {
+  // 첫 문장은 "이 기기가 아직 있는가"다(있으면 마지막 동기화 시각을 적어 바뀐 줄이 1이 된다). 줄 쓰기와 한 트랜잭션이라, 기기를 적은 뒤 다른 기기에서
+  // 이 기기를 지웠는지를 줄 쓰기와 같은 시점으로 본다(따로 물으면 그사이 다시 나타난 기기를 살아 있다고 보고 있는 목표를 "없는 목표"로 알린다).
+  const live = db
+    .prepare(
+      "UPDATE devices SET last_seen_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+    )
+    .bind(stamp, userId, deviceId);
+  const [check, ...results] = await db.batch([live, ...upserts]);
+  // 지워졌으면 줄이 하나도 들어가지 않았다. 그것을 "없는 목표"로 알리면 계약(ignored_goal_ids는 없거나 지운 목표)이 틀어지므로 따로 거절한다 —
+  // 에이전트는 이 주기를 실패로 두고 다시 시도하며, 그때 기기가 "다시 나타남"으로 돌아온다.
+  if (check.meta.changes === 0) {
     return {
       ok: false,
       code: "device_deleted",

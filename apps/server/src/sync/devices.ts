@@ -3,6 +3,13 @@ import type { Db } from "../db.ts";
 /** 사용자당 동기화할 수 있는 기기 수. 쓰지 않는 기기는 `DELETE /devices/{id}`로 지운다. */
 export const MAX_DEVICES = 10;
 
+/** 기기 알리기에서 "있는가 → 넣기"를 되풀이하는 횟수(겹친 요청 때문에 넣지 못한 경우를 가리려고 — 끝없이 돌지 않게). */
+const REGISTER_ATTEMPTS = 3;
+
+/** 사용자마다 남겨 두는 지운 기기 줄 수. 그보다 오래 전에 지운 기기는 줄째 지운다(다시 동기화하면 "다시 나타남" 대신 새 기기로 보인다) —
+ * 지운 기기는 기기 수 제한에 들지 않아, 무작위 ID를 알리고 지우기를 되풀이하면 끝없이 쌓이기 때문이다. */
+const KEPT_DELETED_DEVICES = 20;
+
 /** 기기 이름의 최대 글자 수(사용자가 붙인다 — 목표 이름과 같은 규칙으로 받는다). */
 export const DEVICE_NAME_MAX_CHARS = 30;
 
@@ -35,39 +42,27 @@ export async function registerDevice(
       )
       .bind(stamp, kind, userId, deviceId)
       .run();
-  if ((await refresh()).meta.changes > 0) return { ok: true };
-  // 처음 보는 기기이거나 지운 기기. 자리 확인과 쓰기가 한 문장이라, 두 기기가 동시에 마지막 자리를 노려도 D1이 문장을 차례로 처리하므로 하나만 들어간다.
-  const added = await db
-    .prepare(
-      "INSERT INTO devices (user_id, id, kind, first_seen_at, last_seen_at) " +
-        "SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM devices WHERE user_id = ? AND deleted_at IS NULL) < ? " +
-        "ON CONFLICT(user_id, id) DO UPDATE SET kind = COALESCE(excluded.kind, devices.kind), " +
-        "last_seen_at = excluded.last_seen_at, " +
-        "reappeared_at = CASE WHEN devices.deleted_at IS NULL THEN devices.reappeared_at ELSE excluded.last_seen_at END, " +
-        "deleted_at = NULL",
-    )
-    .bind(userId, deviceId, kind, stamp, stamp, userId, MAX_DEVICES)
-    .run();
-  if (added.meta.changes > 0) return { ok: true };
-  // 자리가 없어 넣지 못했다. 그런데 같은 기기의 다른 요청(알리기와 달성 줄 쓰기가 겹친 경우 등)이 그사이 마지막 자리에 이 기기를 넣었다면
-  // 이 기기는 이미 있는 것이다 — 거절하지 않는다.
-  if ((await refresh()).meta.changes > 0) return { ok: true };
+  const insert = () =>
+    db
+      .prepare(
+        "INSERT INTO devices (user_id, id, kind, first_seen_at, last_seen_at) " +
+          "SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM devices WHERE user_id = ? AND deleted_at IS NULL) < ? " +
+          "ON CONFLICT(user_id, id) DO UPDATE SET kind = COALESCE(excluded.kind, devices.kind), " +
+          "last_seen_at = excluded.last_seen_at, " +
+          "reappeared_at = CASE WHEN devices.deleted_at IS NULL THEN devices.reappeared_at ELSE excluded.last_seen_at END, " +
+          "deleted_at = NULL",
+      )
+      .bind(userId, deviceId, kind, stamp, stamp, userId, MAX_DEVICES)
+      .run();
+  // 있는 기기면 시각만 적는다. 처음 보는 기기이거나 지운 기기면 자리 조건을 붙여 넣는다 — 자리 확인과 쓰기가 한 문장이라, 두 기기가 동시에
+  // 마지막 자리를 노려도 D1이 문장을 차례로 처리하므로 하나만 들어간다.
+  // 넣지 못했다고 곧 "자리 없음"은 아니다: 같은 기기의 다른 요청(알리기와 달성 줄 쓰기가 겹친 경우 등)이 그사이 이 기기를 넣었거나, 그 뒤 다시
+  // 지워 자리가 났을 수 있다. 그래서 "있는가 → 넣기"를 몇 번 되풀이하고, 그래도 못 넣으면 자리가 없는 것이다.
+  for (let attempt = 0; attempt < REGISTER_ATTEMPTS; attempt += 1) {
+    if ((await refresh()).meta.changes > 0) return { ok: true };
+    if ((await insert()).meta.changes > 0) return { ok: true };
+  }
   return tooManyDevices();
-}
-
-/** 기기가 지금 목록에 있는지(지우지 않았는지). 달성 줄을 쓰는 사이 지워졌는지 가릴 때 쓴다. */
-export async function isLiveDevice(
-  db: Db,
-  userId: number,
-  deviceId: string,
-): Promise<boolean> {
-  const row = await db
-    .prepare(
-      "SELECT 1 AS live FROM devices WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
-    )
-    .bind(userId, deviceId)
-    .first<{ live: number }>();
-  return row !== null;
 }
 
 export interface DeviceInfo {
@@ -156,5 +151,11 @@ export async function deleteDevice(
         "UPDATE devices SET deleted_at = ?, name = NULL, reappeared_at = NULL WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
       )
       .bind(now.toISOString(), userId, deviceId),
+    db
+      .prepare(
+        "DELETE FROM devices WHERE user_id = ? AND deleted_at IS NOT NULL AND id NOT IN " +
+          "(SELECT id FROM devices WHERE user_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, id LIMIT ?)",
+      )
+      .bind(userId, userId, KEPT_DELETED_DEVICES),
   ]);
 }

@@ -319,9 +319,10 @@ test("자리 확인과 쓰기가 한 문장이라, 확인한 뒤 다른 기기�
     });
   }
   const real = deps.db;
+  let inserts = 0;
   deps.db = {
     prepare(sql: string) {
-      if (sql.startsWith("INSERT INTO devices")) {
+      if (sql.startsWith("INSERT INTO devices") && inserts++ === 0) {
         // 이 요청이 "있는 기기인가"를 본 뒤, 다른 새 기기가 마지막 자리를 먼저 차지한 상황
         sqlite.exec(
           `INSERT INTO devices (user_id, id, first_seen_at, last_seen_at) SELECT user_id, '${uuid()}', 't', 't' FROM devices LIMIT 1`,
@@ -337,7 +338,9 @@ test("자리 확인과 쓰기가 한 문장이라, 확인한 뒤 다른 기기�
     body: { kind: "windows" },
   });
 
+  // 다시 시도해도 자리는 그대로 차 있으니 정해진 횟수만 해 보고 거절한다
   assert.equal(late.status, 409);
+  assert.equal(inserts, 3);
   const { n } = sqlite
     .prepare("SELECT COUNT(*) AS n FROM devices WHERE deleted_at IS NULL")
     .get() as { n: number };
@@ -377,6 +380,78 @@ test("같은 새 기기의 두 요청이 겹쳐 다른 쪽이 마지막 자리�
     .prepare("SELECT COUNT(*) AS n FROM devices WHERE deleted_at IS NULL")
     .get() as { n: number };
   assert.equal(n, 10);
+});
+
+test("넣지 못한 뒤 그사이 자리가 나면 다시 시도해 넣는다(겹친 요청 때문에 곧바로 자리가 없다고 하지 않는다)", async () => {
+  const { call, token, deps, sqlite } = await signedIn();
+  for (let n = 0; n < 9; n += 1) {
+    await call("PUT", `/devices/${uuid()}`, {
+      token,
+      body: { kind: "windows" },
+    });
+  }
+  const other = uuid();
+  let inserts = 0;
+  let refreshes = 0;
+  const real = deps.db;
+  deps.db = {
+    prepare(sql: string) {
+      if (sql.startsWith("INSERT INTO devices") && inserts++ === 0) {
+        // 이 요청이 "있는 기기인가"를 본 뒤 다른 새 기기가 마지막 자리를 차지했다
+        sqlite.exec(
+          `INSERT INTO devices (user_id, id, first_seen_at, last_seen_at) SELECT user_id, '${other}', 't', 't' FROM devices LIMIT 1`,
+        );
+      }
+      if (
+        sql.startsWith("UPDATE devices SET last_seen_at") &&
+        refreshes++ === 1
+      ) {
+        // 그리고 다시 보기 전에 그 기기를 지워 자리가 났다
+        sqlite.exec(
+          `UPDATE devices SET deleted_at = 't' WHERE id = '${other}'`,
+        );
+      }
+      return real.prepare(sql);
+    },
+    batch: (statements) => real.batch(statements),
+  };
+
+  const late = await call("PUT", `/devices/${uuid()}`, {
+    token,
+    body: { kind: "windows" },
+  });
+
+  assert.equal(late.status, 204);
+  assert.equal(inserts, 2);
+});
+
+test("지운 기기 줄은 사용자마다 최근 20개만 남긴다(지우기를 되풀이해도 끝없이 쌓이지 않는다)", async () => {
+  const { call, token, sqlite, clock } = await signedIn();
+  const ids: string[] = [];
+  for (let n = 0; n < 25; n += 1) {
+    clock.now = new Date(clock.now.getTime() + 60_000);
+    const id = uuid();
+    ids.push(id);
+    await call("PUT", `/devices/${id}`, { token, body: { kind: "windows" } });
+    await call("DELETE", `/devices/${id}`, { token });
+  }
+
+  const { n } = sqlite
+    .prepare("SELECT COUNT(*) AS n FROM devices WHERE deleted_at IS NOT NULL")
+    .get() as { n: number };
+  assert.equal(n, 20);
+  // 오래 전에 지운 기기부터 지운다
+  const gone = sqlite
+    .prepare("SELECT COUNT(*) AS n FROM devices WHERE id IN (?, ?, ?, ?, ?)")
+    .get(...ids.slice(0, 5)) as { n: number };
+  assert.equal(gone.n, 0);
+  // 남은 기기는 다시 동기화하면 여전히 "다시 나타남"으로 돌아온다
+  await call("PUT", `/devices/${ids[24]}`, {
+    token,
+    body: { kind: "windows" },
+  });
+  const list = await call("GET", "/devices", { token });
+  assert.notEqual(list.json.devices[0].reappeared_at, null);
 });
 
 test("그사이 지운 기기의 달성 줄은 받지 않는다", async () => {

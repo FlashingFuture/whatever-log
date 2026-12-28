@@ -73,9 +73,10 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
   let listEmail: string | null = null;
   let listSession: string | null = null;
   let failure: string | null = null;
-  // 이름 바꾸기·지우기 요청이 진행 중이다. 그동안 창을 닫았다 다시 열면 목록을 새로 받지 않고 진행 중인 장면을 그대로 보인다 — 새로 받으면
-  // 먼저 보낸 요청이 끝났을 때 새 장면을 덮어쓴다.
-  let writing = false;
+  // 진행 중인 이름 바꾸기·지우기 요청 수. 하나라도 있으면 창을 닫았다 다시 열어도 목록을 새로 받지 않고 지금 장면을 그대로 보인다 — 새로 받으면
+  // 먼저 보낸 요청이 끝났을 때 새 장면을 덮어쓴다. 참·거짓이 아니라 수인 까닭: 지우기가 진행 중일 때 다른 기기 이름을 저장하는 등 요청이
+  // 겹치면, 먼저 끝난 요청이 "진행 중 아님"으로 되돌려 남은 요청이 있는데도 목록을 새로 받게 된다.
+  let writes = 0;
   let loadId = 0;
   // 장면을 바꿀 때마다 오른다. 요청이 끝났을 때 시작한 장면이 아직 그대로인지 본다 — 그사이 취소·뒤로로 옮겨 간 장면(다른 기기의 이름 입력 등)을
   // 늦게 끝난 요청이 덮어쓰지 않게(보고서 메일 설정과 같은 방식).
@@ -96,7 +97,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
 
   /** 로그인이 필요하다는 응답이면 계정 상태를 다시 확인하게 하고, 실패는 그대로 올린다(장면이 사유를 보인다). */
   async function guarded(request: () => Promise<void>): Promise<void> {
-    writing = true;
+    writes++;
     try {
       await request();
     } catch (error) {
@@ -105,7 +106,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
       }
       throw error;
     } finally {
-      writing = false;
+      writes--;
     }
   }
 
@@ -319,7 +320,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
 
   return {
     async open() {
-      if (writing) {
+      if (writes > 0) {
         modal.open();
         return;
       }
