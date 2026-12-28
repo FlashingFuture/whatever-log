@@ -178,7 +178,7 @@ def test_remove_progress_sends_the_keys_and_reads_the_count(serve) -> None:
 
 
 def test_a_409_becomes_a_goal_conflict_with_the_servers_current_value(serve) -> None:
-    server = serve(409, {"error": {"code": "conflict", "message": "다른 기기에서 먼저 바뀌었습니다."}, "current": LIVE})
+    server = serve(409, {"error": {"code": "conflict", "message": "다른 기기에서 먼저 바뀌었어요."}, "current": LIVE})
 
     with pytest.raises(GoalConflict) as raised:
         ServerApi(server.url, TOKEN).put_goal(LIVE["id"], name="x", daily_target_minutes=1, weekdays=[0], base_revision=1)
@@ -205,7 +205,7 @@ def test_401_is_not_authorized_and_carries_no_token(serve) -> None:
 
 
 def test_other_http_errors_become_server_errors_with_the_servers_message(serve) -> None:
-    server = serve(400, {"error": {"code": "invalid_request", "message": "name은 1~50자여야 합니다."}})
+    server = serve(400, {"error": {"code": "invalid_request", "message": "name은 1~50자여야 해요."}})
 
     with pytest.raises(ServerError) as raised:
         ServerApi(server.url, TOKEN).put_goal("g", name="", daily_target_minutes=1, weekdays=[0], base_revision=0)

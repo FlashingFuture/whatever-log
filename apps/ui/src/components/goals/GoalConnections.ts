@@ -92,7 +92,7 @@ export function createGoalConnections(
     }
     const children: HTMLElement[] = [
       createParagraph(
-        "항목을 누르거나 반대쪽 칸으로 끌어다 놓으면 바로 저장됩니다.",
+        "항목을 누르거나 반대쪽 칸으로 끌어다 놓으면 바로 저장돼요.",
         styles.muted,
       ),
     ];
@@ -177,7 +177,7 @@ export function createGoalConnections(
         await render({
           focusTarget: target,
           scroll,
-          error: `저장하지 못했습니다: ${hubErrorText(error)}`,
+          error: `저장하지 못했어요: ${hubErrorText(error)}`,
         });
       }
       return;

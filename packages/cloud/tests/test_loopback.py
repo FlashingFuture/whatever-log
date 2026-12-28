@@ -45,7 +45,7 @@ def test_a_matching_callback_yields_the_code_and_a_friendly_page() -> None:
         thread.join()
 
     status, headers, body = results[0]
-    assert status == 200 and "로그인이 완료됐습니다" in body
+    assert status == 200 and "로그인이 완료됐어요" in body
     assert "4/0AbcCode" not in body  # 코드를 화면에 다시 보여 주지 않는다
     assert headers["Referrer-Policy"] == "no-referrer" and headers["Cache-Control"] == "no-store"
 
@@ -116,7 +116,7 @@ def test_an_error_callback_with_the_wrong_state_does_not_cancel_the_login() -> N
 def test_waiting_times_out() -> None:
     with LoopbackReceiver(STATE) as receiver:
         started = time.monotonic()
-        with pytest.raises(LoginFailed, match="시간이 지났습니다"):
+        with pytest.raises(LoginFailed, match="시간이 지났어요"):
             receiver.wait_for_code(timeout=0.5)
         assert time.monotonic() - started < 3
 
@@ -179,7 +179,7 @@ def test_a_half_open_connection_does_not_push_past_the_deadline() -> None:
         stalled = socket.create_connection(("127.0.0.1", receiver._server.server_port))
         try:
             started = time.monotonic()
-            with pytest.raises(LoginFailed, match="시간이 지났습니다"):
+            with pytest.raises(LoginFailed, match="시간이 지났어요"):
                 receiver.wait_for_code(timeout=0.5)
             assert time.monotonic() - started < 2
         finally:

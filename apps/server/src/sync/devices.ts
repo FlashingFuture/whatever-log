@@ -20,7 +20,7 @@ export type RegisterResult =
 export const tooManyDevices = (): RegisterResult => ({
   ok: false,
   code: "too_many_devices",
-  message: `기기는 ${MAX_DEVICES}대까지 연결할 수 있습니다. 쓰지 않는 기기를 지워 주세요.`,
+  message: `기기는 ${MAX_DEVICES}대까지 연결할 수 있어요. 쓰지 않는 기기를 지워 주세요.`,
 });
 
 /**

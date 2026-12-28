@@ -108,14 +108,14 @@ export function createProcessGoalLinker(
                 ? startSave(
                     goal.id,
                     (processes) => removeProcess(processes, props.process),
-                    `'${goal.name}' 목표에서 연결이 해제되었습니다.`,
-                    "연결을 해제하지 못했습니다",
+                    `'${goal.name}' 목표에서 연결이 해제되었어요.`,
+                    "연결을 해제하지 못했어요",
                   )
                 : startSave(
                     goal.id,
                     (processes) => addProcess(processes, props.process),
-                    `'${goal.name}' 목표에 등록되었습니다.`,
-                    "연결하지 못했습니다",
+                    `'${goal.name}' 목표에 등록되었어요.`,
+                    "연결하지 못했어요",
                   ),
             status: (goal) => {
               if (state.kind === "linked") {

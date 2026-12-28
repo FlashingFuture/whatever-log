@@ -55,7 +55,11 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // 본문이 JSON이 아니면(프록시 오류 페이지 등) 상태 코드만 알린다.
   }
-  return new ApiError(response.status, undefined, `HTTP ${response.status}`);
+  return new ApiError(
+    response.status,
+    undefined,
+    `hub가 알 수 없는 응답을 보냈어요(HTTP ${response.status}). 잠시 뒤 다시 시도해 주세요.`,
+  );
 }
 
 // apps/hub가 고정 포트로 뜬다(apps/desktop이 자식 프로세스로 띄움).
@@ -117,7 +121,7 @@ async function requestJson<T>(
     return (await response.json()) as T;
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error("hub 응답 시간이 초과되었습니다.");
+      throw new Error("hub 응답 시간이 초과되었어요.");
     }
     throw error;
   } finally {

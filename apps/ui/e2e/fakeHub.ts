@@ -605,7 +605,7 @@ function answer(state: HubState, url: URL): unknown | undefined {
   if (legacy) {
     const goalId = Number(legacy[1]);
     if (state.legacyFailing?.includes(goalId)) {
-      throw new HubFailure(503, "unavailable", "목표 DB를 읽지 못했습니다.");
+      throw new HubFailure(503, "unavailable", "목표 DB를 읽지 못했어요.");
     }
     const schedule = state.legacySchedules?.[goalId];
     return {
@@ -636,7 +636,7 @@ function answer(state: HubState, url: URL): unknown | undefined {
       throw new HubFailure(
         503,
         "unavailable",
-        "서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+        "서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.",
       );
     }
     return {
@@ -746,7 +746,11 @@ export async function installFakeHub(
         status: 404,
         headers: { ...cors(route), "content-type": "application/json" },
         body: JSON.stringify({
-          error: { code: "not_found", message: "not found" },
+          error: {
+            code: "not_found",
+            message:
+              "hub가 모르는 요청이에요. whatever.log를 완전히 종료했다가 다시 실행해 주세요.",
+          },
         }),
       });
       return;

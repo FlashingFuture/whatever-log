@@ -83,7 +83,7 @@ def test_it_does_not_use_the_default_python_user_agent(serve) -> None:
 
 
 def test_the_server_message_is_shown_for_known_errors(serve) -> None:
-    server = serve(400, {"error": {"code": "invalid_grant", "message": "인증 코드가 만료됐거나 이미 사용됐습니다."}})
+    server = serve(400, {"error": {"code": "invalid_grant", "message": "인증 코드가 만료됐거나 이미 사용됐어요."}})
 
     with pytest.raises(LoginFailed, match="인증 코드가 만료됐거나"):
         exchange_code(server.url, **ARGS)
@@ -111,7 +111,7 @@ def test_malformed_success_bodies_are_rejected(serve) -> None:
     for body in bad_bodies:
         server = serve(200, body)
 
-        with pytest.raises(LoginFailed, match="이해하지 못했습니다"):
+        with pytest.raises(LoginFailed, match="이해하지 못했어요"):
             exchange_code(server.url, **ARGS)
 
 
@@ -122,7 +122,7 @@ def test_a_missing_email_is_allowed(serve) -> None:
 
 
 def test_an_unreachable_server_is_a_friendly_error() -> None:
-    with pytest.raises(LoginFailed, match="연결하지 못했습니다"):
+    with pytest.raises(LoginFailed, match="연결하지 못했어요"):
         exchange_code("http://127.0.0.1:1", **ARGS)  # 포트 1은 닫혀 있다
 
 

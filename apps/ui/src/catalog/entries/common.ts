@@ -264,7 +264,7 @@ export const COMMON: CatalogEntry[] = [
           sized(
             "420px",
             createConfirmScene({
-              question: "이 알림을 삭제하시겠습니까?",
+              question: "이 알림을 삭제할까요?",
               detail: "평일 21:00 · 오늘 목표의 80%에 못 미치면",
               onConfirm: () => Promise.resolve(),
               onDone: noop,

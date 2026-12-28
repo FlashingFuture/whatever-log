@@ -11,7 +11,7 @@ export function createMail(env: MailEnv, fetchFn: typeof fetch): MailPort {
     case "resend": {
       const apiKey = (env.RESEND_API_KEY ?? "").trim();
       if (apiKey === "") {
-        throw new MailConfigError("RESEND_API_KEY가 설정되지 않았습니다.");
+        throw new MailConfigError("RESEND_API_KEY가 설정되지 않았어요.");
       }
       return createResendMail({ apiKey, fetch: fetchFn });
     }

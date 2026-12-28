@@ -19,7 +19,7 @@ async function openGoals(page: Page, state: HubState = defaultState()) {
   await expect(
     page
       .getByRole("link", { name: /^Code\.exe / })
-      .or(page.getByText("불러오지 못했습니다")),
+      .or(page.getByText("불러오지 못했어요")),
   ).toBeVisible();
   return hub;
 }
@@ -63,7 +63,7 @@ test.describe("15초 갱신", () => {
     await page.clock.runFor(1_000); // 실패 처리(그다음 콜백)까지 흘려보낸다
 
     await expect(page.getByRole("link", { name: /^Code\.exe / })).toBeVisible();
-    await expect(page.getByText("불러오지 못했습니다")).toHaveCount(0);
+    await expect(page.getByText("불러오지 못했어요")).toHaveCount(0);
   });
 });
 
@@ -243,7 +243,7 @@ test.describe("빈 상태와 실패", () => {
     await openGoals(page, state);
 
     await expect(
-      page.getByText("hub에 닿지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
+      page.getByText("hub에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."),
     ).toBeVisible();
     await expect(page.getByText("Failed to fetch")).toHaveCount(0);
     await page.screenshot({

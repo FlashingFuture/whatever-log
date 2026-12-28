@@ -15,15 +15,15 @@ export type RenameDeviceParse =
 /** 본문이 JSON 객체이고 칸이 정확히 field 하나인지. 아니면 사용자에게 보일 문장. */
 function singleField(body: unknown, field: string): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return "본문은 JSON 객체여야 합니다.";
+    return "본문은 JSON 객체여야 해요.";
   }
   const keys = Object.keys(body);
   const extra = keys.filter((key) => key !== field);
   if (extra.length > 0) {
-    return `알 수 없는 칸이 있습니다: ${extra.join(", ")}`;
+    return `알 수 없는 칸이 있어요: ${extra.join(", ")}`;
   }
   if (!keys.includes(field)) {
-    return `${field} 칸이 있어야 합니다.`;
+    return `${field} 칸이 있어야 해요.`;
   }
   return null;
 }
@@ -36,7 +36,7 @@ export function parseRegisterDevice(body: unknown): RegisterDeviceParse {
   if (typeof kind !== "string" || !KIND.test(kind)) {
     return {
       ok: false,
-      message: "kind는 소문자·숫자·-로 된 1~20자여야 합니다.",
+      message: "kind는 소문자·숫자·-로 된 1~20자여야 해요.",
     };
   }
   return { ok: true, kind };
@@ -49,7 +49,7 @@ export function parseRenameDevice(body: unknown): RenameDeviceParse {
   const { name } = body as { name: unknown };
   if (name === null) return { ok: true, name: null };
   if (typeof name !== "string") {
-    return { ok: false, message: "name은 문자열이거나 null이어야 합니다." };
+    return { ok: false, message: "name은 문자열이거나 null이어야 해요." };
   }
   const nameError = nameProblem(name, DEVICE_NAME_MAX_CHARS);
   return nameError === null

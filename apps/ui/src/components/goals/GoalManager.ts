@@ -154,8 +154,8 @@ export function createGoalManager(props: GoalManagerProps): GoalManager {
   function showDelete(goal: Goal, back: Back): void {
     const id = ++sceneId;
     const content = createConfirmScene({
-      question: "정말 삭제하시겠습니까?",
-      detail: `"${goal.name}" 목표와 프로세스 연결이 사라집니다. 기록된 사용 시간은 지워지지 않습니다.`,
+      question: "정말 삭제할까요?",
+      detail: `"${goal.name}" 목표와 프로세스 연결이 사라져요. 기록된 사용 시간은 지워지지 않아요.`,
       onConfirm: async () => {
         await props.goals.remove(goal.id);
         if (!destroyed) {

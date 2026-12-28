@@ -81,7 +81,7 @@ def write_report(
     다음 날 00:05 전이면 ReportNotReadyError. recorder.db를 읽지 못하면 sqlite3.Error가 그대로 올라간다(아무것도 쓰지 않는다 — 다음에 다시).
     """
     if not can_write(day, now, tz):
-        raise ReportNotReadyError(f"{day.isoformat()}의 보고서는 {earliest_write_at(day, tz).isoformat()} 뒤에 쓸 수 있습니다.")
+        raise ReportNotReadyError(f"{day.isoformat()}의 보고서는 {earliest_write_at(day, tz).isoformat()} 뒤에 쓸 수 있어요.")
     existing = store.daily_report(day)
     if existing is not None:
         return existing

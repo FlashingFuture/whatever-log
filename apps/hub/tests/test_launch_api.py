@@ -125,7 +125,7 @@ def test_a_failed_start_is_reported(server, monkeypatch) -> None:
     status, payload = _call(server, "POST", "/api/processes/Game.exe/launch")
 
     assert status == 503
-    assert payload["error"]["message"] == "프로그램을 실행하지 못했습니다."
+    assert payload["error"]["message"] == "프로그램을 실행하지 못했어요."
 
 
 def test_an_old_database_without_paths_has_nothing_to_start(server) -> None:
@@ -304,7 +304,7 @@ def test_a_failed_open_is_reported(sites, monkeypatch) -> None:
     status, payload = _call(sites, "POST", "/api/sites/open", body={"browser": "Game.exe", "domain": "docs.python.org"})
 
     assert status == 503
-    assert payload["error"]["message"] == "사이트를 열지 못했습니다."
+    assert payload["error"]["message"] == "사이트를 열지 못했어요."
 
 
 def test_the_site_url_always_starts_with_https() -> None:

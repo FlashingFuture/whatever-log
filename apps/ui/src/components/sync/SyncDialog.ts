@@ -64,7 +64,7 @@ const PRIVACY_TEXT =
   "서버에는 목표 이름·목표 시간·요일과 날짜별 달성 시간만 올라가요. 어떤 프로그램·사이트를 목표에 연결했는지는 이 PC에만 있고 서버로 가지 않아요.";
 
 function message(error: unknown): string {
-  return errorText(error, "처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+  return errorText(error, "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
 }
 
 /**

@@ -49,9 +49,9 @@ def _parse_session(body: bytes) -> Session:
         expires_at = datetime.fromisoformat(data["expires_at"])
         email = data.get("email")
     except (ValueError, KeyError, TypeError, AttributeError):
-        raise LoginFailed("서버 응답을 이해하지 못했습니다.") from None
+        raise LoginFailed("서버 응답을 이해하지 못했어요.") from None
     if not isinstance(token, str) or not token or expires_at.tzinfo is None:
-        raise LoginFailed("서버 응답을 이해하지 못했습니다.")
+        raise LoginFailed("서버 응답을 이해하지 못했어요.")
     return Session(token=token, expires_at=expires_at, email=email if isinstance(email, str) else None)
 
 
@@ -104,6 +104,6 @@ def exchange_code(
             message = _error_message(error.read(_MAX_RESPONSE_BYTES))
         except (OSError, http.client.HTTPException):
             message = None  # 오류 헤더만 보내고 끊긴 응답 — 상태 코드만 알려 준다
-        raise LoginFailed(message or f"서버가 로그인을 거부했습니다({error.code}).") from None
+        raise LoginFailed(message or f"서버가 로그인을 거부했어요({error.code}).") from None
     except (urllib.error.URLError, OSError, http.client.HTTPException):
-        raise LoginFailed("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.") from None
+        raise LoginFailed("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.") from None

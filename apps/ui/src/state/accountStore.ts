@@ -282,14 +282,12 @@ export function createAccountStore(options: AccountStoreOptions): AccountStore {
     },
     refresh,
     login: (providerId) =>
-      mutate(
-        () => api.startLogin(providerId),
-        "로그인을 시작하지 못했습니다.",
-        { conflictMeansRefresh: true },
-      ),
+      mutate(() => api.startLogin(providerId), "로그인을 시작하지 못했어요.", {
+        conflictMeansRefresh: true,
+      }),
     cancelLogin: () =>
-      mutate(() => api.cancelLogin(), "로그인을 취소하지 못했습니다."),
-    logout: () => mutate(() => api.logout(), "로그아웃하지 못했습니다."),
+      mutate(() => api.cancelLogin(), "로그인을 취소하지 못했어요."),
+    logout: () => mutate(() => api.logout(), "로그아웃하지 못했어요."),
     dispose() {
       disposed = true;
       cancelPoll?.();

@@ -30,8 +30,8 @@ class EnvTokenStore:
 
     def save(self, session: Session) -> None:
         """읽기 전용이라 저장하지 않는다."""
-        raise KeyringError("환경 변수 토큰 저장소는 읽기 전용입니다.")
+        raise KeyringError("환경 변수 토큰 저장소는 읽기 전용이에요.")
 
     def clear(self) -> None:
         """읽기 전용이라 지우지 않는다."""
-        raise KeyringError("환경 변수 토큰 저장소는 읽기 전용입니다.")
+        raise KeyringError("환경 변수 토큰 저장소는 읽기 전용이에요.")

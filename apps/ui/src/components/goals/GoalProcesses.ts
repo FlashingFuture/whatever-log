@@ -224,7 +224,7 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
       ...split.linked.map((process) => processItem(process, false)),
       ...split.linkedSites.map((site) => siteItem(site, false)),
     ],
-    "연결된 프로세스가 없습니다. 오른쪽에서 눌러 추가하거나 끌어다 놓으세요.",
+    "연결된 프로세스가 없어요. 오른쪽에서 눌러 추가하거나 끌어다 놓으세요.",
     true,
   );
 
@@ -304,7 +304,7 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     const { li, button } = itemButton({ kind: "process", process }, true);
     button.disabled = true;
     li.draggable = false;
-    button.title = `${goalName} 목표에 이 브라우저의 사이트가 연결돼 있어 전체는 추가할 수 없습니다.`;
+    button.title = `${goalName} 목표에 이 브라우저의 사이트가 연결돼 있어 전체는 추가할 수 없어요.`;
     const note = document.createElement("span");
     note.className = styles.browserTag;
     note.textContent = "사이트 연결됨";
@@ -315,9 +315,9 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
   }
   const available = panel(
     "추적된 프로세스",
-    "기록된 프로세스 중 아직 어느 목표에도 연결되지 않은 것(브라우저는 사이트별로도 고를 수 있습니다)",
+    "기록된 프로세스 중 아직 어느 목표에도 연결되지 않은 것(브라우저는 사이트별로도 고를 수 있어요)",
     availableItems,
-    "추가할 프로세스가 없습니다.",
+    "추가할 프로세스가 없어요.",
     false,
   );
 

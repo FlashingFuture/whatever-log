@@ -30,14 +30,14 @@ function isLoopbackRedirect(value: string): boolean {
  */
 export function parseExchangeRequest(body: unknown): ParseResult {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+    return { ok: false, message: "본문은 JSON 객체여야 해요." };
   }
   const record = body as Record<string, unknown>;
   const extra = Object.keys(record).filter((key) => !FIELDS.has(key));
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   const {
@@ -51,15 +51,15 @@ export function parseExchangeRequest(body: unknown): ParseResult {
     code.length > CODE_MAX_LENGTH ||
     /\s/.test(code)
   ) {
-    return { ok: false, message: "code가 올바르지 않습니다." };
+    return { ok: false, message: "code가 올바르지 않아요." };
   }
   if (typeof codeVerifier !== "string" || !CODE_VERIFIER.test(codeVerifier)) {
-    return { ok: false, message: "code_verifier가 올바르지 않습니다." };
+    return { ok: false, message: "code_verifier가 올바르지 않아요." };
   }
   if (typeof redirectUri !== "string" || !isLoopbackRedirect(redirectUri)) {
     return {
       ok: false,
-      message: "redirect_uri는 로컬 루프백 주소여야 합니다.",
+      message: "redirect_uri는 로컬 루프백 주소여야 해요.",
     };
   }
   return { ok: true, value: { code, codeVerifier, redirectUri } };

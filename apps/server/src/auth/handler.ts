@@ -69,7 +69,7 @@ export async function handleGoogleLogin(
     return errorResponse(
       502,
       "upstream_error",
-      "Google 로그인을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+      "Google 로그인을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
     );
   }
 
@@ -93,7 +93,7 @@ export async function handleGoogleLogin(
     return errorResponse(
       502,
       "upstream_error",
-      "Google 로그인을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
+      "Google 로그인을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
     );
   }
 

@@ -58,12 +58,12 @@ export function parseSubscriptionInput(
   body: unknown,
 ): Parse<SubscriptionInput> {
   const record = object(body);
-  if (!record) return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+  if (!record) return { ok: false, message: "본문은 JSON 객체여야 해요." };
   const extra = Object.keys(record).filter((key) => !FIELDS.has(key));
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   const {
@@ -76,48 +76,48 @@ export function parseSubscriptionInput(
     replace = false,
   } = record;
   if (typeof goalId !== "string" || !isUuid(goalId)) {
-    return { ok: false, message: "goal_id는 서버 목표의 id(UUID)여야 합니다." };
+    return { ok: false, message: "goal_id는 서버 목표의 id(UUID)여야 해요." };
   }
   if (!(FREQUENCIES as readonly unknown[]).includes(frequency)) {
     return {
       ok: false,
-      message: "frequency는 daily·weekly·monthly 중 하나여야 합니다.",
+      message: "frequency는 daily·weekly·monthly 중 하나여야 해요.",
     };
   }
   if (frequency === "weekly") {
     if (!isInt(weekday) || weekday < 0 || weekday > 6) {
       return {
         ok: false,
-        message: "매주 보내려면 weekday가 0(월)~6(일)이어야 합니다.",
+        message: "매주 보내려면 weekday가 0(월)~6(일)이어야 해요.",
       };
     }
   } else if (weekday !== null) {
-    return { ok: false, message: "weekday는 매주일 때만 보냅니다." };
+    return { ok: false, message: "weekday는 매주일 때만 보내요." };
   }
   if (frequency === "monthly") {
     if (!isInt(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 28) {
       return {
         ok: false,
-        message: "매월 보내려면 day_of_month가 1~28이어야 합니다.",
+        message: "매월 보내려면 day_of_month가 1~28이어야 해요.",
       };
     }
   } else if (dayOfMonth !== null) {
-    return { ok: false, message: "day_of_month는 매월일 때만 보냅니다." };
+    return { ok: false, message: "day_of_month는 매월일 때만 보내요." };
   }
   if (typeof sendTime !== "string" || !TIME.test(sendTime)) {
     return {
       ok: false,
-      message: "send_time은 00:00~23:59의 HH:MM이어야 합니다.",
+      message: "send_time은 00:00~23:59의 HH:MM이어야 해요.",
     };
   }
   if (!isTimeZone(timezone)) {
     return {
       ok: false,
-      message: "timezone은 IANA 시간대 이름(예: Asia/Seoul)이어야 합니다.",
+      message: "timezone은 IANA 시간대 이름(예: Asia/Seoul)이어야 해요.",
     };
   }
   if (typeof replace !== "boolean") {
-    return { ok: false, message: "replace는 true 또는 false여야 합니다." };
+    return { ok: false, message: "replace는 true 또는 false여야 해요." };
   }
   return {
     ok: true,
@@ -136,16 +136,16 @@ export function parseSubscriptionInput(
 /** 켜고 끄기(`PATCH /mail/subscription`): `{status: "active" | "paused"}`. */
 export function parseStatusInput(body: unknown): Parse<"active" | "paused"> {
   const record = object(body);
-  if (!record) return { ok: false, message: "본문은 JSON 객체여야 합니다." };
+  if (!record) return { ok: false, message: "본문은 JSON 객체여야 해요." };
   const extra = Object.keys(record).filter((key) => key !== "status");
   if (extra.length > 0) {
     return {
       ok: false,
-      message: `알 수 없는 칸이 있습니다: ${extra.join(", ")}`,
+      message: `알 수 없는 칸이 있어요: ${extra.join(", ")}`,
     };
   }
   if (record.status !== "active" && record.status !== "paused") {
-    return { ok: false, message: "status는 active 또는 paused여야 합니다." };
+    return { ok: false, message: "status는 active 또는 paused여야 해요." };
   }
   return { ok: true, value: record.status };
 }

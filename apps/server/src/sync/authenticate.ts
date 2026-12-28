@@ -23,7 +23,7 @@ export async function authenticate(
     errorResponse(
       401,
       "invalid_token",
-      "로그인이 필요합니다. 다시 로그인해 주세요.",
+      "로그인이 필요해요. 다시 로그인해 주세요.",
       { "WWW-Authenticate": "Bearer" },
     );
   const match = /^Bearer (\S+)$/.exec(

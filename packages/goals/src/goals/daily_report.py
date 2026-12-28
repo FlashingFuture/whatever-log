@@ -86,7 +86,7 @@ def validate_settings(*, enabled: Any, send_time: Any) -> ReportSettings:
     """알림 설정 입력을 검사한다: 켜짐은 true/false, 받을 시각은 `HH:MM`(아무 시각이나). 아니면 GoalValidationError. updated_at은 저장할 때 붙는다."""
     errors: list[FieldError] = []
     if not isinstance(enabled, bool):
-        errors.append(FieldError("enabled", "type", "켜짐 여부는 true/false여야 합니다."))
+        errors.append(FieldError("enabled", "type", "켜짐 여부는 true/false여야 해요."))
     checked = _check_time("send_time", "받을 시각", send_time, errors)
     if errors:
         raise GoalValidationError(errors)
@@ -99,13 +99,13 @@ def validate_reflection(value: Any) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
-        raise GoalValidationError([FieldError("reflection", "type", "회고는 글이어야 합니다.")])
+        raise GoalValidationError([FieldError("reflection", "type", "회고는 글이어야 해요.")])
     if value.strip() == "":
         return None
     if len(value) > MAX_REFLECTION_LENGTH:
-        raise GoalValidationError([FieldError("reflection", "too_long", f"회고는 {MAX_REFLECTION_LENGTH}자까지 쓸 수 있습니다.")])
+        raise GoalValidationError([FieldError("reflection", "too_long", f"회고는 {MAX_REFLECTION_LENGTH}자까지 쓸 수 있어요.")])
     if any(unicodedata.category(char) == "Cc" and char not in "\n\r\t" for char in value):
-        raise GoalValidationError([FieldError("reflection", "control", "회고에 보이지 않는 제어 문자가 있습니다.")])
+        raise GoalValidationError([FieldError("reflection", "control", "회고에 보이지 않는 제어 문자가 있어요.")])
     return value
 
 

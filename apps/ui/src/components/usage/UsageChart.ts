@@ -19,7 +19,7 @@ export function createUsageChart(
     usage.by_process.map((row) =>
       createProcessColumn(row, maxTotal, launchable),
     ),
-    "기록된 사용 내역이 없습니다.",
+    "기록된 사용 내역이 없어요.",
   );
 }
 

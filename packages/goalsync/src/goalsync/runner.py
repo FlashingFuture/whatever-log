@@ -143,7 +143,7 @@ def _upload_new_goals(store: GoalStore, server: ServerPort, report: SyncReport, 
             if conflict.code == "duplicate_name":
                 # 서버에 같은 이름이 이미 있다(다른 기기에서 만든 목표). 조용히 합치지 않고 올리지 않는다.
                 store.set_sync_state(link.goal_id, "local_only")
-                report.problems.append(f"'{goal.name}': 서버에 같은 이름의 목표가 있어 올리지 않았습니다.")
+                report.problems.append(f"'{goal.name}': 서버에 같은 이름의 목표가 있어 올리지 않았어요.")
             else:
                 report.problems.append(f"'{goal.name}': {conflict.message}")
             continue
@@ -217,7 +217,7 @@ def _pull(store: GoalStore, state: SyncState, server: ServerPort, report: SyncRe
                     end_date=theirs.end_date,
                 )
             except GoalValidationError as error:
-                report.problems.append(error.errors[0].message if error.errors else "서버의 변경을 반영하지 못했습니다.")
+                report.problems.append(error.errors[0].message if error.errors else "서버의 변경을 반영하지 못했어요.")
                 continue
             # 목록을 읽은 뒤 이 PC에서 고쳤다면 적용되지 않는다(그 수정은 다음 주기에 서버로 올라간다).
             if applied:

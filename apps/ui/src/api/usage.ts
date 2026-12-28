@@ -22,7 +22,7 @@ export function fetchUsage(start: Date, end: Date): Promise<RangeUsage> {
 function requireSummary(usage: RangeUsage): RangeUsage {
   if (!usage.summary) {
     throw new Error(
-      "hub가 이 앱보다 오래된 버전이라 구간 요약을 받을 수 없습니다. 앱을 완전히 종료했다가 다시 실행해 주세요.",
+      "hub가 이 앱보다 오래된 버전이라 구간 요약을 받을 수 없어요. 앱을 완전히 종료했다가 다시 실행해 주세요.",
     );
   }
   return usage;

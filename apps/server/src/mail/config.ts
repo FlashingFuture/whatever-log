@@ -72,7 +72,7 @@ export function resolveProvider(env: MailEnv): MailProvider {
     return name as MailProvider;
   }
   throw new MailConfigError(
-    `MAIL_PROVIDER는 ${MAIL_PROVIDERS.join(", ")} 중 하나여야 합니다.`,
+    `MAIL_PROVIDER는 ${MAIL_PROVIDERS.join(", ")} 중 하나여야 해요.`,
   );
 }
 
@@ -95,7 +95,7 @@ export function resolveSender(env: MailEnv): Sender {
   }
   if (!DOMAIN.test(domain)) {
     throw new MailConfigError(
-      "MAIL_FROM_DOMAIN은 `example.com` 같은 도메인 이름이어야 합니다.",
+      "MAIL_FROM_DOMAIN은 `example.com` 같은 도메인 이름이어야 해요.",
     );
   }
   return {

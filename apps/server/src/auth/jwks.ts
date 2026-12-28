@@ -39,7 +39,7 @@ export function createGoogleKeyProvider(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
-      throw new Error(`JWKS 요청이 실패했습니다(${response.status}).`);
+      throw new Error(`JWKS 요청이 실패했어요(${response.status}).`);
     }
     const body = (await response.json()) as { keys?: unknown };
     const next = new Map<string, JsonWebKey>();

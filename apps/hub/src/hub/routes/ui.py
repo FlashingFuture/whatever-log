@@ -24,9 +24,9 @@ class UiRoutes(HandlerBase):
         found = find_ui_file(self.ui_dir, url_path)
         if found is None:
             if url_path in ("/", f"/{INDEX}") and not (self.ui_dir / INDEX).is_file():
-                self._send_error(503, api_error.UNAVAILABLE, "화면 파일이 없습니다. 화면을 빌드한 뒤 다시 열어 주세요.")
+                self._send_error(503, api_error.UNAVAILABLE, "화면 파일이 없어요. 화면을 빌드한 뒤 다시 열어 주세요.")
             else:
-                self._not_found("file")
+                self._not_found("없는 화면 파일이에요.")
             return
         body = found.path.read_bytes()
         self.send_response(200)

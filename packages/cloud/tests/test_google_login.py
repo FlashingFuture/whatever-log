@@ -110,14 +110,14 @@ def test_a_callback_with_a_forged_state_is_not_accepted() -> None:
     calls: list = []
     browser = _Browser(lambda q: _hit(q["redirect_uri"], code="evil", state="forged"))
 
-    with pytest.raises(LoginFailed, match="시간이 지났습니다"):
+    with pytest.raises(LoginFailed, match="시간이 지났어요"):
         sign_in_with_google(CONFIG, open_browser=browser, timeout=0.6, opener=lambda *a, **k: calls.append(a))
 
     assert calls == []
 
 
 def test_timing_out_while_waiting_for_the_user_fails_cleanly() -> None:
-    with pytest.raises(LoginFailed, match="시간이 지났습니다"):
+    with pytest.raises(LoginFailed, match="시간이 지났어요"):
         sign_in_with_google(CONFIG, open_browser=lambda url: True, timeout=0.3)
 
 
@@ -153,7 +153,7 @@ def test_server_rejections_are_reported_as_login_failed() -> None:
 
     browser = _Browser(lambda q: _hit(q["redirect_uri"], code="c", state=q["state"]))
 
-    with pytest.raises(LoginFailed, match="연결하지 못했습니다"):
+    with pytest.raises(LoginFailed, match="연결하지 못했어요"):
         sign_in_with_google(CONFIG, open_browser=browser, timeout=5, opener=opener)
 
 

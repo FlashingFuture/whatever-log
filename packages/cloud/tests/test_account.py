@@ -57,4 +57,4 @@ def test_a_session_without_expiry_never_expires() -> None:
 
 
 def test_not_signed_in_has_a_user_facing_message() -> None:
-    assert str(NotSignedIn()) == "로그인이 필요합니다."
+    assert str(NotSignedIn()) == "로그인이 필요해요."

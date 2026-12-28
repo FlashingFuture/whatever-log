@@ -7,7 +7,7 @@ class NotSignedIn(Exception):
 
     def __init__(self) -> None:
         """사용자에게 보여 줄 수 있는 고정 메시지로 만든다."""
-        super().__init__("로그인이 필요합니다.")
+        super().__init__("로그인이 필요해요.")
 
 
 class LoginFailed(Exception):
@@ -19,4 +19,4 @@ class LoginCancelled(LoginFailed):
 
     def __init__(self) -> None:
         """고정 메시지로 만든다."""
-        super().__init__("로그인을 취소했습니다.")
+        super().__init__("로그인을 취소했어요.")

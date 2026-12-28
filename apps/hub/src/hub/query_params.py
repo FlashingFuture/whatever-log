@@ -22,26 +22,26 @@ def usage_bounds(query: dict[str, list[str]]) -> tuple[datetime, datetime]:
     start_raw = query.get("start", [""])[0]
     end_raw = query.get("end", [""])[0]
     if not start_raw or not end_raw:
-        raise ValueError("start와 end가 모두 필요합니다.")
+        raise ValueError("start와 end가 모두 필요해요.")
 
     try:
         start = datetime.fromisoformat(start_raw)
         end = datetime.fromisoformat(end_raw)
     except ValueError as exc:
-        raise ValueError("start/end는 ISO 8601 형식이어야 합니다.") from exc
+        raise ValueError("start/end는 ISO 8601 형식이어야 해요.") from exc
 
     if start.tzinfo is None or end.tzinfo is None:
-        raise ValueError("start/end에는 타임존(예: Z, +09:00)이 있어야 합니다.")
+        raise ValueError("start/end에는 타임존(예: Z, +09:00)이 있어야 해요.")
     if start >= end:
-        raise ValueError("start는 end보다 앞이어야 합니다.")
+        raise ValueError("start는 end보다 앞이어야 해요.")
     if end - start > _MAX_USAGE_SPAN:
-        raise ValueError("조회 구간은 최대 31일입니다.")
+        raise ValueError("조회 구간은 최대 31일이에요.")
 
     try:
         return start.astimezone(UTC), end.astimezone(UTC)
     except OverflowError as exc:
         # 0001-01-01T00:00:00+01:00처럼 UTC로 바꾸면 표현 범위를 벗어나는 값.
-        raise ValueError("start/end가 표현할 수 있는 날짜 범위를 벗어났습니다.") from exc
+        raise ValueError("start/end가 표현할 수 있는 날짜 범위를 벗어났어요.") from exc
 
 # 칸 수 상한. 하루의 시간별(DST 25시간)과 한 달의 날짜별(31일)이 들어가야 한다.
 _MAX_BUCKETS = 32
@@ -54,26 +54,26 @@ def usage_edges(query: dict[str, list[str]]) -> list[datetime]:
     """
     raw = query.get("edges", [""])[0]
     if not raw:
-        raise ValueError("edges가 필요합니다.")
+        raise ValueError("edges가 필요해요.")
     parts = raw.split(",")
     if len(parts) < 2 or len(parts) > _MAX_BUCKETS + 1:
-        raise ValueError(f"edges는 2개 이상 {_MAX_BUCKETS + 1}개 이하여야 합니다.")
+        raise ValueError(f"edges는 2개 이상 {_MAX_BUCKETS + 1}개 이하여야 해요.")
 
     try:
         edges = [datetime.fromisoformat(part) for part in parts]
     except ValueError as exc:
-        raise ValueError("edges는 ISO 8601 형식이어야 합니다.") from exc
+        raise ValueError("edges는 ISO 8601 형식이어야 해요.") from exc
     if any(edge.tzinfo is None for edge in edges):
-        raise ValueError("edges에는 타임존(예: Z, +09:00)이 있어야 합니다.")
+        raise ValueError("edges에는 타임존(예: Z, +09:00)이 있어야 해요.")
     if any(later <= earlier for earlier, later in zip(edges, edges[1:])):
-        raise ValueError("edges는 오름차순이어야 합니다.")
+        raise ValueError("edges는 오름차순이어야 해요.")
     if edges[-1] - edges[0] > _MAX_USAGE_SPAN:
-        raise ValueError("조회 구간은 최대 31일입니다.")
+        raise ValueError("조회 구간은 최대 31일이에요.")
 
     try:
         return [edge.astimezone(UTC) for edge in edges]
     except OverflowError as exc:
-        raise ValueError("edges가 표현할 수 있는 날짜 범위를 벗어났습니다.") from exc
+        raise ValueError("edges가 표현할 수 있는 날짜 범위를 벗어났어요.") from exc
 
 
 
@@ -86,18 +86,18 @@ def day_bounds(query: dict[str, list[str]]) -> tuple[str, str]:
     """`from`·`to`(YYYY-MM-DD, 끝날 포함)를 읽고 검사한다. 틀리면 ValueError(사용자용 문장)."""
     values = {name: query.get(name, []) for name in ("from", "to")}
     if set(query) - {"from", "to"} or any(len(found) != 1 for found in values.values()):
-        raise ValueError("from·to(날짜) 하나씩만 보내야 합니다.")
+        raise ValueError("from·to(날짜) 하나씩만 보내야 해요.")
     days = []
     for name, (text,) in values.items():
         if not _DAY.fullmatch(text):
-            raise ValueError(f"{name}은 YYYY-MM-DD 형식이어야 합니다.")
+            raise ValueError(f"{name}은 YYYY-MM-DD 형식이어야 해요.")
         try:
             days.append(date.fromisoformat(text))
         except ValueError:
-            raise ValueError(f"{name}이 없는 날짜입니다.") from None
+            raise ValueError(f"{name}이 없는 날짜예요.") from None
     start, end = days
     if end < start:
-        raise ValueError("to는 from보다 앞설 수 없습니다.")
+        raise ValueError("to는 from보다 앞설 수 없어요.")
     if (end - start).days + 1 > MAX_TOTALS_DAYS:
-        raise ValueError(f"구간은 {MAX_TOTALS_DAYS}일까지입니다.")
+        raise ValueError(f"구간은 {MAX_TOTALS_DAYS}일까지예요.")
     return start.isoformat(), end.isoformat()

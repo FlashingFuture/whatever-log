@@ -44,7 +44,7 @@ export function createGoalList(props: GoalListProps): HTMLElement {
     const empty = document.createElement("p");
     empty.className = styles.empty;
     empty.textContent =
-      "아직 목표가 없습니다. 위의 + 버튼으로 첫 목표를 만들어 보세요.";
+      "아직 목표가 없어요. 위의 + 버튼으로 첫 목표를 만들어 보세요.";
     return empty;
   }
 

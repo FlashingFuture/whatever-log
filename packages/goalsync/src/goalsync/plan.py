@@ -209,14 +209,14 @@ def _explain(error: Exception) -> str:
     """사용자에게 보여 줄 실패 사유."""
     if isinstance(error, GoalConflict):
         return {
-            "duplicate_name": "서버에 같은 이름의 목표가 이미 있습니다.",
-            "too_many_goals": "서버에는 목표를 20개까지 둘 수 있습니다.",
+            "duplicate_name": "서버에 같은 이름의 목표가 이미 있어요.",
+            "too_many_goals": "서버에는 목표를 20개까지 둘 수 있어요.",
         }.get(error.code, error.message)
     if isinstance(error, ServerError):
         return error.message
     if isinstance(error, GoalValidationError) and error.errors:
         return error.errors[0].message
-    return "처리하지 못했습니다."
+    return "처리하지 못했어요."
 
 
 def apply_choices(

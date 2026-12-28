@@ -44,7 +44,7 @@ export async function exchangeCodeForIdToken(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new GoogleExchangeError("upstream", "Google에 연결하지 못했습니다.");
+    throw new GoogleExchangeError("upstream", "Google에 연결하지 못했어요.");
   }
 
   const body = (await response.json().catch(() => null)) as Record<
@@ -57,13 +57,13 @@ export async function exchangeCodeForIdToken(
     }
     throw new GoogleExchangeError(
       "upstream",
-      "Google 응답에 id_token이 없습니다.",
+      "Google 응답에 id_token이 없어요.",
     );
   }
   if (response.status === 400 && body?.error === "invalid_grant") {
     throw new GoogleExchangeError(
       "invalid_grant",
-      "인증 코드가 만료됐거나 이미 사용됐습니다.",
+      "인증 코드가 만료됐거나 이미 사용됐어요.",
     );
   }
   // invalid_client(우리 설정 오류), 5xx 등. 어떤 오류인지만 남기고 값은 남기지 않는다.
@@ -71,6 +71,6 @@ export async function exchangeCodeForIdToken(
     typeof body?.error === "string" ? body.error : `http_${response.status}`;
   throw new GoogleExchangeError(
     "upstream",
-    `Google 코드 교환이 거부됐습니다(${reason}).`,
+    `Google 코드 교환이 거부됐어요(${reason}).`,
   );
 }

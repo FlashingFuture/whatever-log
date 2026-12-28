@@ -283,7 +283,7 @@ class AccountService:
                 state, message = "failed", problem.message
         except Exception:
             logger.exception("로그인 중 예상하지 못한 오류가 났습니다.")
-            state, message = "failed", "로그인하지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+            state, message = "failed", "로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요."
         with self._lock:
             if self._cancel is cancel:  # 그 사이 새 로그인이 시작됐다면 그 쪽 상태를 건드리지 않는다
                 self._state, self._message = state, message

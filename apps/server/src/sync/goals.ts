@@ -118,14 +118,14 @@ const duplicateName = (): GoalResult => ({
   ok: false,
   status: 409,
   code: "duplicate_name",
-  message: "같은 이름의 목표가 이미 있습니다.",
+  message: "같은 이름의 목표가 이미 있어요.",
 });
 
 const conflict = (row: GoalRow, whenLive: string): GoalResult => ({
   ok: false,
   status: 409,
   code: row.deleted_at === null ? "conflict" : "goal_deleted",
-  message: row.deleted_at === null ? whenLive : "삭제된 목표입니다.",
+  message: row.deleted_at === null ? whenLive : "삭제된 목표예요.",
   current: view(row),
 });
 
@@ -156,10 +156,7 @@ export async function putGoal(
           (existing.start_date === periodColumns(input.period)[0] &&
             existing.end_date === periodColumns(input.period)[1]));
       if (same) return { ok: true, status: 200, goal: view(existing) };
-      return conflict(
-        existing,
-        "이미 있는 목표입니다. 서버의 값을 확인하세요.",
-      );
+      return conflict(existing, "이미 있는 목표예요. 서버의 값을 확인하세요.");
     }
     try {
       const result = await db
@@ -187,7 +184,7 @@ export async function putGoal(
           ok: false,
           status: 409,
           code: "too_many_goals",
-          message: `목표는 ${MAX_GOALS}개까지 만들 수 있습니다.`,
+          message: `목표는 ${MAX_GOALS}개까지 만들 수 있어요.`,
         };
       }
     } catch (error) {
@@ -206,10 +203,10 @@ export async function putGoal(
       ok: false,
       status: 404,
       code: "not_found",
-      message: "없는 목표입니다.",
+      message: "없는 목표예요.",
     };
   }
-  const stale = "다른 기기에서 먼저 바뀌었습니다. 서버의 값을 확인하세요.";
+  const stale = "다른 기기에서 먼저 바뀌었어요. 서버의 값을 확인하세요.";
   if (
     existing.deleted_at !== null ||
     existing.revision !== input.baseRevision

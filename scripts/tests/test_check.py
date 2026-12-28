@@ -67,6 +67,15 @@ def test_a_ui_change_runs_the_ui_checks_and_no_python_tests(repo) -> None:
     assert planned.pytest == []
 
 
+@pytest.mark.parametrize("path", ["apps/ui/src/lib/errorText.ts", "apps/hub/src/hub/http_base.py", "apps/server/src/http.ts"])
+def test_a_change_to_user_facing_text_runs_the_style_test(repo, path) -> None:
+    _write(repo / "scripts" / "tests" / "test_user_text.py")
+
+    planned = check.plan([path], repo)
+
+    assert "scripts/tests/test_user_text.py" in planned.pytest
+
+
 def test_a_server_change_also_runs_the_test_that_executes_the_server_code(repo) -> None:
     _write(repo / "packages" / "goals" / "tests" / "test_name_key_parity.py")
 

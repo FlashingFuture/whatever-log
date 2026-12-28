@@ -107,15 +107,15 @@ class _CloudBackend:
                     return
             # 발급된 토큰은 쓰지 않으니 서버에서 폐기를 시도한다(실패해도 취소로 끝난다).
             self._revoke_quietly(config.server_url, session.token)
-            raise LoginProblem("로그인을 취소했습니다.", cancelled=True)
+            raise LoginProblem("로그인을 취소했어요.", cancelled=True)
         except cloud.LoginCancelled as error:
             raise LoginProblem(str(error), cancelled=True) from None
         except cloud.LoginFailed as error:
             raise LoginProblem(str(error)) from None
         except cloud.StorageError:
-            raise LoginProblem("이 PC의 안전한 저장소(Windows 자격 증명 관리자)를 쓸 수 없어 로그인 정보를 저장하지 못했습니다.") from None
+            raise LoginProblem("이 PC의 안전한 저장소(Windows 자격 증명 관리자)를 쓸 수 없어 로그인 정보를 저장하지 못했어요.") from None
         except ValueError:  # 서버 주소 설정이 잘못됐다(환경 변수)
-            raise LoginProblem("서버 주소 설정이 올바르지 않습니다.") from None
+            raise LoginProblem("서버 주소 설정이 올바르지 않아요.") from None
 
     def _revoke_quietly(self, server_url: str, token: str) -> bool:
         """서버의 토큰 폐기를 시도한다. 어떤 실패도 예외로 내보내지 않고 False를 돌려준다."""
@@ -134,7 +134,7 @@ class _CloudBackend:
             try:
                 self._account.sign_out()
             except cloud.StorageError:
-                raise LogoutProblem("이 PC의 로그인 정보를 지우지 못했습니다.") from None
+                raise LogoutProblem("이 PC의 로그인 정보를 지우지 못했어요.") from None
         if session is None:
             return False
         try:
@@ -256,11 +256,11 @@ class _CloudBackend:
         cloud = self._cloud
         session = self._account.session()
         if session is None:
-            raise SyncProblem("로그인이 필요합니다.", signed_out=True)
+            raise SyncProblem("로그인이 필요해요.", signed_out=True)
         try:
             server_url = cloud.load_config().server_url
         except ValueError:
-            raise SyncProblem("서버 주소 설정이 올바르지 않습니다.") from None
+            raise SyncProblem("서버 주소 설정이 올바르지 않아요.") from None
         self._request.token = session.token  # 이 요청이 쓰는 토큰 — 401이 오면 이 토큰의 세션만 지운다
         return cloud.ServerApi(server_url, session.token), session.email, session_key(session.token)
 
@@ -313,13 +313,13 @@ class _CloudBackend:
             # 보이는데 아무것도 되지 않으므로 지워서 로그인 버튼이 보이게 한다.
             if self._forget_rejected_session(goals_db):
                 raise SyncProblem(
-                    "로그인이 만료되었습니다. 앞서 계정 삭제의 결과를 확인하지 못한 상태였어요. 다시 로그인한 뒤 서버의 목표 목록이 비어 있는지 "
+                    "로그인이 만료되었어요. 앞서 계정 삭제의 결과를 확인하지 못한 상태였어요. 다시 로그인한 뒤 서버의 목표 목록이 비어 있는지 "
                     "확인하거나, 계정 삭제를 다시 시도해 주세요.",
                     signed_out=True,
                 ) from None
-            raise SyncProblem("로그인이 만료되었습니다. 다시 로그인해 주세요.", signed_out=True) from None
+            raise SyncProblem("로그인이 만료되었어요. 다시 로그인해 주세요.", signed_out=True) from None
         except cloud.ServerUnreachable:
-            raise SyncProblem("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.") from None
+            raise SyncProblem("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.") from None
         except cloud.ServerError as error:
             raise SyncProblem(error.message) from None
 

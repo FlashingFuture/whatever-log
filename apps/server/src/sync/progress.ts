@@ -61,7 +61,7 @@ export async function putProgress(
       ok: false,
       code: "device_deleted",
       message:
-        "이 기기가 그사이 기기 관리에서 지워졌습니다. 다음 동기화 때 다시 나타납니다.",
+        "이 기기가 그사이 기기 관리에서 지워졌어요. 다음 동기화 때 다시 나타나요.",
     };
   }
   const ignored = new Set<string>();

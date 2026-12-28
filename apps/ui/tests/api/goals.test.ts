@@ -210,7 +210,7 @@ test("입력 오류의 칸별 목록이 ApiError.fields에 담긴다", async () 
             {
               field: "name",
               code: "length",
-              message: "이름은 1~50자여야 합니다.",
+              message: "이름은 1~50자여야 해요.",
             },
             { nope: 1 }, // 모양이 틀린 항목은 버린다
           ],
@@ -224,7 +224,7 @@ test("입력 오류의 칸별 목록이 ApiError.fields에 담긴다", async () 
     assert.ok(error instanceof ApiError);
     assert.equal(error.status, 400);
     assert.deepEqual(error.fields, [
-      { field: "name", code: "length", message: "이름은 1~50자여야 합니다." },
+      { field: "name", code: "length", message: "이름은 1~50자여야 해요." },
     ]);
     return true;
   });
@@ -233,7 +233,7 @@ test("입력 오류의 칸별 목록이 ApiError.fields에 담긴다", async () 
 test("칸 목록이 없는 오류는 fields가 빈 목록이다", async () => {
   stubFetch(() =>
     json(
-      { error: { code: "forbidden", message: "허용되지 않은 출처입니다." } },
+      { error: { code: "forbidden", message: "허용되지 않은 출처예요." } },
       403,
     ),
   );

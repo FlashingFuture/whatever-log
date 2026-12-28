@@ -92,17 +92,17 @@ class ScheduleSpec:
 def _check_time(field: str, label: str, value: Any, errors: list[FieldError]) -> str | None:
     """`HH:MM`(24시간, 0 채움) 칸을 검사한다."""
     if not isinstance(value, str):
-        errors.append(FieldError(field, "type", f"{label}은 `HH:MM` 문자열이어야 합니다."))
+        errors.append(FieldError(field, "type", f"{label}은 `HH:MM` 문자열이어야 해요."))
         return None
     if _TIME.fullmatch(value) is None:
-        errors.append(FieldError(field, "format", f"{label}은 00:00~23:59의 `HH:MM` 형식이어야 합니다."))
+        errors.append(FieldError(field, "format", f"{label}은 00:00~23:59의 `HH:MM` 형식이어야 해요."))
         return None
     return value
 
 
 def _check_enabled(value: Any, errors: list[FieldError]) -> bool | None:
     if not isinstance(value, bool):
-        errors.append(FieldError("enabled", "type", "켜짐 여부는 true/false여야 합니다."))
+        errors.append(FieldError("enabled", "type", "켜짐 여부는 true/false여야 해요."))
         return None
     return value
 
@@ -126,21 +126,21 @@ def validate_alert(
     target: str | None = None
     if target_process is not None:
         if not isinstance(target_process, str):
-            errors.append(FieldError("target_process", "type", "대상은 프로세스 이름(문자열)이거나 비워 두어야 합니다."))
+            errors.append(FieldError("target_process", "type", "대상은 프로세스 이름(문자열)이거나 비워 두어야 해요."))
         else:
             wanted = process_key(target_process)
             match = next((name for name in linked_processes if process_key(name) == wanted), None)
             if match is None:
-                errors.append(FieldError("target_process", "not_linked", "이 목표에 연결한 프로세스만 대상으로 고를 수 있습니다."))
+                errors.append(FieldError("target_process", "not_linked", "이 목표에 연결한 프로세스만 대상으로 고를 수 있어요."))
             else:
                 target, target_key = match, wanted
     checked_deadline = _check_time("deadline", "마감 시각", deadline, errors)
     minutes: int | None = None
     if not _is_plain_int(min_minutes):
-        errors.append(FieldError("min_minutes", "type", "최소 시간은 정수(분)여야 합니다."))
+        errors.append(FieldError("min_minutes", "type", "최소 시간은 정수(분)여야 해요."))
     elif not MIN_ALERT_MINUTES <= min_minutes <= MAX_ALERT_MINUTES:
         errors.append(
-            FieldError("min_minutes", "range", f"최소 시간은 {MIN_ALERT_MINUTES}~{MAX_ALERT_MINUTES}분이어야 합니다.")
+            FieldError("min_minutes", "range", f"최소 시간은 {MIN_ALERT_MINUTES}~{MAX_ALERT_MINUTES}분이어야 해요.")
         )
     else:
         minutes = min_minutes
@@ -161,26 +161,26 @@ def validate_schedule(
     checked_weekday: int | None = None
     checked_day: int | None = None
     if frequency not in FREQUENCIES:
-        errors.append(FieldError("frequency", "choice", f"주기는 {', '.join(FREQUENCIES)} 중 하나여야 합니다."))
+        errors.append(FieldError("frequency", "choice", f"주기는 {', '.join(FREQUENCIES)} 중 하나여야 해요."))
     elif frequency == "weekly":
         if not _is_plain_int(weekday) or not 0 <= weekday <= 6:
-            errors.append(FieldError("weekday", "range", "매주 보낼 요일은 0(월)~6(일)이어야 합니다."))
+            errors.append(FieldError("weekday", "range", "매주 보낼 요일은 0(월)~6(일)이어야 해요."))
         else:
             checked_weekday = weekday
         if day_of_month is not None:
-            errors.append(FieldError("day_of_month", "unexpected", "매주 보내는 일정에는 일자를 정할 수 없습니다."))
+            errors.append(FieldError("day_of_month", "unexpected", "매주 보내는 일정에는 일자를 정할 수 없어요."))
     elif frequency == "monthly":
         if not _is_plain_int(day_of_month) or not 1 <= day_of_month <= MAX_DAY_OF_MONTH:
-            errors.append(FieldError("day_of_month", "range", f"매달 보낼 일자는 1~{MAX_DAY_OF_MONTH}일이어야 합니다."))
+            errors.append(FieldError("day_of_month", "range", f"매달 보낼 일자는 1~{MAX_DAY_OF_MONTH}일이어야 해요."))
         else:
             checked_day = day_of_month
         if weekday is not None:
-            errors.append(FieldError("weekday", "unexpected", "매달 보내는 일정에는 요일을 정할 수 없습니다."))
+            errors.append(FieldError("weekday", "unexpected", "매달 보내는 일정에는 요일을 정할 수 없어요."))
     else:  # daily
         if weekday is not None:
-            errors.append(FieldError("weekday", "unexpected", "매일 보내는 일정에는 요일을 정할 수 없습니다."))
+            errors.append(FieldError("weekday", "unexpected", "매일 보내는 일정에는 요일을 정할 수 없어요."))
         if day_of_month is not None:
-            errors.append(FieldError("day_of_month", "unexpected", "매일 보내는 일정에는 일자를 정할 수 없습니다."))
+            errors.append(FieldError("day_of_month", "unexpected", "매일 보내는 일정에는 일자를 정할 수 없어요."))
     if errors or checked_enabled is None or checked_time is None:
         raise GoalValidationError(errors)
     return ScheduleSpec(checked_enabled, frequency, checked_weekday, checked_day, checked_time)
@@ -238,7 +238,7 @@ def alert_states(
     결과)이다. 프로세스 이름은 대소문자를 구분하지 않고 맞춰 본다.
     """
     if now.tzinfo is None:
-        raise ValueError("now는 시간대가 있는 시각이어야 합니다.")
+        raise ValueError("now는 시간대가 있는 시각이어야 해요.")
     today: date = now.date()
     by_goal = {goal.id: goal for goal in goals}
     process_seconds: dict[str, float] = {}
