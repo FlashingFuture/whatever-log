@@ -12,6 +12,7 @@ members = [
     "packages/common",
     "packages/goals",
     "packages/goalsync",
+    "packages/hubapi",
     "packages/reports",
     "packages/supervision",
 ]

@@ -13,6 +13,7 @@ from aggregation.range import (
 )
 from chromium.browsers import BROWSERS
 from common import api_error
+from hubapi import shapes
 from goals import (
     GoalNotFoundError,
     GoalStore,
@@ -414,20 +415,20 @@ class GoalRoutes(HandlerBase):
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 목표와 달성도
-        Route("GET", exact("/api/goals"), lambda h, m, q: h._get_goals()),
-        Route("POST", exact("/api/goals"), lambda h, m, q: h._write_goal(None)),
-        Route("PUT", _GOAL_PATH, lambda h, m, q: h._write_goal(int(m[1]))),
-        Route("DELETE", _GOAL_PATH, lambda h, m, q: h._delete_goal(int(m[1]))),
-        Route("GET", exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q)),
-        Route("GET", exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q)),
+        Route("GET", exact("/api/goals"), lambda h, m, q: h._get_goals(), answers=shapes.GoalList),
+        Route("POST", exact("/api/goals"), lambda h, m, q: h._write_goal(None), answers=shapes.Goal),
+        Route("PUT", _GOAL_PATH, lambda h, m, q: h._write_goal(int(m[1])), answers=shapes.Goal),
+        Route("DELETE", _GOAL_PATH, lambda h, m, q: h._delete_goal(int(m[1])), answers=None),
+        Route("GET", exact("/api/goals/progress"), lambda h, m, q: h._get_goal_progress(q), answers=shapes.GoalProgressResponse),
+        Route("GET", exact("/api/goals/all-devices"), lambda h, m, q: h._get_goal_totals(q), answers=shapes.GoalTotals),
         # 목표의 알림 규칙과 보고서 일정
-        Route("GET", exact("/api/alerts"), lambda h, m, q: h._get_all_alerts()),
-        Route("GET", exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts()),
-        Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1]))),
-        Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None)),
-        Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2]))),
-        Route("DELETE", _ALERT_PATH, lambda h, m, q: h._delete_alert(int(m[1]), int(m[2]))),
-        Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1]))),
-        Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1]))),
-        Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1]))),
+        Route("GET", exact("/api/alerts"), lambda h, m, q: h._get_all_alerts(), answers=shapes.AllAlerts),
+        Route("GET", exact("/api/alerts/today"), lambda h, m, q: h._get_today_alerts(), answers=shapes.TodayAlerts),
+        Route("GET", _ALERTS_PATH, lambda h, m, q: h._get_alerts(int(m[1])), answers=shapes.GoalAlertList),
+        Route("POST", _ALERTS_PATH, lambda h, m, q: h._write_alert(int(m[1]), None), answers=shapes.GoalAlert),
+        Route("PUT", _ALERT_PATH, lambda h, m, q: h._write_alert(int(m[1]), int(m[2])), answers=shapes.GoalAlert),
+        Route("DELETE", _ALERT_PATH, lambda h, m, q: h._delete_alert(int(m[1]), int(m[2])), answers=None),
+        Route("GET", _SCHEDULE_PATH, lambda h, m, q: h._get_schedule(int(m[1])), answers=shapes.ReportScheduleAnswer),
+        Route("PUT", _SCHEDULE_PATH, lambda h, m, q: h._write_schedule(int(m[1])), answers=shapes.ReportSchedule),
+        Route("DELETE", _SCHEDULE_PATH, lambda h, m, q: h._delete_schedule(int(m[1])), answers=None),
     )

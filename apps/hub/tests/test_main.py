@@ -452,6 +452,19 @@ def test_a_write_refused_before_its_body_is_read_still_gets_its_answer(running_s
         assert received.startswith(b"HTTP/1.0 403")
 
 
+def test_every_route_answers_a_shape_from_hubapi() -> None:
+    """경로 표의 줄마다 답하는 모양은 `hubapi.shapes`의 모양이거나 None(본문 없음·JSON 아님)이다 — 화면의 TS 선언이 그 모양에서 만들어진다."""
+    from typing import is_typeddict
+
+    from hubapi import shapes
+
+    from hub.__main__ import _ROUTES
+
+    known = {value for value in vars(shapes).values() if is_typeddict(value)}
+    for route in _ROUTES:
+        assert route.answers is None or route.answers in known, (route.method, route.path.pattern, route.answers)
+
+
 def test_every_route_calls_handlers_the_handler_has() -> None:
     """경로 표의 줄마다, 그 줄이 부르는 처리 함수·설정이 영역들을 모은 핸들러에 있다(영역을 빠뜨리거나 이름을 틀리면 요청 때 500이 된다)."""
     import dis

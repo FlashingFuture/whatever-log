@@ -85,7 +85,8 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 ```
 
 - `lib`: DOM·hub를 모르는 순수 로직(구간 계산, 글자 만들기, 오류 문장 `errorText` 등). Node 내장 러너로 시험한다.
-- `api`: hub 통신. 바깥에서는 `api/index.ts`만 가져다 쓴다. 제한 시간 10초(8일 넘는 구간은 60초).
+- `api`: hub 통신. 바깥에서는 `api/index.ts`만 가져다 쓴다. 제한 시간 10초(8일 넘는 구간은 60초). 응답·요청의 모양(`api/types.ts`)은 손으로 쓰지 않고
+  `packages/hubapi`의 모양에서 만든다(`uv run python -m hubapi --write`, Biome 대상에서 뺐다 — 시험이 만든 것과 같은지 본다).
 - `state`: 앱 전체가 같이 보는 상태(지금은 계정 `accountStore` 하나). `api`·`lib`만 가져온다.
 - `components`: 재사용 조각(어느 화면인지 모른다). `common/`은 "사용 현황"도 모르는 범용 조각.
 - `catalog`: 개발용 컴포넌트 모음의 진입점(아래 "컴포넌트 모음 화면"). `components`·`lib`·`api`(타입)만 가져오고, 앱 진입점(`main.ts`)과는 따로다.

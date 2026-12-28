@@ -3,7 +3,9 @@ import type {
   AllAlerts,
   GoalAlert,
   GoalAlertInput,
+  GoalAlertList,
   ReportSchedule,
+  ReportScheduleAnswer,
   ReportScheduleInput,
   TodayAlerts,
 } from "./types";
@@ -20,7 +22,7 @@ export function fetchAllAlerts(): Promise<AllAlerts> {
 
 /** 목표의 알림 규칙들(만든 순서). */
 export async function fetchAlerts(goalId: number): Promise<GoalAlert[]> {
-  const response = await getJson<{ alerts: GoalAlert[] }>(
+  const response = await getJson<GoalAlertList>(
     `/api/goals/${goalId}/alerts`,
     SHORT_REQUEST_TIMEOUT_MS,
   );
@@ -74,7 +76,7 @@ export async function deleteAlert(
 export async function fetchReportSchedule(
   goalId: number,
 ): Promise<ReportSchedule | null> {
-  const response = await getJson<{ schedule: ReportSchedule | null }>(
+  const response = await getJson<ReportScheduleAnswer>(
     `/api/goals/${goalId}/report-schedule`,
     SHORT_REQUEST_TIMEOUT_MS,
   );
