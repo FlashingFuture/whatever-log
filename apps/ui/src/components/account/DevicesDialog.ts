@@ -77,6 +77,22 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
   // 먼저 보낸 요청이 끝났을 때 새 장면을 덮어쓴다.
   let writing = false;
   let loadId = 0;
+  // 장면을 바꿀 때마다 오른다. 요청이 끝났을 때 시작한 장면이 아직 그대로인지 본다 — 그사이 취소·뒤로로 옮겨 간 장면(다른 기기의 이름 입력 등)을
+  // 늦게 끝난 요청이 덮어쓰지 않게(보고서 메일 설정과 같은 방식).
+  let scene = 0;
+  let listScene = -1;
+
+  function showScene(view: Parameters<typeof modal.show>[0]): void {
+    scene++;
+    modal.show(view);
+  }
+
+  /** 이름 바꾸기·지우기가 끝났다. 시작한 장면이 그대로면 목록으로 가고, 사용자가 목록으로 먼저 돌아가 있으면 바뀐 목록을 다시 그린다. */
+  function finished(startedScene: number, focus?: Focus): void {
+    if (scene === startedScene || scene === listScene) {
+      showList(scene === startedScene ? focus : undefined);
+    }
+  }
 
   /** 로그인이 필요하다는 응답이면 계정 상태를 다시 확인하게 하고, 실패는 그대로 올린다(장면이 사유를 보인다). */
   async function guarded(request: () => Promise<void>): Promise<void> {
@@ -197,7 +213,8 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
         content.append(list);
       }
     }
-    modal.show({ title: "기기 관리", content });
+    showScene({ title: "기기 관리", content });
+    listScene = scene;
     if (focus) {
       modal.body
         .querySelector<HTMLElement>(
@@ -208,7 +225,8 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
   }
 
   function showRename(device: DeviceRow): void {
-    const back = () => showList({ device: device.device_id, role: "rename" });
+    const focus: Focus = { device: device.device_id, role: "rename" };
+    const back = () => showList(focus);
     const kit = createForm("device-name");
     const input = createTextInput(device.name ?? "");
     input.maxLength = 60; // 규칙(30자)은 hub·서버가 본다 — 붙여 넣은 긴 글이 칸을 넘치지 않을 만큼만 막는다
@@ -221,6 +239,7 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     );
     kit.form.addEventListener("submit", (event) => {
       event.preventDefault();
+      const startedScene = scene;
       kit.submit(() =>
         guarded(async () => {
           const saved = await api.renameDevice(
@@ -232,15 +251,16 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
           devices = (devices ?? []).map((item) =>
             item.device_id === saved.device_id ? saved : item,
           );
-          back();
+          finished(startedScene, focus);
         }),
       );
     });
-    modal.show({ title: "기기 이름", content: kit.form, onBack: back });
+    showScene({ title: "기기 이름", content: kit.form, onBack: back });
     input.focus({ preventScroll: true });
   }
 
   function showDelete(device: DeviceRow): void {
+    const startedScene = scene + 1; // 아래 showScene이 이 장면의 번호를 이 값으로 올린다
     const content = createConfirmScene({
       question: `"${deviceTitle(device)}" 기기를 지울까요?`,
       detail: deleteDetail(device),
@@ -253,38 +273,37 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
         devices = (devices ?? []).filter(
           (item) => item.device_id !== device.device_id,
         );
-        showList();
+        finished(startedScene);
       },
       onCancel: () => showList({ device: device.device_id, role: "delete" }),
     });
-    modal.show({
+    showScene({
       title: "기기 지우기",
       content,
       onBack: () => showList({ device: device.device_id, role: "delete" }),
     });
   }
 
-  /** 목록을 불러온다. 가장 최근 호출의 응답만 반영한다. */
-  async function load(): Promise<void> {
+  /** 목록을 불러온다. 가장 최근 호출의 응답만 반영하고, 이 호출의 응답을 반영했는지 돌려준다. */
+  async function load(): Promise<boolean> {
     const id = ++loadId;
     failure = null;
     try {
       const loaded = await api.fetchDevices();
-      if (id === loadId) {
-        devices = loaded.devices;
-        listEmail = loaded.email;
-        listSession = loaded.session;
-      }
+      if (id !== loadId) return false;
+      devices = loaded.devices;
+      listEmail = loaded.email;
+      listSession = loaded.session;
     } catch (error) {
-      if (id === loadId) {
-        devices = null;
-        // 목록을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다.
-        failure = errorText(error, HUB_UNREACHABLE_TEXT);
-        if (error instanceof ApiError && error.status === 409) {
-          props.onSignedOut();
-        }
+      if (id !== loadId) return false;
+      devices = null;
+      // 목록을 못 받은 실패는 상태 조각이 "불러오지 못했습니다:"를 앞에 붙인다 — 다른 화면처럼 hub 문장을 쓴다.
+      failure = errorText(error, HUB_UNREACHABLE_TEXT);
+      if (error instanceof ApiError && error.status === 409) {
+        props.onSignedOut();
       }
     }
+    return true;
   }
 
   /** "불러오는 중"을 먼저 보이고(다시 시도를 눌러도 바로 바뀐다) 목록을 새로 받는다. */
@@ -292,8 +311,10 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     devices = null;
     failure = null;
     showList();
-    await load();
-    showList();
+    // 늦게 온 이전 응답은 그리지 않는다 — 그사이 최신 목록에서 연 장면(이름 입력 등)을 덮어쓰게 된다. 최신 호출이 끝나며 그린다.
+    if (await load()) {
+      showList();
+    }
   }
 
   return {

@@ -145,8 +145,8 @@ class CloudPort(Protocol):
     def rename_device(
         self, goals_db: Path, sync_db: Path, device_id: str, name: str | None, email: str | None, session: str | None
     ) -> dict[str, Any]:
-        """기기 이름을 서버에 저장한다(None이면 지운다). email·session(목록을 본 로그인)이 지금 로그인과 다르거나 그 사이 지운 기기면
-        SyncProblem. 바뀐 기기(목록의 한 줄 모양)를 돌려준다."""
+        """기기 이름을 서버에 저장한다(None이면 지운다). email·session(목록을 본 로그인)이 지금 로그인과 다르거나 저장할 때 지워져 있는
+        기기면 SyncProblem(지운 뒤 같은 ID로 다시 나타난 기기면 그 기기에 붙는다). 바뀐 기기(목록의 한 줄 모양)를 돌려준다."""
         ...
 
     def delete_device(

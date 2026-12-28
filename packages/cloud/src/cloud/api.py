@@ -377,7 +377,8 @@ class ServerApi:
         self._call("DELETE", "/account")
 
     def put_progress(self, device_id: str, entries: Sequence[ProgressEntry]) -> ProgressResult:
-        """이 기기의 (목표, 날짜) 달성 줄을 덮어쓴다(서버는 한 번에 50줄까지 받는다)."""
+        """이 기기의 (목표, 날짜) 달성 줄을 덮어쓴다(서버는 한 번에 50줄까지 받는다). 기기가 10대로 차 있으면 ServerError(409
+        `too_many_devices`), 기기를 적은 뒤 쓰기 전에 다른 PC에서 이 기기를 지웠으면 ServerError(409 `device_deleted` — 다시 보내면 다시 나타나며 받는다)."""
         _, payload = self._call(
             "PUT",
             "/progress",

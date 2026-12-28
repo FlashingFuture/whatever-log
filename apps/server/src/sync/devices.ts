@@ -28,13 +28,14 @@ export async function registerDevice(
   now: Date,
 ): Promise<RegisterResult> {
   const stamp = now.toISOString();
-  const refreshed = await db
-    .prepare(
-      "UPDATE devices SET last_seen_at = ?, kind = COALESCE(?, kind) WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
-    )
-    .bind(stamp, kind, userId, deviceId)
-    .run();
-  if (refreshed.meta.changes > 0) return { ok: true };
+  const refresh = () =>
+    db
+      .prepare(
+        "UPDATE devices SET last_seen_at = ?, kind = COALESCE(?, kind) WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+      )
+      .bind(stamp, kind, userId, deviceId)
+      .run();
+  if ((await refresh()).meta.changes > 0) return { ok: true };
   // 처음 보는 기기이거나 지운 기기. 자리 확인과 쓰기가 한 문장이라, 두 기기가 동시에 마지막 자리를 노려도 D1이 문장을 차례로 처리하므로 하나만 들어간다.
   const added = await db
     .prepare(
@@ -47,7 +48,26 @@ export async function registerDevice(
     )
     .bind(userId, deviceId, kind, stamp, stamp, userId, MAX_DEVICES)
     .run();
-  return added.meta.changes > 0 ? { ok: true } : tooManyDevices();
+  if (added.meta.changes > 0) return { ok: true };
+  // 자리가 없어 넣지 못했다. 그런데 같은 기기의 다른 요청(알리기와 달성 줄 쓰기가 겹친 경우 등)이 그사이 마지막 자리에 이 기기를 넣었다면
+  // 이 기기는 이미 있는 것이다 — 거절하지 않는다.
+  if ((await refresh()).meta.changes > 0) return { ok: true };
+  return tooManyDevices();
+}
+
+/** 기기가 지금 목록에 있는지(지우지 않았는지). 달성 줄을 쓰는 사이 지워졌는지 가릴 때 쓴다. */
+export async function isLiveDevice(
+  db: Db,
+  userId: number,
+  deviceId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS live FROM devices WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+    )
+    .bind(userId, deviceId)
+    .first<{ live: number }>();
+  return row !== null;
 }
 
 export interface DeviceInfo {

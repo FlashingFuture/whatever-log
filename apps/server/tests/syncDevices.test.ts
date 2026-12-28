@@ -344,6 +344,41 @@ test("자리 확인과 쓰기가 한 문장이라, 확인한 뒤 다른 기기�
   assert.equal(n, 10);
 });
 
+test("같은 새 기기의 두 요청이 겹쳐 다른 쪽이 마지막 자리에 이 기기를 먼저 넣었으면, 자리가 없다고 거절하지 않는다", async () => {
+  const { call, token, deps, sqlite } = await signedIn();
+  for (let n = 0; n < 9; n += 1) {
+    await call("PUT", `/devices/${uuid()}`, {
+      token,
+      body: { kind: "windows" },
+    });
+  }
+  const pc = uuid();
+  const real = deps.db;
+  deps.db = {
+    prepare(sql: string) {
+      if (sql.startsWith("INSERT INTO devices")) {
+        // 이 요청이 "있는 기기인가"를 본 뒤, 같은 기기의 다른 요청(달성 줄 쓰기 등)이 마지막 자리에 이 기기를 먼저 넣은 상황
+        sqlite.exec(
+          `INSERT INTO devices (user_id, id, first_seen_at, last_seen_at) SELECT user_id, '${pc}', 't', 't' FROM devices LIMIT 1`,
+        );
+      }
+      return real.prepare(sql);
+    },
+    batch: (statements) => real.batch(statements),
+  };
+
+  const same = await call("PUT", `/devices/${pc}`, {
+    token,
+    body: { kind: "windows" },
+  });
+
+  assert.equal(same.status, 204);
+  const { n } = sqlite
+    .prepare("SELECT COUNT(*) AS n FROM devices WHERE deleted_at IS NULL")
+    .get() as { n: number };
+  assert.equal(n, 10);
+});
+
 test("그사이 지운 기기의 달성 줄은 받지 않는다", async () => {
   const { call, token, goalId, deps, sqlite } = await signedIn();
   const pc = uuid();
@@ -358,11 +393,14 @@ test("그사이 지운 기기의 달성 줄은 받지 않는다", async () => {
     },
   };
 
-  await call("PUT", "/progress", {
+  const put = await call("PUT", "/progress", {
     token,
     body: { device_id: pc, entries: [entry(goalId)] },
   });
 
+  // 있는 목표를 "없는 목표"(ignored_goal_ids)로 알리지 않고, 기기가 지워졌다고 거절한다(다시 보내면 다시 나타나며 받는다).
+  assert.equal(put.status, 409);
+  assert.equal(put.json.error.code, "device_deleted");
   const { n } = sqlite.prepare("SELECT COUNT(*) AS n FROM progress").get() as {
     n: number;
   };

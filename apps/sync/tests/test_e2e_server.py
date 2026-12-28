@@ -8,7 +8,7 @@
     #       호스트면 apps/server에서 TOKEN=$(node scripts/dev-token.mjs e2e@example.com)   (자세히: docs/development.md)
     WHATEVER_LOG_E2E_SERVER=http://127.0.0.1:8790 WHATEVER_LOG_E2E_TOKEN=$TOKEN uv run pytest apps/sync/tests/test_e2e_server.py
 
-시험이 만든 목표는 끝에 지운다(서버에는 삭제 표시만 30일 남는다). 이름에 무작위 접미사를 붙여 다른 실행과 겹치지 않는다.
+시험이 만든 목표와 기기는 끝에 지운다(서버에는 삭제 표시만 남는다). 이름에 무작위 접미사를 붙여 다른 실행과 겹치지 않는다.
 """
 
 import os
@@ -36,11 +36,17 @@ TODAY = datetime.now().astimezone().date()
 @pytest.fixture
 def api():
     client = ServerApi(SERVER, TOKEN)
+    # 시험마다 동기화가 무작위 기기 ID를 새로 만든다. 지우지 않으면 같은 계정으로 되풀이할 때 기기 10대 제한에 걸린다 —
+    # 시작할 때 있던 기기를 기억해 두고 그 뒤에 생긴 기기를 끝에 지운다(목표를 지워도 기기는 남는다).
+    devices_before = {device.device_id for device in client.list_devices()}
     yield client
     # 이 시험이 만든 목표를 모두 지운다(다른 목표는 건드리지 않는다).
     for goal in client.list_goals():
         if not goal.deleted and (goal.name or "").startswith("e2e-"):
             client.delete_goal(goal.id)
+    for device in client.list_devices():
+        if device.device_id not in devices_before:
+            client.delete_device(device.device_id)
 
 
 @pytest.fixture

@@ -216,6 +216,123 @@ test("지우기는 확인 장면을 거치고, 취소하면 그 단추로, 지�
   expect(hub.requests).toContain(`DELETE /api/devices/${LAPTOP}`);
 });
 
+/** 요청 하나를 붙잡아 두었다가 풀어 주는 짝. */
+function holdable(): { held: Promise<void>; release: () => void } {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+/** 응답이 도착한 뒤 화면의 코드가 그 응답을 처리할 틈을 준다(시계를 고정해 두어 타이머 대신 메시지로 몇 번 양보한다). */
+async function settle(page: Page) {
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = () => resolve();
+          channel.port2.postMessage(0);
+        }),
+    );
+  }
+}
+
+test("지우는 중에 목록으로 돌아가 다른 기기의 이름을 고치면, 지우기가 끝나도 그 입력을 덮지 않는다", async ({
+  page,
+}) => {
+  const hub = await open(page, signedIn());
+  const dialog = await openDevices(page);
+  // 지우기는 주소에 로그인(email·session)을 쿼리로 붙인다 — 경로로 고른다.
+  const deleting = holdable();
+  await page.route(
+    (url) => url.pathname === `/api/devices/${LAPTOP}`,
+    async (route) => {
+      if (route.request().method() === "DELETE") {
+        await deleting.held;
+      }
+      await route.fallback();
+    },
+  );
+
+  await dialog.getByRole("button", { name: "회사 노트북 지우기" }).click();
+  await dialog.getByRole("button", { name: "지우기", exact: true }).click();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await dialog
+    .getByRole("button", { name: "Windows PC c4d9e2 이름 바꾸기" })
+    .click();
+  await dialog.getByLabel("기기 이름").fill("아직 저장 안 함");
+
+  const finished = page.waitForEvent(
+    "requestfinished",
+    (request) => request.method() === "DELETE",
+  );
+  deleting.release();
+  await finished;
+  await settle(page);
+
+  await expect(
+    dialog.getByRole("heading", { name: "기기 이름" }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("기기 이름")).toHaveValue("아직 저장 안 함");
+  // 지우기는 끝났다 — 목록으로 돌아가면 빠져 있다.
+  expect(hub.state.devices?.map((d) => d.device_id)).not.toContain(LAPTOP);
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(3);
+  await expect(dialog).not.toContainText("회사 노트북");
+});
+
+test("닫았다 다시 연 뒤 앞서 연 목록 요청이 늦게 와도, 그사이 연 이름 바꾸기를 덮지 않는다", async ({
+  page,
+}) => {
+  await open(page, signedIn());
+  // 처음 연 창의 목록 요청만 붙잡는다.
+  const first = holdable();
+  let listRequests = 0;
+  await page.route(
+    (url) => url.pathname === "/api/devices",
+    async (route) => {
+      if (route.request().method() === "GET" && ++listRequests === 1) {
+        await first.held;
+      }
+      await route.fallback();
+    },
+  );
+
+  await page.getByRole("button", { name: "메뉴" }).click();
+  await page
+    .getByRole("dialog", { name: "메뉴" })
+    .getByRole("button", { name: "기기 관리", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "기기 관리" });
+  await expect(dialog.getByText(/불러오는 중/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  const reopened = await openDevices(page);
+  await reopened
+    .getByRole("button", { name: "회사 노트북 이름 바꾸기" })
+    .click();
+  await reopened.getByLabel("기기 이름").fill("아직 저장 안 함");
+
+  const late = page.waitForEvent(
+    "requestfinished",
+    (request) =>
+      request.method() === "GET" && request.url().endsWith("/api/devices"),
+  );
+  first.release();
+  await late;
+  await settle(page);
+
+  await expect(
+    reopened.getByRole("heading", { name: "기기 이름" }),
+  ).toBeVisible();
+  await expect(reopened.getByLabel("기기 이름")).toHaveValue(
+    "아직 저장 안 함",
+  );
+});
+
 test("목록을 받지 못하면 사유와 다시 시도를 보이고, 다시 시도하면 불러오는 중을 거쳐 목록을 보인다", async ({
   page,
 }) => {

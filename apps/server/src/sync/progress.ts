@@ -1,15 +1,16 @@
 import type { Db } from "../db.ts";
-import { registerDevice } from "./devices.ts";
+import { isLiveDevice, registerDevice } from "./devices.ts";
 import type { ProgressEntry, ProgressKey } from "./progressInput.ts";
 
 export type PutProgressResult =
   | { ok: true; accepted: number; ignoredGoalIds: string[] }
-  | { ok: false; code: "too_many_devices"; message: string };
+  | { ok: false; code: "too_many_devices" | "device_deleted"; message: string };
 
 /**
  * 이 기기의 (목표, 날짜) 줄들을 덮어쓴다. 없거나 삭제된 목표는 저장하지 않고 ignoredGoalIds로 알린다(다른
  * 기기에서 목표를 지운 직후에 흔히 생긴다). 기기마다 자기 줄만 쓰므로 다른 기기와 충돌하지 않는다.
  * 먼저 기기를 적는다(`registerDevice` — 기기 수 제한도 여기서 본다). 종류를 알리지 않는 옛 앱도 기기 목록에 나오게 하려는 것이다.
+ * 적은 뒤 쓰기 전에 그 기기가 지워졌으면 아무 줄도 쓰지 않고 `device_deleted`로 거절한다(다시 보내면 기기가 다시 나타나며 받는다).
  */
 export async function putProgress(
   db: Db,
@@ -46,6 +47,19 @@ export async function putProgress(
       ),
   );
   const results = await db.batch(upserts);
+  // 기기를 적은 뒤 쓰기 전에 다른 기기에서 이 기기를 지웠으면 줄이 하나도 들어가지 않는다. 그것을 "없는 목표"로 알리면 계약(ignored_goal_ids는
+  // 없거나 지운 목표)이 틀어지므로 따로 거절한다 — 에이전트는 이 주기를 실패로 두고 다시 시도하며, 그때 기기가 "다시 나타남"으로 돌아온다.
+  if (
+    results.some((result) => result.meta.changes === 0) &&
+    !(await isLiveDevice(db, userId, deviceId))
+  ) {
+    return {
+      ok: false,
+      code: "device_deleted",
+      message:
+        "이 기기가 그사이 기기 관리에서 지워졌습니다. 다음 동기화 때 다시 나타납니다.",
+    };
+  }
   const ignored = new Set<string>();
   results.forEach((result, index) => {
     if (result.meta.changes === 0) ignored.add(entries[index].goalId);
