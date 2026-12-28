@@ -22,7 +22,7 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
 | `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
 | `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, `whatever-log://` 주소(`app_links`), 메모리, 업데이트 확인 | 이 문서 |
-| `packages/hubapi` | hub가 화면과 주고받는 JSON의 **모양 원본**. 화면의 TS 선언(`apps/ui/src/api/types.ts`)을 여기서 만들고, hub의 시험이 실제 응답을 이 모양과 견준다 | [hub.md](hub.md) |
+| `packages/hubapi` | hub가 화면에 답하는 JSON(응답·오류 본문)의 **모양 원본**과, 화면이 보내는 요청 중 목표·알림·보고서 설정의 입력 모양. 화면의 TS 선언(`apps/ui/src/api/types.ts`)을 여기서 만들고, hub의 시험이 실제 응답을 이 모양과 견준다. 요청 본문은 견주지 않는다 — 나머지 요청(실행·사이트 열기 등)은 화면이 그 자리에서 만들고 hub가 따로 검사한다 | [hub.md](hub.md) |
 | `packages/reports` | 하루 보고서 작성: 들어갈 목표 → 이 PC의 시간·연속 달성 → `goals.db`에 한 번(지표만, 문장 없음). notifier와 hub가 같은 함수를 쓴다 | [goals.md](goals.md) |
 
 ## 프로세스
