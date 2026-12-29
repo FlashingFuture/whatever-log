@@ -12,7 +12,7 @@ import {
 } from "../../lib/goalSelection";
 import {
   chooseTopBlocks,
-  goalTargets,
+  summaryTargets,
   type TopProcess,
 } from "../../lib/goalSummary";
 import { createProgressBar } from "../common/ProgressBar";
@@ -92,7 +92,7 @@ function achievementBlock(rate: Achievement | null): HTMLElement {
 
 /** 고른 목표에 연결한 프로세스·사이트와 각각의 수행 시간(긴 것부터 — lib/goalSummary). 수행한 것이 없으면 안내만 보인다. */
 function goalBreakdown(goal: GoalProgress): HTMLElement {
-  const targets = goalTargets(goal);
+  const targets = summaryTargets(goal);
   const block = document.createElement("div");
   block.className = styles.stat;
   const label = document.createElement("div");

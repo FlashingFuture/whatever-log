@@ -325,3 +325,29 @@ export function findTokenReferenceProblems(
     });
   return problems;
 }
+
+/**
+ * 계속 되풀이하는 애니메이션(`infinite`)이 투명도(opacity)를 바꾸는 keyframes 이름들.
+ * 그런 움직임은 글자를 배경 쪽으로 옅게 해 대비가 모자라는 순간을 만든다 — 그런데 axe는 움직임 줄이기 상태에서, 스크린샷은 애니메이션을 끈 채로
+ * 재므로 어느 시험도 그 순간을 보지 못한다. 그래서 규칙으로 막는다(옅어지게 하려면 연한 글자색처럼 대비를 지키는 색 사이에서 바꾼다).
+ */
+export function findLoopingOpacity(css: string): string[] {
+  const looping = new Set<string>();
+  for (const match of css.matchAll(/animation\s*:\s*([^;]+);/g)) {
+    const value = match[1];
+    if (/\binfinite\b/.test(value)) {
+      const name = value.trim().split(/\s+/)[0];
+      looping.add(name);
+    }
+  }
+  const found: string[] = [];
+  for (const match of css.matchAll(
+    /@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g,
+  )) {
+    const [, name, body] = match;
+    if (looping.has(name) && /\bopacity\s*:/.test(body)) {
+      found.push(name);
+    }
+  }
+  return found;
+}

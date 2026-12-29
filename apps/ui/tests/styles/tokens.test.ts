@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   definedVariables,
+  findLoopingOpacity,
   findTokenReferenceProblems,
   findTokenViolations,
 } from "./tokenRules.ts";
@@ -145,4 +146,34 @@ test("규칙: 주석 안의 변수 정의·참조는 없는 것으로 본다", (
     findTokenReferenceProblems(css, new Set()).map((v) => [v.line, v.property]),
     [[3, "--retired"]],
   );
+});
+
+test("되풀이하는 애니메이션은 투명도를 바꾸지 않는다(그동안의 대비는 시험이 보지 못한다)", () => {
+  const report = moduleCssFiles(SRC).flatMap((file) =>
+    findLoopingOpacity(readFileSync(file, "utf8")).map(
+      (name) => `${relative(SRC, file)}: @keyframes ${name}`,
+    ),
+  );
+  assert.deepEqual(
+    report,
+    [],
+    `투명도 대신 대비를 지키는 색 사이에서 바꾸세요:\n${report.join("\n")}`,
+  );
+});
+
+test("findLoopingOpacity: infinite로 쓰는 keyframes의 opacity만 잡는다", () => {
+  const looping = [
+    "@keyframes pulse {",
+    "  from { opacity: 0.3; }",
+    "  to { opacity: 1; }",
+    "}",
+    ".a { animation: pulse 2s ease-in-out infinite alternate; }",
+  ].join("\n");
+  assert.deepEqual(findLoopingOpacity(looping), ["pulse"]);
+  const once = looping.replace(" infinite alternate", "");
+  assert.deepEqual(findLoopingOpacity(once), []);
+  const color = looping
+    .replaceAll("opacity: 0.3", "color: red")
+    .replaceAll("opacity: 1", "color: blue");
+  assert.deepEqual(findLoopingOpacity(color), []);
 });
