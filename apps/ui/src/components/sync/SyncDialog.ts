@@ -4,28 +4,23 @@ import {
   type ExternalLink,
   fetchSyncPlan,
   openExternalLink,
-  type SyncItem,
   type SyncPlan,
   type SyncResult,
 } from "../../api";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
 import {
-  errorLines,
   initialSelection,
-  itemMeta,
-  itemTag,
-  mergeNote,
   moveItem,
-  resultSummary,
   selectionSummary,
 } from "../../lib/syncBoard";
 import { createPrivacyLink } from "../account/PrivacyNote";
 import { createButton } from "../common/Button";
-import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
+import { createSyncBoard } from "./SyncBoard";
 import styles from "./SyncDialog.module.css";
+import { createSyncResultView } from "./SyncResultView";
 
 export interface SyncDialogProps {
   /** 적용으로 이 PC의 목표가 바뀌었다(합치기·가져오기) — 홈의 목표 요약을 다시 불러오게 한다. */
@@ -59,7 +54,6 @@ export interface SyncDialog {
   destroy: () => void;
 }
 
-const DRAG_TYPE = "application/x-whatever-sync-item";
 const PRIVACY_TEXT =
   "서버에는 목표 이름·목표 시간·요일과 날짜별 달성 시간만 올라가요. 어떤 프로그램·사이트를 목표에 연결했는지는 이 PC에만 있고 서버로 가지 않아요.";
 
@@ -85,57 +79,7 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
   let failure: string | null = null;
   let loadId = 0;
 
-  function item(itemData: SyncItem, selected: boolean): HTMLLIElement {
-    const li = document.createElement("li");
-    li.className = styles.item;
-    li.draggable = !busy;
-    li.addEventListener("dragstart", (event) => {
-      event.dataTransfer?.setData(DRAG_TYPE, itemData.key);
-      if (event.dataTransfer) {
-        event.dataTransfer.effectAllowed = "move";
-      }
-    });
-
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = styles.itemButton;
-    button.disabled = busy;
-    button.dataset.key = itemData.key;
-    const text = document.createElement("span");
-    text.className = styles.itemText;
-    const name = document.createElement("span");
-    name.className = styles.itemName;
-    name.title = itemData.name;
-    name.textContent = itemData.name; // 사용자가 쓴 글이라 textContent로만 넣는다
-    const meta = document.createElement("span");
-    meta.className = styles.itemMeta;
-    meta.textContent = itemMeta(itemData);
-    const tag = document.createElement("span");
-    tag.className = styles.tag;
-    tag.textContent = itemTag(itemData, selected);
-    // 칸 사이의 공백 글자: 보이는 글이 이름에 그대로 들어 있는지 재는 검사(axe)가 붙은 칸을 한 단어로 읽지 않게 한다(배치는 CSS가 한다).
-    text.append(name, " ", meta, " ", tag);
-    const note = selected ? mergeNote(itemData) : null;
-    if (note !== null) {
-      const noteElement = document.createElement("span");
-      noteElement.className = styles.note;
-      noteElement.textContent = note;
-      text.append(" ", noteElement);
-    }
-    // 이름은 보이는 글로 시작하고 누르면 할 일을 뒤에 붙인다(음성으로 보이는 글을 말해 누를 수 있게).
-    const visible = [name.textContent, meta.textContent, tag.textContent, note]
-      .filter((part) => part)
-      .join(" ");
-    button.setAttribute(
-      "aria-label",
-      `${visible} — ${selected ? "동기화하지 않기" : "서버와 동기화"}`,
-    );
-    button.append(text, createIcon(selected ? "close" : "plus", 14));
-    button.addEventListener("click", () => move(itemData.key, !selected));
-    li.append(button);
-    return li;
-  }
-
+  /** 항목을 반대쪽 칸으로 옮기고 다시 그린 뒤, 옮긴 항목의 단추에 포커스를 되돌린다(키보드로 이어서 고를 수 있게). */
   function move(key: string, selected: boolean): void {
     if (!plan || busy) {
       return;
@@ -145,51 +89,6 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     modal.body
       .querySelector<HTMLButtonElement>(`button[data-key="${CSS.escape(key)}"]`)
       ?.focus({ preventScroll: true });
-  }
-
-  function column(
-    title: string,
-    hint: string,
-    items: SyncItem[],
-    selected: boolean,
-    emptyText: string,
-  ): HTMLElement {
-    const section = document.createElement("section");
-    section.className = styles.panel;
-    section.setAttribute("aria-label", title);
-    const heading = document.createElement("h3");
-    heading.className = styles.heading;
-    heading.textContent = `${title} (${items.length})`;
-    const list = document.createElement("ul");
-    list.className = styles.list;
-    if (items.length === 0) {
-      list.append(
-        Object.assign(document.createElement("li"), {
-          className: styles.empty,
-          textContent: emptyText,
-        }),
-      );
-    } else {
-      list.append(...items.map((entry) => item(entry, selected)));
-    }
-    list.addEventListener("dragover", (event) => {
-      if (event.dataTransfer?.types.includes(DRAG_TYPE) && !busy) {
-        event.preventDefault();
-        section.setAttribute("data-over", "true");
-      }
-    });
-    list.addEventListener("dragleave", (event) => {
-      if (!list.contains(event.relatedTarget as Node | null)) {
-        section.removeAttribute("data-over");
-      }
-    });
-    list.addEventListener("drop", (event) => {
-      event.preventDefault();
-      section.removeAttribute("data-over");
-      move(event.dataTransfer?.getData(DRAG_TYPE) ?? "", selected);
-    });
-    section.append(heading, createParagraph(hint, styles.hint), list);
-    return section;
   }
 
   async function submit(): Promise<void> {
@@ -216,7 +115,8 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     }
   }
 
-  function renderBoard(current: SyncPlan): HTMLElement {
+  /** 고르는 장면: 안내, 두 칸 목록(SyncBoard), 고른 것의 요약·적용 실패, 적용·나중에. */
+  function renderChoice(current: SyncPlan): HTMLElement {
     const root = document.createElement("div");
     root.className = styles.root;
     root.append(
@@ -227,29 +127,13 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
       ),
       createParagraph(PRIVACY_TEXT, styles.privacy),
       createPrivacyLink(api.openExternalLink),
+      createSyncBoard({
+        items: current.items,
+        selection,
+        busy,
+        onMove: move,
+      }),
     );
-
-    const synced = current.items.filter((entry) => selection.has(entry.key));
-    const local = current.items.filter((entry) => !selection.has(entry.key));
-    const board = document.createElement("div");
-    board.className = styles.board;
-    board.append(
-      column(
-        "서버와 동기화",
-        "서버에 올리거나 합치거나 가져올 목표",
-        synced,
-        true,
-        "동기화할 목표가 없어요. 오른쪽에서 눌러 추가하세요.",
-      ),
-      column(
-        "동기화하지 않음",
-        "서버로 보내거나 이 PC로 가져오지 않는 목표(다시 열면 언제든 바꿀 수 있어요)",
-        local,
-        false,
-        "모두 동기화해요.",
-      ),
-    );
-    root.append(board);
 
     const summary = createParagraph(
       selectionSummary(current.items, selection),
@@ -283,36 +167,6 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
     return root;
   }
 
-  function renderResult(current: SyncPlan, done: SyncResult): HTMLElement {
-    const root = document.createElement("div");
-    root.className = styles.root;
-    root.append(createParagraph(resultSummary(done), styles.summary));
-    const problems = errorLines(current.items, done);
-    if (problems.length > 0) {
-      const list = document.createElement("ul");
-      list.className = styles.errors;
-      for (const line of problems) {
-        list.append(
-          Object.assign(document.createElement("li"), { textContent: line }),
-        );
-      }
-      root.append(
-        createParagraph("올리지 못한 목표가 있어요.", styles.error),
-        list,
-      );
-    }
-    const close = createButton({ label: "닫기", onClick: () => modal.close() });
-    close.dataset.autofocus = "true";
-    root.append(
-      createParagraph(
-        "이 PC에서 바꾸는 목표와 날짜별 달성 시간은 동기화 에이전트가 실행 중일 때 서버에 반영돼요.",
-        styles.note,
-      ),
-      close,
-    );
-    return root;
-  }
-
   function render(): void {
     const content = document.createElement("div");
     if (!plan) {
@@ -331,9 +185,15 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
             }),
       );
     } else if (result) {
-      content.append(renderResult(plan, result));
+      content.append(
+        createSyncResultView({
+          items: plan.items,
+          result,
+          onClose: () => modal.close(),
+        }),
+      );
     } else {
-      content.append(renderBoard(plan));
+      content.append(renderChoice(plan));
     }
     modal.show({ title: "목표 동기화", content });
     content.querySelector<HTMLElement>("[data-autofocus]")?.focus({

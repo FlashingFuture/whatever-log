@@ -30,6 +30,10 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":
     "hub에 보고서 메일 구독과 목표를 묻는 구역 — 그리는 내용(report-mail-body)과 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
+  "sync/SyncBoard":
+    "동기화 창의 두 칸 목록 — 창(dialog-sync)의 장면으로 모음에 있다",
+  "sync/SyncResultView":
+    "동기화 창의 결과 장면 — 창(dialog-sync-result)의 장면으로 모음에 있다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 
