@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chooseTopBlocks } from "../../src/lib/goalSummary.ts";
-import { formatTarget, formatWeekdays } from "../../src/lib/goalText.ts";
+import {
+  describeGoal,
+  formatTarget,
+  formatWeekdays,
+} from "../../src/lib/goalText.ts";
 import {
   addProcess,
   addSite,
@@ -35,6 +39,39 @@ const GOALS = [
   { id: 1, name: "공부", processes: ["Code.exe", "chrome.exe"] },
   { id: 2, name: "운동", processes: ["Zoom.exe"] },
 ];
+
+test("목표 화면 제목 아래 한 줄: 목표량·요일·기간(있을 때)·연결한 것", () => {
+  const now = new Date(2026, 11, 8);
+  const base = {
+    daily_target_minutes: 120,
+    weekdays: [0, 1, 2, 3, 4],
+    processes: ["Code.exe", "chrome.exe", "Anki.exe"],
+    sites: [{ browser: "chrome.exe", domain: "claude.ai" }],
+    start_date: null,
+    end_date: null,
+  };
+  assert.equal(
+    describeGoal(base, "2026-12-08", now),
+    "하루 2시간 · 평일 · 프로세스 3개 · 사이트 1개",
+  );
+  assert.equal(
+    describeGoal(
+      {
+        ...base,
+        sites: [],
+        start_date: "2026-12-10",
+        end_date: "2026-12-31",
+      },
+      "2026-12-08",
+      now,
+    ),
+    "하루 2시간 · 평일 · 12월 10일 ~ 12월 31일 · 시작 전 · 프로세스 3개",
+  );
+  assert.equal(
+    describeGoal({ ...base, processes: [], sites: [] }, "2026-12-08", now),
+    "하루 2시간 · 평일 · 연결된 프로세스 없음",
+  );
+});
 
 test("연결 화면의 세 목록: 연결됨 / 추가할 수 있음 / 다른 목표에 있음", () => {
   const tracked = [

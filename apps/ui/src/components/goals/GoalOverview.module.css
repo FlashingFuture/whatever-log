@@ -1,0 +1,14 @@
+/* 목표 화면의 현황: 찾을 수 없는 목표의 안내, 사이트를 못 받은 브라우저 안내, 차트 아래 보고서 자리. */
+.notice {
+  margin: var(--space-5) 0;
+  color: var(--color-text-muted);
+}
+.warning {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+/* 차트 아래 보고서 자리. */
+.report {
+  margin-top: var(--space-6);
+}

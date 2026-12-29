@@ -187,3 +187,17 @@ export function goalTargets(
     )
     .map(({ target }) => target);
 }
+
+/**
+ * 브라우저마다 따로 받은 사이트 줄을 연결한 브라우저 순서로 놓는다. 요청은 끝나는 순서가 매번 달라, 이렇게 고정해야 같은 연결이면 차트도 같다.
+ * 같은 브라우저 안은 받은 순서 그대로다.
+ */
+export function inBrowserOrder<T extends { browser: string }>(
+  rows: readonly T[],
+  browsers: readonly string[],
+): T[] {
+  const order = new Map(browsers.map((browser, index) => [browser, index]));
+  return [...rows].sort(
+    (a, b) => (order.get(a.browser) ?? 0) - (order.get(b.browser) ?? 0),
+  );
+}

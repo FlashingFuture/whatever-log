@@ -1,10 +1,17 @@
 // 목표·알림 컴포넌트(components/goals)의 모습들.
 
+import type { GoalProgressResponse } from "../../api";
+
 import { createAlertForm } from "../../components/goals/AlertForm";
 import { createGoalAlertsSummary } from "../../components/goals/GoalAlertsSummary";
 import { createGoalCarousel } from "../../components/goals/GoalCarousel";
 import { createGoalForm } from "../../components/goals/GoalForm";
+import { createGoalHead } from "../../components/goals/GoalHead";
 import { createGoalList } from "../../components/goals/GoalList";
+import {
+  createGoalOverview,
+  type OverviewData,
+} from "../../components/goals/GoalOverview";
 import { createGoalProcesses } from "../../components/goals/GoalProcesses";
 import { createPeriodField } from "../../components/goals/PeriodField";
 import { createScheduleForm } from "../../components/goals/ScheduleForm";
@@ -16,8 +23,11 @@ import {
   goal,
   NO_ALERTS,
   noop,
+  PROGRESS,
   pretendSave,
+  SITES,
   SPLIT,
+  USAGE,
 } from "../fixtures";
 import { sized } from "../parts";
 import type { CatalogEntry } from "../types";
@@ -39,6 +49,60 @@ function rule(
     enabled: fields.enabled ?? true,
   };
 }
+
+/** 목표 화면의 목표 줄과 제목을 한 덩어리로(화면에서는 제목이 위, 목표 줄이 구간 이동 줄 왼쪽에 있다). */
+function goalHead(selectedId: number | null) {
+  const head = createGoalHead({
+    onSelect: noop,
+    onCreate: noop,
+    onEdit: noop,
+    onDelete: noop,
+    onPart: noop,
+  });
+  head.update({ goals: GOALS, selectedId, missing: false, part: "overview" });
+  const box = document.createElement("div");
+  box.append(head.header, head.row);
+  return box;
+}
+
+/** 목표 화면의 현황이 받는 자료(오늘, 보고서 자리 없음). */
+const OVERVIEW: OverviewData = {
+  goals: GOALS,
+  usage: USAGE,
+  progress: PROGRESS,
+  totals: null,
+  todayAlerts: NO_ALERTS,
+  launchable: LAUNCHABLE,
+  report: null,
+};
+
+/**
+ * 연결한 것이 없는 둘째 목표도 넣은 진행 자료. hub는 연결이 없는 목표도 0초로 싣는다 — 빼고 그리면 화면이 "목표를 못 찾음"으로 보고
+ * 전체 요약(실제 가장 길게 수행한 프로세스)을 보여, 앱에서는 진행 자료를 못 받았을 때만 나오는 모습이 된다. 모음의 날(화요일)은 이 목표의
+ * 요일(토·일)이 아니라 목표량이 0분이다(hub의 period_target_minutes와 같다).
+ */
+const PROGRESS_WITH_UNLINKED: GoalProgressResponse = {
+  ...PROGRESS,
+  goals: [
+    ...PROGRESS.goals,
+    {
+      id: GOALS[1].id,
+      name: GOALS[1].name,
+      active_seconds: 0,
+      target_minutes: 0,
+      processes: [],
+      sites: [],
+      start_date: GOALS[1].start_date,
+      end_date: GOALS[1].end_date,
+    },
+  ],
+};
+
+const OVERVIEW_ACTIONS = {
+  onOpenGoalAlerts: noop,
+  onAddAlert: noop,
+  onShowLinks: noop,
+};
 
 export const GOAL_ENTRIES: CatalogEntry[] = [
   {
@@ -176,6 +240,47 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
           carousel.update({ goals: GOALS, selectedId: 1 });
           return sized("16rem", carousel.element);
         },
+      },
+    ],
+  },
+  {
+    id: "goal-head",
+    title: "목표 화면의 제목과 목표 줄 (GoalHead)",
+    states: [
+      { name: "목표 전체", render: () => sized("40rem", goalHead(null)) },
+      { name: "목표 하나(현황)", render: () => sized("40rem", goalHead(1)) },
+    ],
+  },
+  {
+    id: "goal-overview",
+    title: "목표 하나의 현황 (GoalOverview)",
+    states: [
+      {
+        name: "프로세스·사이트, 한 브라우저는 못 받음",
+        wide: true,
+        render: () =>
+          createGoalOverview(
+            OVERVIEW,
+            GOALS[0],
+            {
+              rows: SITES.by_site
+                .slice(0, 1)
+                .map((row) => ({ ...row, browser: "chrome.exe" })),
+              failed: ["msedge.exe"],
+            },
+            OVERVIEW_ACTIONS,
+          ),
+      },
+      {
+        name: "연결한 것 없음",
+        wide: true,
+        render: () =>
+          createGoalOverview(
+            { ...OVERVIEW, progress: PROGRESS_WITH_UNLINKED },
+            GOALS[1],
+            { rows: [], failed: [] },
+            OVERVIEW_ACTIONS,
+          ),
       },
     ],
   },
