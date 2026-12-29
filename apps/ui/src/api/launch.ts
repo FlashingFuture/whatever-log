@@ -1,10 +1,7 @@
 import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client.ts";
+import type { Launchable } from "./types";
 
-/** 실행 가능 목록: 실행 단추를 그릴 이름들(`processes`)과, 그중 사용자가 실행 목록에서 숨긴 이름들(`hidden`). */
-export interface Launchable {
-  processes: string[];
-  hidden: string[];
-}
+export type { Launchable };
 
 /** 화면에서 바로 실행할 수 있는 프로세스들. hub가 recorder가 기록한 경로를 보고 정한다(경로는 화면에 오지 않는다). */
 export function fetchLaunchable(): Promise<Launchable> {

@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [manifest]
@@ -12,6 +12,7 @@ members = [
     "goals",
     "goalsync",
     "hub",
+    "hubapi",
     "launcher",
     "notifier",
     "recorder",
@@ -313,6 +314,7 @@ dependencies = [
     { name = "common" },
     { name = "goals" },
     { name = "goalsync" },
+    { name = "hubapi" },
     { name = "recorder" },
     { name = "reports" },
     { name = "supervision" },
@@ -331,10 +333,26 @@ requires-dist = [
     { name = "common", editable = "packages/common" },
     { name = "goals", editable = "packages/goals" },
     { name = "goalsync", editable = "packages/goalsync" },
+    { name = "hubapi", editable = "packages/hubapi" },
     { name = "recorder", editable = "apps/recorder" },
     { name = "reports", editable = "packages/reports" },
     { name = "supervision", editable = "packages/supervision" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
+
+[[package]]
+name = "hubapi"
+version = "0.1.0"
+source = { editable = "packages/hubapi" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.1.1" }]

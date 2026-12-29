@@ -25,6 +25,7 @@ const UPDATE: UpdateState = {
     version: "1.0.1",
     url: "https://github.com/FlashingFuture/whatever-log/releases/tag/v1.0.1",
     published_at: "2026-12-07T00:00:00Z",
+    setup: false,
     download_url: "https://github.com/FlashingFuture/whatever-log/releases",
   },
   available: true,

@@ -8,14 +8,17 @@ import {
 import type {
   Goal,
   GoalInput,
+  GoalList,
   GoalProgressResponse,
   GoalTotals,
   SiteLink,
+  TrackedProcesses,
+  TrackedSites,
 } from "./types";
 
 /** 저장된 목표 목록(만든 순서). */
 export async function fetchGoals(): Promise<Goal[]> {
-  const response = await getJson<{ goals: Goal[] }>(
+  const response = await getJson<GoalList>(
     "/api/goals",
     SHORT_REQUEST_TIMEOUT_MS,
   );
@@ -113,7 +116,7 @@ export function fetchGoalTotals(from: string, to: string): Promise<GoalTotals> {
 
 /** 추적된(기록된) 프로세스 중 목표에 연결할 수 있는 이름들(이름 순). */
 export async function fetchTrackedProcesses(): Promise<string[]> {
-  const response = await getJson<{ processes: string[] }>(
+  const response = await getJson<TrackedProcesses>(
     "/api/processes",
     SHORT_REQUEST_TIMEOUT_MS,
   );
@@ -122,7 +125,7 @@ export async function fetchTrackedProcesses(): Promise<string[]> {
 
 /** 추적된 브라우저 사이트 중 목표에 연결할 수 있는 (브라우저, 도메인)들. */
 export async function fetchTrackedSites(): Promise<SiteLink[]> {
-  const response = await getJson<{ sites: SiteLink[] }>(
+  const response = await getJson<TrackedSites>(
     "/api/tracked-sites",
     SHORT_REQUEST_TIMEOUT_MS,
   );
