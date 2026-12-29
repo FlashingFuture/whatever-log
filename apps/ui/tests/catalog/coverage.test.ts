@@ -29,7 +29,7 @@ const NOT_IN_CATALOG: Record<string, string> = {
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":
-    "hub에 보고서 메일 구독과 목표를 묻는 구역 — 안의 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
+    "hub에 보고서 메일 구독과 목표를 묻는 구역 — 그리는 내용(report-mail-body)과 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 
