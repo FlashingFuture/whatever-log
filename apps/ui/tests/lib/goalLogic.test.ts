@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chooseTopBlocks } from "../../src/lib/goalSummary.ts";
+import { chooseTopBlocks, goalTargets } from "../../src/lib/goalSummary.ts";
 import {
   describeGoal,
   formatTarget,
@@ -293,4 +293,27 @@ test("프로세스 상세의 연결: 어느 목표에 있는지, 사이트 때�
   });
   assert.deepEqual(processLinkState("explorer.exe", goals), { kind: "free" });
   assert.deepEqual(processLinkState("Code.exe", []), { kind: "free" });
+});
+
+test("goalTargets: 프로세스와 사이트를 한 목록으로, 수행한 것만 긴 것부터", () => {
+  assert.deepEqual(
+    goalTargets({
+      processes: [
+        { process: "Code.exe", active_seconds: 600 },
+        { process: "notepad.exe", active_seconds: 0 },
+      ],
+      sites: [
+        {
+          browser: "chrome.exe",
+          domain: "docs.python.org",
+          active_seconds: 900,
+        },
+      ],
+    }),
+    [
+      { process: "chrome.exe", active_seconds: 900, site: "docs.python.org" },
+      { process: "Code.exe", active_seconds: 600 },
+    ],
+  );
+  assert.deepEqual(goalTargets({ processes: [], sites: [] }), []);
 });

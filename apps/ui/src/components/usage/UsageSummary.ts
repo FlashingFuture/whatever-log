@@ -10,12 +10,21 @@ import {
   achievement,
   timePair,
 } from "../../lib/goalSelection";
-import { chooseTopBlocks, type TopProcess } from "../../lib/goalSummary";
-import { createRouteLink } from "../../router/router";
-import { createButton } from "../common/Button";
+import {
+  chooseTopBlocks,
+  goalTargets,
+  type TopProcess,
+} from "../../lib/goalSummary";
 import { createProgressBar } from "../common/ProgressBar";
-import { createProcessIcon, createSiteIcon } from "./ProcessIcon";
-import type { UsageNumbers } from "./UsageRow";
+import {
+  createStat,
+  createStatDetail,
+  createStatText,
+  createSummaryAction,
+  createSummaryFrame,
+  createTargetLink,
+  createTimePair,
+} from "./SummaryParts";
 import styles from "./UsageSummary.module.css";
 
 export interface UsageSummaryProps {
@@ -32,105 +41,18 @@ export interface UsageSummaryProps {
   manageLabel?: string;
 }
 
-/** 요약의 한 칸: 흐린 라벨, 큰 값, (있으면) 흐린 설명. 홈 요약과 프로세스 상세 요약이 같이 쓴다. */
-export function createStat(
-  label: string,
-  value: Node,
-  detail?: string,
-): HTMLElement {
-  const block = document.createElement("div");
-  block.className = styles.stat;
-
-  const labelElement = document.createElement("div");
-  labelElement.className = styles.label;
-  labelElement.textContent = label;
-
-  const valueElement = document.createElement("div");
-  valueElement.className = styles.value;
-  valueElement.append(value);
-
-  block.append(labelElement, valueElement);
-  if (detail) {
-    const detailElement = document.createElement("div");
-    detailElement.className = styles.detail;
-    detailElement.textContent = detail;
-    block.append(detailElement);
-  }
-  return block;
-}
-
-function text(value: string): HTMLSpanElement {
-  const span = document.createElement("span");
-  span.textContent = value;
-  return span;
-}
-
+/** "가장 길게 수행한 프로세스" 칸. 사이트면 그 사이트를 본 브라우저를 시간 옆에 덧붙인다. 없으면 "-". */
 function processStat(label: string, top: TopProcess | null): HTMLElement {
   if (top === null) {
-    return createStat(label, text("-"));
+    return createStat(label, createStatText("-"));
   }
-  // 사이트면 도메인을 이름으로, 그 사이트를 본 브라우저는 시간 옆에 덧붙인다. 눌러서 가는 곳은 브라우저 상세다.
-  const shown = top.site ?? top.process;
-  const link = createRouteLink({ name: "process", process: top.process });
-  link.className = styles.top;
-  link.title = top.site ? `${top.site} · ${top.process}` : top.process;
-  const name = document.createElement("span");
-  name.className = styles.topName;
-  name.textContent = shown; // OS·웹에서 온 값이라 textContent로 넣는다
-  link.append(
-    top.site ? createSiteIcon(top.site) : createProcessIcon(top.process),
-    name,
-  );
   return createStat(
     label,
-    link,
+    createTargetLink(top),
     top.site
       ? `${formatDuration(top.active_seconds)} · ${top.process}`
       : formatDuration(top.active_seconds),
   );
-}
-
-/** 한 쪽의 "라벨 시간"(예: 전체 1시간 15분). 시간은 굵게, 라벨은 흐리게. */
-function timePart(label: string, seconds: number | null): HTMLElement {
-  const part = document.createElement("span");
-  part.className = styles.timePart;
-  const labelElement = document.createElement("span");
-  labelElement.className = styles.timeLabel;
-  labelElement.textContent = label;
-  const value = document.createElement("span");
-  value.className = styles.timeValue;
-  value.textContent = seconds === null ? "-" : formatDuration(seconds);
-  part.append(labelElement, " ", value);
-  return part;
-}
-
-/** `라벨 시간 | 라벨 시간` 한 줄(예: 전체 1시간 | 현 기기 30분). 좁으면 칸 사이에서 줄이 바뀐다. 시간을 모르면 null("-"). */
-export function createTimePair(
-  parts: readonly { label: string; seconds: number | null }[],
-): HTMLElement {
-  const value = document.createElement("span");
-  value.className = styles.timePair;
-  parts.forEach((part, index) => {
-    if (index > 0) {
-      const separator = document.createElement("span");
-      separator.className = styles.timeSeparator;
-      separator.setAttribute("aria-hidden", "true");
-      separator.textContent = "|";
-      value.append(separator);
-    }
-    value.append(timePart(part.label, part.seconds));
-  });
-  return value;
-}
-
-/** 요약 맨 아래의 링크 모양 버튼(홈의 "목표 프로세스 관리", 상세의 "프로세스 연결"). */
-export function createSummaryAction(
-  label: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button = createButton({ label, onClick, variant: "link" });
-  button.classList.add(styles.manage);
-  return button;
 }
 
 /**
@@ -156,7 +78,7 @@ function timeValue(
 function achievementBlock(rate: Achievement | null): HTMLElement {
   const block = createStat(
     "달성률",
-    text(rate === null ? "-" : `${rate.percent}%`),
+    createStatText(rate === null ? "-" : `${rate.percent}%`),
     rate === null
       ? "이 구간에는 목표를 적용하는 날이 없어요."
       : `목표 ${formatDuration(rate.targetSeconds)} 중 ${formatDuration(rate.achievedSeconds)}${rate.basis === "device" ? " · 현 기기 기준" : ""}`,
@@ -168,22 +90,9 @@ function achievementBlock(rate: Achievement | null): HTMLElement {
   return block;
 }
 
-/** 고른 목표에 연결한 프로세스·사이트와 각각의 수행 시간(긴 것부터). 수행한 것이 없으면 안내만 보인다. */
+/** 고른 목표에 연결한 프로세스·사이트와 각각의 수행 시간(긴 것부터 — lib/goalSummary). 수행한 것이 없으면 안내만 보인다. */
 function goalBreakdown(goal: GoalProgress): HTMLElement {
-  const targets: TopProcess[] = [
-    ...goal.processes.map((item) => ({
-      process: item.process,
-      active_seconds: item.active_seconds,
-    })),
-    ...goal.sites.map((item) => ({
-      process: item.browser,
-      active_seconds: item.active_seconds,
-      site: item.domain,
-    })),
-  ]
-    .filter((target) => target.active_seconds > 0)
-    .sort((a, b) => b.active_seconds - a.active_seconds);
-
+  const targets = goalTargets(goal);
   const block = document.createElement("div");
   block.className = styles.stat;
   const label = document.createElement("div");
@@ -191,10 +100,7 @@ function goalBreakdown(goal: GoalProgress): HTMLElement {
   label.textContent = "연결한 프로세스·사이트";
   block.append(label);
   if (targets.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = styles.detail;
-    empty.textContent = "이 구간에는 수행한 기록이 없어요.";
-    block.append(empty);
+    block.append(createStatDetail("이 구간에는 수행한 기록이 없어요."));
     return block;
   }
   const list = document.createElement("ul");
@@ -202,24 +108,10 @@ function goalBreakdown(goal: GoalProgress): HTMLElement {
   for (const target of targets) {
     const item = document.createElement("li");
     item.className = styles.target;
-    const link = createRouteLink({ name: "process", process: target.process });
-    link.className = styles.top;
-    link.title = target.site
-      ? `${target.site} · ${target.process}`
-      : target.process;
-    const text = document.createElement("span");
-    text.className = styles.topName;
-    text.textContent = target.site ?? target.process; // OS·웹에서 온 값이라 textContent로 넣는다
-    link.append(
-      target.site
-        ? createSiteIcon(target.site)
-        : createProcessIcon(target.process),
-      text,
-    );
     const time = document.createElement("span");
     time.className = styles.targetTime;
     time.textContent = formatDuration(target.active_seconds);
-    item.append(link, time);
+    item.append(createTargetLink(target), time);
     list.append(item);
   }
   block.append(list);
@@ -233,15 +125,13 @@ function goalBreakdown(goal: GoalProgress): HTMLElement {
  * 보여 주고, 화면은 둘이 같은 프로세스인지만 보아 하나로 합친다.
  */
 export function createUsageSummary(props: UsageSummaryProps): HTMLElement {
-  const container = document.createElement("section");
-  container.className = styles.summary;
-  container.setAttribute("aria-label", "요약");
+  const container = createSummaryFrame();
 
   const { progress, usage } = props;
   const selectedGoal =
     progress?.goals.find((goal) => goal.id === props.selectedGoalId) ?? null;
   if (progress === null) {
-    container.append(createStat("목표 수행 시간", text("-")));
+    container.append(createStat("목표 수행 시간", createStatText("-")));
   } else if (selectedGoal !== null) {
     container.append(
       createStat(
@@ -289,37 +179,5 @@ export function createUsageSummary(props: UsageSummaryProps): HTMLElement {
   // 15초 갱신으로 요약이 다시 그려져도 포커스가 같은 버튼으로 이어진다(PeriodView의 data-focus-key).
   manage.dataset.focusKey = "goal-manage";
   container.append(manage);
-  return container;
-}
-
-export interface ProcessSummaryProps {
-  /** 고른 구간에서 이 프로세스의 사용 시간(칸을 모두 더한 것). */
-  usage: UsageNumbers;
-  /** "프로세스 연결"을 눌렀다(목표 목록 팝업을 연다). */
-  onLinkGoal: () => void;
-}
-
-/**
- * 프로세스 상세 왼쪽 요약: 고른 구간의 사용 시간(`활성 | 총`, 아래에 유휴·백그라운드)과 그 아래 "프로세스 연결"(이 프로세스를 목표에 연결).
- * 홈 요약과 같은 칸 모양을 쓴다.
- */
-export function createProcessSummary(props: ProcessSummaryProps): HTMLElement {
-  const container = document.createElement("section");
-  container.className = styles.summary;
-  container.setAttribute("aria-label", "요약");
-  const { usage } = props;
-  const link = createSummaryAction("프로세스 연결", props.onLinkGoal);
-  link.dataset.focusKey = "process-link";
-  container.append(
-    createStat(
-      "사용 시간",
-      createTimePair([
-        { label: "활성", seconds: usage.active_seconds },
-        { label: "총", seconds: usage.total_seconds },
-      ]),
-      `유휴 ${formatDuration(usage.idle_seconds)} · 백그라운드 ${formatDuration(usage.background_seconds)}`,
-    ),
-    link,
-  );
   return container;
 }

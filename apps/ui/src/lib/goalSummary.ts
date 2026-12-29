@@ -41,3 +41,29 @@ export function chooseTopBlocks(
   }
   return { kind: "goalAndActual", goalTop, actualTop };
 }
+
+/** 한 목표의 연결 대상별 수행 시간(hub의 GoalProgress에서 이 계산에 쓰는 칸만). */
+export interface GoalTargetsLike {
+  processes: readonly { process: string; active_seconds: number }[];
+  sites: readonly { browser: string; domain: string; active_seconds: number }[];
+}
+
+/**
+ * 목표 하나를 고른 요약의 "연결한 프로세스·사이트": 프로세스와 사이트(브라우저를 process로)를 한 목록으로, 수행한 것만 긴 것부터.
+ * 비면 그 구간에는 수행한 기록이 없다.
+ */
+export function goalTargets(goal: GoalTargetsLike): TopProcess[] {
+  return [
+    ...goal.processes.map((item) => ({
+      process: item.process,
+      active_seconds: item.active_seconds,
+    })),
+    ...goal.sites.map((item) => ({
+      process: item.browser,
+      active_seconds: item.active_seconds,
+      site: item.domain,
+    })),
+  ]
+    .filter((target) => target.active_seconds > 0)
+    .sort((a, b) => b.active_seconds - a.active_seconds);
+}

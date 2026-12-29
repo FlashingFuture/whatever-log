@@ -42,6 +42,8 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "동기화 창의 두 칸 목록 — 창(dialog-sync)의 장면으로 모음에 있다",
   "sync/SyncResultView":
     "동기화 창의 결과 장면 — 창(dialog-sync-result)의 장면으로 모음에 있다",
+  "usage/SummaryParts":
+    "요약의 칸 조각 — 쓰는 두 요약(usage-summary 항목)으로 모음에 있다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 

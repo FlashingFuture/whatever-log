@@ -12,12 +12,12 @@ import {
 } from "../components/usage/BucketChart";
 import { createLaunchSlot } from "../components/usage/LaunchButton";
 import { createProcessIcon } from "../components/usage/ProcessIcon";
+import { createProcessSummary } from "../components/usage/ProcessSummary";
 import {
   createSiteUsageList,
   createSiteUsageLoading,
   createSiteUsageUnavailable,
 } from "../components/usage/SiteUsageList";
-import { createProcessSummary } from "../components/usage/UsageSummary";
 import { bucketsOf } from "../lib/period";
 import { settleWithin } from "../lib/settle";
 import type { GoalsStore } from "../state/goalsStore";
