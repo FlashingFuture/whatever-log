@@ -12,8 +12,7 @@ import {
   createUpdateNotice,
   type UpdateNoticeApi,
 } from "../../components/update/UpdateNotice";
-import { createGoalsStore } from "../../state/goalsStore";
-import { GOALS, noop } from "../fixtures";
+import { catalogGoals, noop } from "../fixtures";
 import { row } from "../parts";
 import type { CatalogEntry } from "../types";
 
@@ -101,6 +100,30 @@ const SYNC_PLAN: SyncPlan = {
   ],
 };
 
+/**
+ * 열린 창 안에서 글자가 label인 단추를 누른다 — 첫 장면 다음 장면(결과·"지우는 중…")을 모음에 보이려고 사용자가 할 일을 대신한다.
+ * 모음 화면만 쓴다(화면 시험은 실제 사용자처럼 누른다).
+ */
+function press(label: string): void {
+  const button = [
+    ...document.querySelectorAll<HTMLButtonElement>("dialog[open] button"),
+  ].find((candidate) => candidate.textContent?.trim() === label);
+  button?.click();
+}
+
+/** 계정 삭제 창에서 확인 칸을 채운다(이해했다는 체크와 이메일) — 그다음 삭제 단추를 누를 수 있다. */
+function confirmDeleteAccount(email: string): void {
+  const dialog = document.querySelector("dialog[open]");
+  const box = dialog?.querySelector<HTMLInputElement>("input[type=checkbox]");
+  const input = dialog?.querySelector<HTMLInputElement>("input[type=text]");
+  if (box && input) {
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    input.value = email;
+    input.dispatchEvent(new Event("input"));
+  }
+}
+
 /** 누르면 창을 여는 단추. 화면 시험이 data-catalog로 찾아 눌러 찍는다. */
 function opener(id: string, label: string, open: () => void): HTMLElement {
   const button = createButton({ label, onClick: open });
@@ -108,7 +131,6 @@ function opener(id: string, label: string, open: () => void): HTMLElement {
   return button;
 }
 
-/** 모음 화면의 목표 목록: 가짜 목표를 주고, 고치거나 지워도 답하지 않는다(저장 중에 머문다 — 모음은 모양만 본다). */
 /** 기기 관리 창의 가짜 목록: 이 기기(이름 없음), 이름을 붙인 기기, 지운 뒤 다시 나타난 기기, 이 화면이 모르는 종류(기본 표시). 시각은 모음 화면의 NOW 기준. */
 const CATALOG_DEVICES: DeviceRow[] = [
   {
@@ -157,15 +179,6 @@ const CATALOG_DEVICES: DeviceRow[] = [
   },
 ];
 
-function catalogGoals() {
-  return createGoalsStore({
-    fetchGoals: async () => GOALS,
-    createGoal: () => new Promise(noop),
-    reviseGoal: () => new Promise(noop),
-    deleteGoal: () => new Promise(noop),
-  });
-}
-
 export const APP_ENTRIES: CatalogEntry[] = [
   {
     id: "update-notice",
@@ -211,6 +224,58 @@ export const APP_ENTRIES: CatalogEntry[] = [
                 errors: [],
               }),
               openExternalLink: async () => {},
+            },
+          });
+          const syncFailed = createSyncDialog({
+            onGoalsChanged: noop,
+            onSignedOut: noop,
+            api: {
+              fetchSyncPlan: () => Promise.reject(new Error("hub 꺼짐")),
+              applySync: () => new Promise(noop),
+              openExternalLink: async () => {},
+            },
+          });
+          const syncDone = createSyncDialog({
+            onGoalsChanged: noop,
+            onSignedOut: noop,
+            api: {
+              fetchSyncPlan: async () => SYNC_PLAN,
+              // 하나는 올리지 못했다(서버에 같은 이름) — 결과 장면의 실패 목록까지 보인다.
+              applySync: async () => ({
+                uploaded: 0,
+                merged: 1,
+                downloaded: 0,
+                kept_local: 0,
+                errors: [
+                  {
+                    key: "local:1",
+                    message: "서버에 같은 이름의 목표가 이미 있어요.",
+                  },
+                ],
+              }),
+              openExternalLink: async () => {},
+            },
+          });
+          const deleteAccountDone = createDeleteAccountDialog({
+            onDeleted: noop,
+            onSignedOut: noop,
+            api: {
+              deleteAccount: async () => ({
+                deleted_on_server: true,
+                signed_out: true,
+                connections_cleared: false,
+                state_known: true,
+                sync_enabled: false,
+                deletion_uncertain: false,
+              }),
+            },
+          });
+          const devicesFailed = createDevicesDialog({
+            onSignedOut: noop,
+            api: {
+              fetchDevices: () => Promise.reject(new Error("서버에 닿지 못함")),
+              renameDevice: () => new Promise(noop),
+              deleteDevice: () => new Promise(noop),
             },
           });
           const deleteAccount = createDeleteAccountDialog({
@@ -262,6 +327,35 @@ export const APP_ENTRIES: CatalogEntry[] = [
               processGoalLinker.open(),
             ),
             opener("open-devices", "기기 관리", () => void devices.open()),
+            // 첫 장면 다음 장면들 — 열고 사용자가 할 일을 대신해 그 장면까지 간다.
+            opener(
+              "open-sync-failed",
+              "목표 동기화 — 불러오지 못함",
+              () => void syncFailed.open({ afterLogin: false }),
+            ),
+            opener("open-sync-result", "목표 동기화 — 결과", async () => {
+              await syncDone.open({ afterLogin: false });
+              press("동기화 시작");
+            }),
+            opener(
+              "open-delete-account-deleting",
+              "계정 삭제 — 지우는 중",
+              () => {
+                deleteAccount.open("user@example.com", "catalog");
+                confirmDeleteAccount("user@example.com");
+                press("계정과 서버 데이터 삭제");
+              },
+            ),
+            opener("open-delete-account-done", "계정 삭제 — 결과", () => {
+              deleteAccountDone.open("user@example.com", "catalog");
+              confirmDeleteAccount("user@example.com");
+              press("계정과 서버 데이터 삭제");
+            }),
+            opener(
+              "open-devices-failed",
+              "기기 관리 — 불러오지 못함",
+              () => void devicesFailed.open(),
+            ),
           );
         },
       },

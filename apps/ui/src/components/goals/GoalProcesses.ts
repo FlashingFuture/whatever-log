@@ -308,7 +308,10 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     const note = document.createElement("span");
     note.className = styles.browserTag;
     note.textContent = "사이트 연결됨";
-    button.querySelector("svg")?.replaceWith(note);
+    // 공백은 flex라 그려지지 않고, 글로 읽을 때 두 말이 붙지 않게 한다(사이트 줄과 같다).
+    button.querySelector("svg")?.replaceWith(" ", note);
+    // 이름이 보이는 글("chrome.exe 사이트 연결됨")을 그대로 품게 한다 — 음성 입력은 보이는 글을 말해 고른다(누를 수는 없지만 왜 그런지 읽힌다).
+    button.setAttribute("aria-label", `${process} 사이트 연결됨`);
     availableItems.push(
       ...withSites(process, li, sitesByBrowser.get(processKey(process)) ?? []),
     );

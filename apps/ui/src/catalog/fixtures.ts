@@ -12,6 +12,7 @@ import type {
 } from "../api";
 import { bucketsOf, type Period, periodContaining } from "../lib/period";
 import type { ProcessSplit } from "../lib/processPick";
+import { createGoalsStore, type GoalsStore } from "../state/goalsStore";
 
 /** 모음 화면의 "지금": 2026-12-08(화) 14:00. */
 export const NOW = new Date(2026, 11, 8, 14, 0);
@@ -237,3 +238,13 @@ export function noop(): void {}
 
 /** 저장하는 척만 하는 onSubmit(폼이 바쁨 상태를 잠깐 보인다). */
 export async function pretendSave(): Promise<void> {}
+
+/** 모음 화면의 목표 목록: 가짜 목표를 주고, 고치거나 지워도 답하지 않는다(저장 중에 머문다 — 모음은 모양만 본다). */
+export function catalogGoals(): GoalsStore {
+  return createGoalsStore({
+    fetchGoals: async () => GOALS,
+    createGoal: () => new Promise(noop),
+    reviseGoal: () => new Promise(noop),
+    deleteGoal: () => new Promise(noop),
+  });
+}

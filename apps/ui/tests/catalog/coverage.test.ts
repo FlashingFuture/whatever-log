@@ -26,16 +26,10 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
   "account/PrivacyNote":
     "로그인 팝업과 계정 관리 화면이 함께 쓰는 안내 문장과 문서 링크 — 화면 시험이 본다",
-  "goals/GoalConnections":
-    "목표 id로 hub에 묻고 저장하는 연결 구역 — 안의 연결 옮기기(goal-processes)는 모음에 있다",
-  "goals/GoalSettings":
-    "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":
     "hub에 보고서 메일 구독과 목표를 묻는 구역 — 안의 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
-  "report/ReflectionEditor":
-    "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 

@@ -10,6 +10,10 @@ import { createPeriodListPicker } from "../../components/period/PeriodListPicker
 import { createPeriodView } from "../../components/period/PeriodView";
 import { createGoalReport } from "../../components/report/GoalReport";
 import { createPeriodReport } from "../../components/report/PeriodReport";
+import {
+  createReflectionEditor,
+  type ReflectionEditorProps,
+} from "../../components/report/ReflectionEditor";
 import { createReportCard } from "../../components/report/ReportCard";
 import { createReportSettingsForm } from "../../components/report/ReportSettingsForm";
 import { createSyncStatusChip } from "../../components/sync/SyncStatusChip";
@@ -158,7 +162,54 @@ const REPORT_DAY = {
   },
 };
 
+/** 회고 편집기: 저장 줄 대신 가짜를 넣는다. 저장은 답하지 않는다(저장 중에 머문다). failure가 있으면 "화면을 떠난 뒤 실패한 글"로 되살린다. */
+function reflectionEditor(
+  day: string,
+  initial: string | null,
+  failure?: { text: string; error: unknown },
+) {
+  const saves: ReflectionEditorProps["saves"] = {
+    save: () => new Promise(noop),
+    settled: async () => {},
+    takeFailure: () => failure,
+  };
+  // 날짜가 입력 칸의 id가 된다 — 모음 화면에 여럿 놓이니 모습마다 다른 날을 준다.
+  return createReflectionEditor({ day, initial, saves }).element;
+}
+
 export const REPORT_ENTRIES: CatalogEntry[] = [
+  {
+    id: "reflection-editor",
+    title: "보고서의 회고 (ReflectionEditor)",
+    states: [
+      {
+        name: "적어 둔 회고",
+        render: () =>
+          sized(
+            "32rem",
+            reflectionEditor(
+              "2026-12-07",
+              "오전에 집중이 잘 됐다. 오후에는 회의가 길어 목표를 못 채웠다.",
+            ),
+          ),
+      },
+      {
+        name: "비어 있음",
+        render: () => sized("32rem", reflectionEditor("2026-12-06", null)),
+      },
+      {
+        name: "떠난 뒤 저장에 실패한 글",
+        render: () =>
+          sized(
+            "32rem",
+            reflectionEditor("2026-12-05", null, {
+              text: "화면을 떠나며 맡긴 글",
+              error: new Error("hub 꺼짐"),
+            }),
+          ),
+      },
+    ],
+  },
   {
     id: "report-card",
     title: "보고서 카드 (ReportCard)",

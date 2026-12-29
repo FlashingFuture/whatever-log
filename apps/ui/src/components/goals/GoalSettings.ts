@@ -19,6 +19,21 @@ import { createParagraph } from "../common/Text";
 import { createAlertForm } from "./AlertForm";
 import styles from "./GoalSettings.module.css";
 
+/** 알림 구역이 hub에 묻고 저장하는 함수들. 모음 화면·시험은 가짜를 넣는다(기본값은 api). */
+export interface GoalSettingsApi {
+  fetchAlerts: typeof fetchAlerts;
+  createAlert: typeof createAlert;
+  updateAlert: typeof updateAlert;
+  deleteAlert: typeof deleteAlert;
+}
+
+const DEFAULT_API: GoalSettingsApi = {
+  fetchAlerts,
+  createAlert,
+  updateAlert,
+  deleteAlert,
+};
+
 export interface GoalSettings {
   element: HTMLElement;
   /** 서버에서 다시 불러와 다시 그린다(연결 프로세스가 바뀐 뒤 등). */
@@ -40,8 +55,10 @@ export function createGoalSettings(props: {
   goalId: number;
   /** 목표 목록(알림 대상으로 고를 연결한 프로세스를 여기서 읽는다). */
   goals: GoalsStore;
+  api?: GoalSettingsApi;
 }): GoalSettings {
   const { goalId } = props;
+  const api = props.api ?? DEFAULT_API;
   const element = document.createElement("div");
   element.className = styles.settings;
   let destroyed = false;
@@ -67,7 +84,7 @@ export function createGoalSettings(props: {
   async function fetchAll(): Promise<Loaded | null> {
     const results = await Promise.all([
       props.goals.load(),
-      fetchAlerts(goalId),
+      api.fetchAlerts(goalId),
     ]).catch((error: unknown) => {
       // 목표가 없으면 hub는 규칙 조회에 404로 답한다 — 지워진 목표와 같이 다룬다.
       if (error instanceof ApiError && error.status === 404) {
@@ -198,8 +215,8 @@ export function createGoalSettings(props: {
           const startedScene = scene;
           try {
             await (alert
-              ? updateAlert(goalId, alert.id, input, alert.revision)
-              : createAlert(goalId, input));
+              ? api.updateAlert(goalId, alert.id, input, alert.revision)
+              : api.createAlert(goalId, input));
           } catch (error) {
             // 다른 창이 먼저 고쳤다(409) — 폼은 그대로 두고 문장을 보이되, 목록을 새로 받아 둔다. 그래야 다시 열면 최신 값과 판으로 연다.
             if (error instanceof ApiError && error.code === "conflict") {
@@ -218,7 +235,7 @@ export function createGoalSettings(props: {
       title: "알림 삭제",
       question: "이 알림을 삭제할까요?",
       detail: describeAlert(alert),
-      onConfirm: () => deleteAlert(goalId, alert.id),
+      onConfirm: () => api.deleteAlert(goalId, alert.id),
     });
   }
 
