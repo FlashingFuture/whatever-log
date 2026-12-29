@@ -352,6 +352,14 @@ export const APP_ENTRIES: CatalogEntry[] = [
               press("계정과 서버 데이터 삭제");
             }),
             opener(
+              "open-devices-rename",
+              "기기 관리 — 이름 바꾸기",
+              async () => {
+                await devices.open();
+                press("이름 바꾸기");
+              },
+            ),
+            opener(
               "open-devices-failed",
               "기기 관리 — 불러오지 못함",
               () => void devicesFailed.open(),

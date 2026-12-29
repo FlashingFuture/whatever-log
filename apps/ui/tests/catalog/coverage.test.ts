@@ -24,6 +24,10 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
   "account/AccountMenu":
     "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
+  "account/DeviceList":
+    "기기 관리 창의 목록 장면 — 창(dialog-devices)의 장면으로 모음에 있다",
+  "account/DeviceNameForm":
+    "기기 관리 창의 이름 바꾸기 장면 — 창(dialog-devices-rename)의 장면으로 모음에 있다",
   "account/PrivacyNote":
     "로그인 팝업과 계정 관리 화면이 함께 쓰는 안내 문장과 문서 링크 — 화면 시험이 본다",
   "goals/TargetList":
