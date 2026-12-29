@@ -26,6 +26,10 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
   "account/PrivacyNote":
     "로그인 팝업과 계정 관리 화면이 함께 쓰는 안내 문장과 문서 링크 — 화면 시험이 본다",
+  "goals/TargetList":
+    "목표 연결 관리(goal-processes)의 줄·칸 조각 — 그 항목으로 모음에 있다",
+  "goals/panelScroll":
+    "두 칸 목록을 다시 그릴 때 스크롤 위치를 잇는다(그리는 것이 아니다)",
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":

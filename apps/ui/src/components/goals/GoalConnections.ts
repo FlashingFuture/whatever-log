@@ -17,12 +17,8 @@ import type { GoalsStore } from "../../state/goalsStore";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
 import styles from "./GoalConnections.module.css";
-import {
-  createGoalProcesses,
-  readScroll,
-  restoreScroll,
-  type ScrollState,
-} from "./GoalProcesses";
+import { createGoalProcesses } from "./GoalProcesses";
+import { readScroll, restoreScroll, type ScrollState } from "./panelScroll";
 
 export interface GoalConnectionsProps {
   goalId: number;
