@@ -7,6 +7,7 @@ import re
 from typing import ClassVar
 
 from common import api_error
+from hubapi import shapes
 
 from hub.http_base import HandlerBase, Route
 from hub.ui_files import INDEX, find_ui_file
@@ -41,5 +42,5 @@ class UiRoutes(HandlerBase):
 
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # `/api`로 시작하지 않는 GET 경로는 모두 화면 파일이다(API 경로와 겹치지 않는다).
-        Route("GET", re.compile(r"/(?!api(?:/|$)).*", re.DOTALL), lambda h, m, q: h._send_ui_file(m[0])),
+        Route("GET", re.compile(r"/(?!api(?:/|$)).*", re.DOTALL), lambda h, m, q: h._send_ui_file(m[0]), answers=None),
     )

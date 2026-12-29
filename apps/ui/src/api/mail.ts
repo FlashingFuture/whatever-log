@@ -2,6 +2,7 @@
 
 import { getJson, SHORT_REQUEST_TIMEOUT_MS, sendJson } from "./client";
 import type {
+  MailStatusSaved,
   MailSubscriptionInput,
   MailSubscriptionSaved,
   MailSubscriptionState,
@@ -35,7 +36,7 @@ export async function setMailSubscriptionStatus(
   email: string | null,
   session: string | null,
 ): Promise<MailSubscriptionView> {
-  const response = await sendJson<{ subscription: MailSubscriptionView }>(
+  const response = await sendJson<MailStatusSaved>(
     "POST",
     "/api/mail/subscription/status",
     { status, email, session },

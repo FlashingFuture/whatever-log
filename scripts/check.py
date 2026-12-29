@@ -58,6 +58,8 @@ CROSS_CHECKS = {
     "scripts/": ("scripts/tests",),
     ".github/workflows/release.yml": ("scripts/tests",),
     ".github/workflows/deploy-server.yml": ("scripts/tests",),
+    # 화면의 TS 선언은 hubapi의 모양에서 만든다 — 손으로 고치면 hubapi의 시험이 다시 만든 것과 다르다고 잡는다
+    "apps/ui/src/api/types.ts": ("packages/hubapi/tests",),
     # 마이그레이션이 추가만 하는지 scripts/tests/test_migrations.py가 본다
     "apps/server/migrations/": ("scripts/tests",),
     "VERSION": ("scripts/tests",),

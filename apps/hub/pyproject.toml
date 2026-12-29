@@ -9,6 +9,7 @@ dependencies = [
     "cloud",
     "goals",
     "goalsync",
+    "hubapi",
     "recorder",
     "reports",
     "common",
@@ -21,6 +22,7 @@ chromium = { workspace = true }
 cloud = { workspace = true }
 goals = { workspace = true }
 goalsync = { workspace = true }
+hubapi = { workspace = true }
 recorder = { workspace = true }
 reports = { workspace = true }
 common = { workspace = true }

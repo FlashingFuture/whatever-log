@@ -8,6 +8,7 @@ from typing import ClassVar
 from urllib.parse import unquote
 
 from common import api_error
+from hubapi import shapes
 from goals import (
     GoalStore,
     SchemaVersionError,
@@ -137,13 +138,14 @@ class LaunchRoutes(HandlerBase):
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 화면에서 바로 실행하기: 실행할 수 있는 이름들, 실행(이름만 받는다 — process_launch)
-        Route("GET", exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable()),
-        Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1]))),
+        Route("GET", exact("/api/processes/launchable"), lambda h, m, q: h._get_launchable(), answers=shapes.Launchable),
+        Route("POST", re.compile(r"/api/processes/(.*)/launch", re.DOTALL), lambda h, m, q: h._launch_process(unquote(m[1])), answers=None),
         Route(
             "POST",
             re.compile(r"/api/processes/(.*)/launch-visibility", re.DOTALL),
             lambda h, m, q: h._set_launch_visibility(unquote(m[1])),
+            answers=None,
         ),
         # 목표에 연결한 사이트를 그 브라우저로 열기(브라우저 이름과 도메인만 받는다 — 연결한 것만 연다)
-        Route("POST", exact("/api/sites/open"), lambda h, m, q: h._open_site()),
+        Route("POST", exact("/api/sites/open"), lambda h, m, q: h._open_site(), answers=None),
     )

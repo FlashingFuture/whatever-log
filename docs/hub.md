@@ -11,7 +11,7 @@
 | `supervisor.py` | hub를 자식으로 띄우고 죽으면 다시 띄운다(자동 시작 대상) |
 | `__main__.py` | 영역 목록(`AREAS`)과 그것을 모은 핸들러(`_Handler` — 설정 기본값), 전체 경로 표(`_ROUTES` = 영역 표의 합), 공통 입구(`_dispatch`), 접근 로그, 서버 시작 |
 | `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도·알림 규칙), `reports`(하루·구간 보고서), `account`(계정·동기화·기기·보고서 메일), `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
-| `http_base.py` | 경로 표의 줄(`Route`), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
+| `http_base.py` | 경로 표의 줄(`Route` — 메서드·경로·처리 함수·답하는 모양), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
 | `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to) |
 | `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
 | `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
@@ -23,7 +23,9 @@
 | `ui_files.py` | 화면 파일의 규칙: 경로 → dist 안의 파일, 형식, 캐시. "브라우저에서 열기"가 여는 주소(`page_url`) |
 
 새 API는 그 영역 파일의 `ROUTES`에 한 줄과 처리 함수를 더한다. 새 영역은 `routes/`에 파일 하나를 더하고 `__main__`의 `AREAS`에만 더한다 — 핸들러의 부모와 전체 경로 표가 그 목록에서 나온다.
-경로 표의 줄마다 부르는 처리 함수가 핸들러에 있는지는 시험이 본다(`test_main.py`). 설정 칸은 `HandlerBase`에 타입, `__main__._Handler`에 기본값을 함께 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
+경로 표의 줄마다 부르는 처리 함수가 핸들러에 있는지는 시험이 본다(`test_main.py`). 줄마다 2xx로 답하는 JSON의 모양(`answers=`, `packages/hubapi`의 `shapes`)을
+꼭 적는다(본문이 없거나 JSON이 아니면 `None`) — 기본값이 없어 빠뜨릴 수 없고, hub의 모든 시험이 보낸 응답을 그 모양과 견준다(`tests/conftest.py`,
+2xx가 아니면 공통 오류 모양과). 모양을 바꾸면 `uv run python -m hubapi --write`로 화면의 선언을 다시 만든다. 설정 칸은 `HandlerBase`에 타입, `__main__._Handler`에 기본값을 함께 더한다. 처리 함수는 자기가 아는 실패를 스스로 응답하고, **예상 못 한 예외는 `_dispatch`가 로그에 남기고 500**으로 답한다
 (이미 응답을 보내기 시작했으면 덧붙이지 않고 연결을 닫는다).
 
 ## 엔드포인트

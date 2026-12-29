@@ -22,6 +22,7 @@ PC(Windows)에서 활성 창·프로세스·사이트를 기록하고, 목표와
 | `packages/chromium` | Chromium 계열 브라우저 표, 프로필·방문 기록 읽기 | [recorder.md](recorder.md) |
 | `packages/supervision` | 중복 실행 lock, 자식 감독(재시작·포기·박동), 자동 시작 등록, 로그 설정 | [install-and-run.md](install-and-run.md) |
 | `packages/common` | 앱들이 공유하는 범용 계약: 종료 코드, API 에러 형식, 데이터 경로, 포트, `whatever-log://` 주소(`app_links`), 메모리, 업데이트 확인 | 이 문서 |
+| `packages/hubapi` | hub가 화면에 답하는 JSON(응답·오류 본문)의 **모양 원본**과, 화면이 보내는 요청 중 목표·알림·보고서 설정의 입력 모양. 화면의 TS 선언(`apps/ui/src/api/types.ts`)을 여기서 만들고, hub의 시험이 실제 응답을 이 모양과 견준다. 요청 본문은 견주지 않는다 — 나머지 요청(실행·사이트 열기 등)은 화면이 그 자리에서 만들고 hub가 따로 검사한다 | [hub.md](hub.md) |
 | `packages/reports` | 하루 보고서 작성: 들어갈 목표 → 이 PC의 시간·연속 달성 → `goals.db`에 한 번(지표만, 문장 없음). notifier와 hub가 같은 함수를 쓴다 | [goals.md](goals.md) |
 
 ## 프로세스
@@ -69,7 +70,7 @@ flowchart TD
   옮겨 보인다)과 창(desktop)·알림(notifier)·설치 명령(launcher)의 문장이 모두 같은 말투이고, `scripts/tests/test_user_text.py`가 합니다체 끝맺음과
   hub의 영어 사유를 막는다(로그·주석·개발용 명령줄은 보지 않는다). 사용자에게는 hub를 **"화면 서버"**라 부른다 — 로그 파일 이름(hub.log)과 함께 쓸 때만
   "화면 서버(hub)"로 소개한다.
-  TS 쪽 선언은 `apps/ui/src/api/client.ts`·`types.ts`.
+  오류 본문의 모양도 `hubapi.shapes.ApiErrorBody`에 있다(hub의 시험이 2xx가 아닌 응답을 이 모양과 견준다). TS 쪽은 `apps/ui/src/api/client.ts`.
 
 ## 오류 처리 원칙
 
@@ -81,5 +82,5 @@ flowchart TD
 
 ## 주요 이슈
 
-- 에러 형식·응답 타입이 Python과 TS에 두 벌로 선언돼 있다. 바꿀 때 양쪽을 같이 고친다(공통 스키마에서 생성하는 것은 아직 하지 않았다).
+- 화면 시험의 가짜 hub(`apps/ui/e2e/fakeHub.ts`)는 응답을 손으로 만들고 타입 검사를 받지 않아, 응답 모양이 바뀌어도 따라오는지 시험이 잡지 않는다.
 - Windows 전용이다(recorder·알림·자동 시작·아이콘이 Win32에 기댄다). 다른 기기 구상은 [versions/later/mobile-extension.md](versions/later/mobile-extension.md).

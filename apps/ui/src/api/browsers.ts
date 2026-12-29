@@ -1,4 +1,5 @@
 import { getJson } from "./client.ts";
+import type { BrowserList } from "./types";
 
 // 어느 프로세스에 사이트 목록을 붙일지는 서버가 안다(recorder가 사이트를 기록하는 브라우저 표가
 // 서버에 있다) — 화면이 자기 목록을 따로 들고 있으면 브라우저를 더할 때 양쪽이 어긋난다.
@@ -13,10 +14,9 @@ let browsers: Promise<ReadonlySet<string>> | null = null;
  * 않아 다음 호출에서 다시 받아 본다.
  */
 export function isSiteTrackingBrowser(process: string): Promise<boolean> {
-  browsers ??= getJson<{ browsers: string[] }>(
-    "/api/browsers",
-    REQUEST_TIMEOUT_MS,
-  ).then((response) => new Set(response.browsers));
+  browsers ??= getJson<BrowserList>("/api/browsers", REQUEST_TIMEOUT_MS).then(
+    (response) => new Set(response.browsers),
+  );
   const pending = browsers;
   return pending.then(
     (names) => names.has(process),

@@ -15,6 +15,7 @@ from aggregation.range import (
 )
 from chromium.browsers import BROWSERS
 from common import api_error
+from hubapi import shapes
 from goals import (
     is_valid_domain,
     is_valid_process_name,
@@ -285,14 +286,14 @@ class UsageRoutes(HandlerBase):
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 사용량: 전체 집계(요약 포함), 한 프로세스의 칸별 집계, 한 브라우저의 사이트별 집계, 사이트를 기록하는 브라우저 목록
-        Route("GET", exact("/api/usage"), lambda h, m, q: h._get_usage(q)),
-        Route("GET", re.compile(r"/api/processes/(.*)/usage", re.DOTALL), lambda h, m, q: h._get_process_usage(unquote(m[1]), q)),
-        Route("GET", exact("/api/sites"), lambda h, m, q: h._get_site_usage(q)),
-        Route("GET", exact("/api/browsers"), lambda h, m, q: h._get_browsers()),
+        Route("GET", exact("/api/usage"), lambda h, m, q: h._get_usage(q), answers=shapes.RangeUsage),
+        Route("GET", re.compile(r"/api/processes/(.*)/usage", re.DOTALL), lambda h, m, q: h._get_process_usage(unquote(m[1]), q), answers=shapes.ProcessSeries),
+        Route("GET", exact("/api/sites"), lambda h, m, q: h._get_site_usage(q), answers=shapes.SiteRangeUsage),
+        Route("GET", exact("/api/browsers"), lambda h, m, q: h._get_browsers(), answers=shapes.BrowserList),
         # 아이콘 PNG(프로세스·사이트)
-        Route("GET", rest_of("/api/icons/"), lambda h, m, q: h._get_icon(unquote(m[1]))),
-        Route("GET", rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1]))),
+        Route("GET", rest_of("/api/icons/"), lambda h, m, q: h._get_icon(unquote(m[1])), answers=None),
+        Route("GET", rest_of("/api/site-icons/"), lambda h, m, q: h._get_site_icon(unquote(m[1])), answers=None),
         # 목표에 연결할 수 있는(기록된) 프로세스·사이트
-        Route("GET", exact("/api/processes"), lambda h, m, q: h._get_tracked_processes()),
-        Route("GET", exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites()),
+        Route("GET", exact("/api/processes"), lambda h, m, q: h._get_tracked_processes(), answers=shapes.TrackedProcesses),
+        Route("GET", exact("/api/tracked-sites"), lambda h, m, q: h._get_tracked_sites(), answers=shapes.TrackedSites),
     )

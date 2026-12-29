@@ -68,6 +68,8 @@
 API로 서빙하고, 빌드된 화면(`apps/ui/dist`)도 같은 주소(`http://127.0.0.1:8787/`)에서 냅니다 — 앱 창(`apps/desktop`)과 브라우저 탭이 같은 주소를 엽니다.
 hub는 recorder처럼 로그인 시 자동으로 뜨는 상시 구성 요소입니다(`hub.supervisor`).
 집계 쿼리 자체는 `packages/aggregation`에 재사용 가능한 형태로 분리했습니다.
+hub가 화면에 답하는 JSON의 모양(과 목표·알림·보고서 설정의 입력 모양)은 `packages/hubapi`(`shapes.py`)가 원본입니다(그 밖의 요청 본문은 화면과 hub가 따로 갖고, 시험은 응답만 견줍니다) — 화면의 `apps/ui/src/api/types.ts`는 손으로 고치지 말고
+`uv run python -m hubapi --write`로 다시 만들고, hub의 경로 표 줄마다 답하는 모양(`answers=`)을 적습니다(hub의 시험이 실제 응답과 견줍니다).
 하루 보고서는 **지표만** 담습니다(이 PC 시간·목표량·%·연속 달성·연결별 시간 — 규칙으로 고른 문장·단계 이름은 두지 않습니다). 글로 풀어 주는 요약은 AI 요약(Phase 3)을 붙일 때 그때 패키지를 만듭니다. 보고서 작성(이 PC 기록으로 재고 `goals.db`에 한 번 남기기)은 `packages/reports`이고 notifier와 hub가 같은 함수를 씁니다(로컬 기능이라 격리 시험 대상).
 
 중복 실행을 막는 lock과 자식 프로세스 재시작(crash-loop 포기 포함) 로직은

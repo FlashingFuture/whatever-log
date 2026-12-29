@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -166,6 +167,22 @@ def test_a_broken_cache_file_is_treated_as_empty(tmp_path) -> None:
     (tmp_path / "update-check.json").write_text("{not json", encoding="utf-8")
     made, calls, _ = checker(tmp_path, [release("v1.0.0")])
     assert made.state()["available"] is True and calls == [1]
+
+
+def test_an_answer_remembered_before_setup_existed_still_reports_setup(tmp_path) -> None:
+    """설치 프로그램 전의 버전이 남긴 기억(setup 칸 없음)을 읽어도 응답에는 setup이 늘 불리언으로 있다(hubapi.shapes.LatestRelease)."""
+    made, _, clock = checker(tmp_path, [release("v1.0.0")])
+    made.state()
+    cache = tmp_path / "update-check.json"
+    data = json.loads(cache.read_text(encoding="utf-8"))
+    del data["latest"]["setup"]
+    cache.write_text(json.dumps(data), encoding="utf-8")
+
+    reopened, calls, _ = checker(tmp_path, [release("v1.0.0")], clock=clock)
+    latest = reopened.state()["latest"]
+    assert calls == []  # 하루가 안 지났다 — 기억해 둔 값을 그대로 쓴다
+    assert latest["setup"] is False
+    assert latest["download_url"] == f"{RELEASES_PAGE}/tag/v1.0.0"
 
 
 def test_dismissing_a_version_is_remembered_across_restarts(tmp_path) -> None:

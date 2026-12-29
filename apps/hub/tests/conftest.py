@@ -1,9 +1,13 @@
 import threading
 import urllib.request
+from urllib.parse import urlparse
 
 import pytest
+from hubapi import shapes
+from hubapi.conformance import problems
 
-from hub.__main__ import _Handler
+from hub.__main__ import _find_route, _Handler
+from hub.http_base import HandlerBase
 from hub.process_launch import HiddenLaunchStore
 
 # desktop이 서빙하는 UI나 Vite dev server가 보내는 Referer. 아이콘 요청은 이 UI에서 온 것만
@@ -27,6 +31,41 @@ def _handler_uses_temp_dbs(tmp_path, monkeypatch):
     # 이 아래는 monkeypatch가 경로를 되돌리기 **전에** 돈다(monkeypatch를 받은 픽스처라서). 요청을 처리 중인 작업자가 남아 있으면, 경로가
     # 되돌려진 뒤에 그 요청이 진짜 개발용 DB(apps/hub/goals.db 등)를 열 수 있다 — 서버를 닫는 server_close()는 데몬 작업자를 기다리지 않는다.
     _wait_for_request_workers()
+
+
+@pytest.fixture(autouse=True)
+def _answers_match_their_shapes(monkeypatch):
+    """hub가 보낸 JSON 응답마다 경로 표에 적은 모양(`Route.answers`, 원본은 hubapi)과 견준다 — 모든 hub 시험에서.
+
+    화면의 TS 선언이 그 모양에서 만들어지므로, 여기서 어긋남을 잡으면 화면과 hub의 응답 모양이 갈라지지 않는다. 2xx가 아닌 응답은
+    공통 오류 모양(`ApiErrorBody`)과 견준다. 요청은 서버 스레드에서 처리되지만, 시험은 응답을 받은 뒤에 끝나므로 기록은 그때 다 모여 있다.
+    """
+    found: list[str] = []
+    send_json = HandlerBase._send_json
+
+    def checked(self, status, payload, extra_headers=None):
+        found.extend(_shape_problems(self, status, payload))
+        return send_json(self, status, payload, extra_headers)
+
+    monkeypatch.setattr(HandlerBase, "_send_json", checked)
+    yield
+    assert found == [], "hub의 응답이 hubapi의 모양과 다르다:\n" + "\n".join(found)
+
+
+def _shape_problems(handler, status: int, payload: object) -> list[str]:
+    method, raw_path = getattr(handler, "command", None), getattr(handler, "path", None)
+    if method is None or raw_path is None:  # 요청 없이 처리 함수를 직접 부른 시험
+        return []
+    path = urlparse(raw_path).path
+    where = f"{method} {path} {status}"
+    if not 200 <= status < 300:
+        return [f"{where}: {problem}" for problem in problems(shapes.ApiErrorBody, payload)]
+    route, _ = _find_route(method, path)
+    if route is None:
+        return [f"{where}: 경로 표에 없는 요청에 JSON으로 답했다"]
+    if route.answers is None:
+        return [f"{where}: 경로 표에는 JSON으로 답하지 않는다(answers=None)고 적혀 있다"]
+    return [f"{where}: {problem}" for problem in problems(route.answers, payload)]
 
 
 @pytest.fixture

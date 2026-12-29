@@ -1,3 +1,5 @@
+// 자동으로 만든 파일이다 — 고치지 말 것. 원본은 packages/hubapi/src/hubapi/shapes.py이고,
+// 고친 뒤 `uv run python -m hubapi --write`로 다시 만든다(시험이 둘이 같은지 본다).
 // hub 응답의 모양(apps/hub의 JSON). 값은 모두 초 단위, 시각은 ISO 8601 문자열이다.
 
 export interface ProcessUsage {
@@ -22,6 +24,12 @@ export interface SiteRangeUsage {
   by_site: SiteUsage[];
 }
 
+/** 집중 시간이 가장 긴 프로세스. */
+export interface TopProcess {
+  process: string;
+  active_seconds: number;
+}
+
 /**
  * 구간 전체의 요약. 서버(packages/aggregation)가 계산한 값을 그대로 보여 준다 — "총 사용 시간"이
  * 무엇의 합인지 같은 정의를 화면이 다시 계산하면 목표 달성률·보고서와 갈라질 수 있다.
@@ -31,7 +39,7 @@ export interface RangeSummary {
   active_seconds: number;
   idle_seconds: number;
   /** 집중 시간이 가장 긴 프로세스(전부 0이면 null). */
-  top: { process: string; active_seconds: number } | null;
+  top: TopProcess | null;
 }
 
 export interface RangeUsage {
@@ -56,6 +64,22 @@ export interface ProcessSeries {
   buckets: BucketUsage[];
 }
 
+/** 목표에 연결할 수 있는 프로세스 이름들(`GET /api/processes` — 기록된 것 중 연결할 수 있는 것). */
+export interface TrackedProcesses {
+  processes: string[];
+}
+
+/** 사이트를 따로 집계하는 브라우저의 프로세스 이름들(`GET /api/browsers`). */
+export interface BrowserList {
+  browsers: string[];
+}
+
+/** 실행 가능 목록: 실행 단추를 그릴 이름들(`processes`)과, 그중 사용자가 실행 목록에서 숨긴 이름들(`hidden`). */
+export interface Launchable {
+  processes: string[];
+  hidden: string[];
+}
+
 /** 입력 한 칸의 오류(서버 검증 결과). 화면이 그 칸 옆에 그대로 보여 준다. */
 export interface FieldError {
   field: string;
@@ -63,10 +87,28 @@ export interface FieldError {
   message: string;
 }
 
+export interface ApiErrorDetail {
+  code: string;
+  /** 화면이 그대로 보이는 문장(해요체, docs/architecture.md "API 에러 형식"). */
+  message: string;
+  /** 입력 오류일 때 칸별 오류. */
+  fields?: FieldError[];
+}
+
+/** hub의 실패 응답(2xx가 아닌 JSON 응답 전부). 모양의 원본은 packages/common의 `api_error`다. */
+export interface ApiErrorBody {
+  error: ApiErrorDetail;
+}
+
 /** 어느 브라우저(프로세스 이름)에서 본 어느 사이트(도메인)인지. 사용 시간이 브라우저별로 따로 집계돼서 둘을 함께 든다. */
 export interface SiteLink {
   browser: string;
   domain: string;
+}
+
+/** 목표에 연결할 수 있는 사이트들(`GET /api/tracked-sites` — 기록된 것 중 연결할 수 있는 것). */
+export interface TrackedSites {
+  sites: SiteLink[];
 }
 
 /** 사용자의 목표 하나. 규칙의 원본은 packages/goals다. */
@@ -89,6 +131,10 @@ export interface Goal {
   revision: number;
 }
 
+export interface GoalList {
+  goals: Goal[];
+}
+
 /**
  * 목표를 만들거나 바꿀 때 보내는 값. 화면은 값을 고쳐 주지 않고 사용자가 넣은 그대로 보낸다 —
  * 형식 검증은 서버가 엄격하게 하므로 숫자 칸에 문자열이 올 수도 있다(그러면 서버가 칸별로 알려 준다).
@@ -109,12 +155,16 @@ export interface ProcessTime {
   active_seconds: number;
 }
 
-export interface SiteTime extends SiteLink {
+export interface SiteTime {
+  browser: string;
+  domain: string;
   active_seconds: number;
 }
 
 /** 가장 길게 수행한 연결 대상. 사이트면 site에 도메인이 있고 process는 그 사이트를 본 브라우저다. */
-export interface TopTarget extends ProcessTime {
+export interface TopTarget {
+  process: string;
+  active_seconds: number;
   site: string | null;
 }
 
@@ -135,19 +185,26 @@ export interface GoalProgress {
   end_date: string | null;
 }
 
+export interface GoalProgressSummary {
+  /** 모든 목표의 수행 시간 합. */
+  active_seconds: number;
+  /** 모든 목표의 구간 목표량(분) 합. */
+  target_minutes: number;
+  /** 연결된 프로세스·사이트 중 활성 시간이 가장 긴 것(전부 0이면 null). */
+  top: TopTarget | null;
+}
+
 /** 구간의 목표별 수행 시간과 요약. 계산(정의)은 서버(packages/goals)가 한다. */
 export interface GoalProgressResponse {
   start: string;
   end: string;
   goals: GoalProgress[];
-  summary: {
-    /** 모든 목표의 수행 시간 합. */
-    active_seconds: number;
-    /** 모든 목표의 구간 목표량(분) 합. */
-    target_minutes: number;
-    /** 연결된 프로세스·사이트 중 활성 시간이 가장 긴 것(전부 0이면 null). */
-    top: TopTarget | null;
-  };
+  summary: GoalProgressSummary;
+}
+
+export interface GoalTotal {
+  id: number;
+  minutes: number;
 }
 
 /**
@@ -157,13 +214,18 @@ export interface GoalProgressResponse {
  */
 export interface GoalTotals {
   state: "local" | "synced" | "unavailable";
-  goals: { id: number; minutes: number }[];
+  goals: GoalTotal[];
 }
 
 /** 로그인 방식 하나(화면의 로그인 버튼 하나). id는 요청에 쓰고 label은 버튼에 보인다. */
 export interface LoginProvider {
   id: string;
   label: string;
+}
+
+export interface LoginState {
+  state: "idle" | "pending" | "failed";
+  message: string | null;
 }
 
 /**
@@ -176,7 +238,7 @@ export interface AccountSnapshot {
   available: boolean;
   signed_in: boolean;
   email: string | null;
-  login: { state: "idle" | "pending" | "failed"; message: string | null };
+  login: LoginState;
   providers: LoginProvider[];
   /** 지금 로그인의 방식(providers의 id 중 하나). 로그인하지 않았거나 모르면 null. */
   provider: string | null;
@@ -189,25 +251,44 @@ export interface AccountSnapshot {
 }
 
 /** 로그아웃 응답: 상태에 더해, 서버의 토큰까지 폐기됐는지. */
-export interface LogoutResponse extends AccountSnapshot {
+export interface LogoutResponse {
+  /** false면 이 설치에서는 로그인 기능을 쓸 수 없다(나머지 기능은 그대로 동작한다). */
+  available: boolean;
+  signed_in: boolean;
+  email: string | null;
+  login: LoginState;
+  providers: LoginProvider[];
+  /** 지금 로그인의 방식(providers의 id 중 하나). 로그인하지 않았거나 모르면 null. */
+  provider: string | null;
+  /** 사용자가 확인 창에서 목표 동기화를 켰는지(이 PC의 설정). 켜기 전에 만든 목표는 서버로 가지 않는다. */
+  sync_enabled: boolean;
+  /** 지금 로그인을 가리키는 불투명한 키(토큰이 아니다). 확인 창에서 받아 되돌려 보내, 그 사이 로그인이 바뀌면 hub가 거절하게 한다. */
+  session: string | null;
+  /** 이 로그인에서 보낸 계정 삭제의 결과를 알 수 없는 채로 남아 있는가(서버에서 지워졌을 수 있다). 다시 시도하면 확인된다. */
+  deletion_uncertain: boolean;
   revoked_on_server: boolean;
 }
 
 /** 화면이 시스템 브라우저로 열어 달라고 요청할 수 있는 링크의 이름(hub가 고정 목록으로 주소를 정한다). */
 export type ExternalLink = "privacy" | "releases" | "update";
 
+export interface LatestRelease {
+  version: string;
+  url: string;
+  published_at: string;
+  /** 그 릴리스에 설치 프로그램(setup)이 올라가 있는지. */
+  setup: boolean;
+  /** "받기"가 여는 주소(그 버전의 설치 파일, 없으면 릴리스 페이지). */
+  download_url: string;
+}
+
 /** 새 버전 확인의 상태(`GET /api/update`, docs/install-and-run.md). supported가 false면 개발 모양이라 확인하지 않는다. */
 export interface UpdateState {
   supported: boolean;
   enabled: boolean;
   current: string;
-  /** 지금보다 높은 가장 새 버전(없으면 null). download_url은 "받기"가 여는 주소(그 버전의 설치 파일, 없으면 릴리스 페이지). */
-  latest: {
-    version: string;
-    url: string;
-    published_at: string;
-    download_url: string;
-  } | null;
+  /** 지금보다 높은 가장 새 버전(없으면 null). */
+  latest: LatestRelease | null;
   available: boolean;
   checked_at: string | null;
   /** 마지막 확인이 실패했으면 그 사유(사용자용 문장). */
@@ -246,13 +327,18 @@ export interface SyncPlan {
   items: SyncItem[];
 }
 
+export interface SyncError {
+  key: string;
+  message: string;
+}
+
 /** 적용 결과(`POST /api/sync/apply`): 항목별 개수와 실패한 항목(key와 사용자용 사유). */
 export interface SyncResult {
   uploaded: number;
   merged: number;
   downloaded: number;
   kept_local: number;
-  errors: { key: string; message: string }[];
+  errors: SyncError[];
 }
 
 /**
@@ -301,16 +387,27 @@ export interface DeviceList {
   devices: DeviceRow[];
 }
 
-/** 계정 삭제 결과: 서버에서 지웠고, 이 PC의 정리가 어디까지 됐는지. */
-export interface DeleteAccountResult extends AccountSnapshot {
+/**
+ * 계정 삭제 결과: 서버에서 지웠고, 이 PC의 정리가 어디까지 됐는지. 삭제 뒤 계정 상태를 읽었으면(state_known) 계정 상태의
+ * 칸(`AccountSnapshot`)도 함께 온다 — 읽지 못했으면 그 칸들이 없고, 화면이 다시 읽어야 한다.
+ */
+export interface DeleteAccountResult {
   deleted_on_server: boolean;
   signed_out: boolean;
   connections_cleared: boolean;
-  /** false면 삭제 뒤 계정 상태를 읽지 못한 것이다 — 로그인 여부 등 나머지 칸을 믿지 말고 화면이 다시 읽어야 한다. */
-  state_known?: boolean;
+  /** false면 삭제 뒤 계정 상태를 읽지 못한 것이다(아래 계정 상태의 칸들이 없다). */
+  state_known: boolean;
+  sync_enabled: boolean;
+  deletion_uncertain: boolean;
+  available?: boolean;
+  signed_in?: boolean;
+  email?: string | null;
+  login?: LoginState;
+  providers?: LoginProvider[];
+  provider?: string | null;
+  session?: string | null;
 }
 
-/** 목표의 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes에 못 미치면 알린다. target_process가 null이면 목표 전체가 대상이다. */
 /** 오늘 적용되는 알림 규칙의 지금 상태: 채움 / 진행 중(마감 전이고 모자람) / 놓침(마감이 지났고 모자람). 규칙의 원본은 packages/goals(`alert_states`). */
 export type TodayAlertState = "met" | "pending" | "missed";
 
@@ -339,6 +436,44 @@ export interface TodayAlerts {
   notifier_running: boolean;
 }
 
+/** 목표의 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes에 못 미치면 알린다. target_process가 null이면 목표 전체가 대상이다. */
+export interface GoalAlert {
+  id: number;
+  goal_id: number;
+  target_process: string | null;
+  /** `HH:MM`(24시간). */
+  deadline: string;
+  min_minutes: number;
+  /** 적용 요일(월=0 … 일=6). */
+  weekdays: number[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  /** 이 PC 안의 판 번호(Goal.revision과 같은 뜻). */
+  revision: number;
+}
+
+/** 한 목표의 알림 규칙들(`GET /api/goals/<id>/alerts`). */
+export interface GoalAlertList {
+  alerts: GoalAlert[];
+}
+
+/** 모든 목표의 알림 규칙과 알림 에이전트 상태(`GET /api/alerts` — 목표 설정 화면). */
+export interface AllAlerts {
+  alerts: GoalAlert[];
+  /** 알림 에이전트가 돌고 있는지. 멈췄으면 알림이 가지 않는다. */
+  notifier_running: boolean;
+}
+
+/** 알림 규칙을 만들거나 바꿀 때 보내는 값. 숫자 칸에 문자열이 올 수도 있다(그러면 서버가 칸별로 알려 준다). */
+export interface GoalAlertInput {
+  target_process: string | null;
+  deadline: string;
+  min_minutes: number | string;
+  weekdays: number[];
+  enabled: boolean;
+}
+
 /** 하루 보고서 알림 설정(앱 전체). is_default면 한 번도 정하지 않은 기본값(켜짐, 09:00)이다. */
 export interface DailyReportSettings {
   enabled: boolean;
@@ -354,6 +489,12 @@ export interface DailyReportSettingsInput {
   send_time: string;
 }
 
+/** 연결(프로세스·사이트) 하나의 시간. */
+export interface ReportLink {
+  name: string;
+  minutes: number;
+}
+
 /** 보고서의 목표 한 칸(작성한 그대로 — 바뀌지 않는다). 지표만 담고, 시간은 모두 이 PC의 분이다. */
 export interface DailyReportGoal {
   goal_id: number;
@@ -367,7 +508,7 @@ export interface DailyReportGoal {
   /** 그날까지 이어 달성한 날 수(이 PC 기록, 목표 없는 요일은 건너뛴다). */
   streak: number;
   /** 연결(프로세스·사이트)별 시간, 긴 것부터. */
-  links: { name: string; minutes: number }[];
+  links: ReportLink[];
 }
 
 export interface DailyReport {
@@ -377,6 +518,12 @@ export interface DailyReport {
   reflection: string | null;
   reflection_updated_at: string | null;
   goals: DailyReportGoal[];
+}
+
+/** 회고를 저장한 결과(`PUT /api/daily-reports/<날짜>/reflection`). */
+export interface ReflectionSaved {
+  reflection: string | null;
+  reflection_updated_at: string | null;
 }
 
 /**
@@ -407,7 +554,7 @@ export interface PeriodReportGoal {
   target_days: number;
   /** 구간 마지막 날까지 이어 달성한 날 수. */
   streak: number;
-  links: { name: string; minutes: number }[];
+  links: ReportLink[];
 }
 
 /**
@@ -423,38 +570,6 @@ export interface PeriodReport {
   goals: PeriodReportGoal[];
 }
 
-/** 모든 목표의 알림 규칙과 알림 에이전트 상태(`GET /api/alerts` — 목표 설정 화면). */
-export interface AllAlerts {
-  alerts: GoalAlert[];
-  /** 알림 에이전트가 돌고 있는지. 멈췄으면 알림이 가지 않는다. */
-  notifier_running: boolean;
-}
-
-export interface GoalAlert {
-  id: number;
-  goal_id: number;
-  target_process: string | null;
-  /** `HH:MM`(24시간). */
-  deadline: string;
-  min_minutes: number;
-  /** 적용 요일(월=0 … 일=6). */
-  weekdays: number[];
-  enabled: boolean;
-  created_at: string;
-  updated_at: string;
-  /** 이 PC 안의 판 번호(Goal.revision과 같은 뜻). */
-  revision: number;
-}
-
-/** 알림 규칙을 만들거나 바꿀 때 보내는 값. 숫자 칸에 문자열이 올 수도 있다(그러면 서버가 칸별로 알려 준다). */
-export interface GoalAlertInput {
-  target_process: string | null;
-  deadline: string;
-  min_minutes: number | string;
-  weekdays: number[];
-  enabled: boolean;
-}
-
 /** 목표의 보고서 메일 일정(설정). weekday는 weekly일 때만, day_of_month는 monthly일 때만 있다. 실제 발송은 서버가 연결되면 붙는다. */
 export interface ReportSchedule {
   goal_id: number;
@@ -467,6 +582,19 @@ export interface ReportSchedule {
   updated_at: string;
 }
 
+/** 목표의 옛 보고서 일정(`GET /api/goals/<id>/report-schedule`). 정하지 않았으면 null. */
+export interface ReportScheduleAnswer {
+  schedule: ReportSchedule | null;
+}
+
+export interface ReportScheduleInput {
+  enabled: boolean;
+  frequency: string;
+  weekday: number | null;
+  day_of_month: number | null;
+  send_time: string;
+}
+
 /** 보고서 메일 구독의 주기 칸(신청 폼과 같은 모양). weekday는 매주일 때만(월=0 … 일=6), day_of_month는 매월일 때만(1~28). */
 export interface MailScheduleFields {
   frequency: "daily" | "weekly" | "monthly";
@@ -477,17 +605,17 @@ export interface MailScheduleFields {
 }
 
 /** 서버의 보고서 메일 구독(사용자당 하나). goal_id·goal_name은 이 PC의 목표(이 PC에 없는 목표면 null — 다른 PC에서 신청했다). */
-export interface MailSubscriptionView extends MailScheduleFields {
+export interface MailSubscriptionView {
+  frequency: "daily" | "weekly" | "monthly";
+  weekday: number | null;
+  day_of_month: number | null;
+  /** `HH:MM`(시간대 기준) */
+  send_time: string;
   goal_id: number | null;
   goal_name: string | null;
   timezone: string;
   status: "active" | "paused" | "ended";
-  ended_reason:
-    | "goal_deleted"
-    | "goal_ended"
-    | "unsubscribed"
-    | "suppressed"
-    | null;
+  ended_reason: "goal_deleted" | "goal_ended" | "unsubscribed" | "suppressed" | null;
   updated_at: string;
 }
 
@@ -500,7 +628,12 @@ export interface MailSubscriptionState {
   session: string | null;
 }
 
-export interface MailSubscriptionInput extends MailScheduleFields {
+export interface MailSubscriptionInput {
+  frequency: "daily" | "weekly" | "monthly";
+  weekday: number | null;
+  day_of_month: number | null;
+  /** `HH:MM`(시간대 기준) */
+  send_time: string;
   /** 이 PC의 목표 id. */
   goal_id: number;
   timezone: string;
@@ -512,13 +645,7 @@ export interface MailSubscriptionInput extends MailScheduleFields {
 }
 
 /** 첫 신청 확인 메일의 결과(서버). */
-export type WelcomeOutcome =
-  | "sent"
-  | "already"
-  | "suppressed"
-  | "not_configured"
-  | "limited"
-  | "failed";
+export type WelcomeOutcome = "sent" | "already" | "suppressed" | "not_configured" | "limited" | "failed";
 
 export interface MailSubscriptionSaved {
   subscription: MailSubscriptionView;
@@ -526,16 +653,13 @@ export interface MailSubscriptionSaved {
   welcome: WelcomeOutcome | string;
 }
 
+/** 구독을 켜거나 끈 결과(`POST /api/mail/subscription/status`). */
+export interface MailStatusSaved {
+  subscription: MailSubscriptionView;
+}
+
 export interface TestMailResult {
   /** 가린 주소(예: p***@example.com). */
   to: string;
   mode: string;
-}
-
-export interface ReportScheduleInput {
-  enabled: boolean;
-  frequency: string;
-  weekday: number | null;
-  day_of_month: number | null;
-  send_time: string;
 }

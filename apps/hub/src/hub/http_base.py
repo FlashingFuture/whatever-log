@@ -8,7 +8,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -89,12 +89,15 @@ UNKNOWN_REQUEST = "화면 서버가 모르는 요청이에요. whatever.log를 �
 
 @dataclass(frozen=True)
 class Route:
-    """hub API의 경로 하나: 메서드, 경로(전체 일치), 처리 함수(핸들러, 경로 일치 결과, 쿼리 문자열을 받는다)."""
+    """hub API의 경로 하나: 메서드, 경로(전체 일치), 처리 함수(핸들러, 경로 일치 결과, 쿼리 문자열을 받는다), 성공할 때 답하는 JSON의 모양."""
 
     method: str
     path: re.Pattern[str]
     # 받는 것은 영역들을 모은 핸들러(`__main__._Handler`)다 — 처리 함수가 영역 클래스의 메서드라 HandlerBase로는 적을 수 없다.
     handle: Callable[[Any, re.Match[str], str], None]
+    # 2xx로 답하는 JSON의 모양(`hubapi.shapes`, 화면의 TS 선언이 여기서 만들어진다). 본문이 없거나 JSON이 아니면(204, 화면 파일, 아이콘) None.
+    # 기본값을 두지 않는다 — 새 경로는 무엇을 답하는지 정해야 한다. hub의 시험이 실제 응답을 이 모양과 견준다.
+    answers: object = field(kw_only=True)
 
 
 def exact(path: str) -> re.Pattern[str]:

@@ -6,6 +6,7 @@
 from typing import ClassVar
 
 from common import api_error
+from hubapi import shapes
 from common.updates import UpdateSettingsFailed
 
 from hub.external_links import LINK_FAILED, LINK_OPENED, LINKS
@@ -106,9 +107,9 @@ class AppRoutes(HandlerBase):
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 새 버전 알림과 바깥 링크 열기
-        Route("GET", exact("/api/update"), lambda h, m, q: h._send_json(200, h.update_checker.state())),
-        Route("POST", exact("/api/update/check"), lambda h, m, q: h._check_update()),
-        Route("POST", exact("/api/update/settings"), lambda h, m, q: h._set_update_settings()),
-        Route("POST", exact("/api/links/open"), lambda h, m, q: h._open_link()),
-        Route("POST", exact("/api/app/open-in-browser"), lambda h, m, q: h._open_in_browser()),
+        Route("GET", exact("/api/update"), lambda h, m, q: h._send_json(200, h.update_checker.state()), answers=shapes.UpdateState),
+        Route("POST", exact("/api/update/check"), lambda h, m, q: h._check_update(), answers=shapes.UpdateState),
+        Route("POST", exact("/api/update/settings"), lambda h, m, q: h._set_update_settings(), answers=shapes.UpdateState),
+        Route("POST", exact("/api/links/open"), lambda h, m, q: h._open_link(), answers=None),
+        Route("POST", exact("/api/app/open-in-browser"), lambda h, m, q: h._open_in_browser(), answers=None),
     )

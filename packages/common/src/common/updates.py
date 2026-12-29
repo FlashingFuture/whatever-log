@@ -224,7 +224,8 @@ class UpdateChecker:
             if seen is None or not self._current < seen or (seen.is_prerelease and not self._current.is_prerelease):
                 latest = None
         if latest is not None:
-            latest = {**latest, "download_url": download_url(latest)}
+            # 설치 프로그램 전의 버전이 기억해 둔 값에는 setup 칸이 없다 — 없으면 "없음"으로 채워 응답의 모양(늘 있는 불리언)을 지킨다.
+            latest = {**latest, "setup": latest.get("setup") is True, "download_url": download_url(latest)}
         dismissed = data.get("dismissed") if isinstance(data.get("dismissed"), str) else None
         return {
             "supported": self._supported,

@@ -10,6 +10,7 @@ from typing import ClassVar
 from urllib.parse import parse_qs
 
 from common import api_error
+from hubapi import shapes
 from goals import (
     META_SYNC_ENABLED,
     GoalStore,
@@ -441,22 +442,22 @@ class AccountRoutes(HandlerBase):
     # 이 영역의 경로 → 처리 함수(전체 일치). 처리 함수는 자기가 아는 실패를 스스로 응답한다. `__main__`이 영역마다 이 표를 모은다.
     ROUTES: ClassVar[tuple[Route, ...]] = (
         # 계정(로그인·로그아웃·삭제)
-        Route("GET", exact("/api/account"), lambda h, m, q: h._send_account(200)),
-        Route("POST", exact("/api/account/login"), lambda h, m, q: h._start_login()),
-        Route("DELETE", exact("/api/account/login"), lambda h, m, q: h._cancel_login()),
-        Route("POST", exact("/api/account/logout"), lambda h, m, q: h._logout()),
-        Route("POST", exact("/api/account/delete"), lambda h, m, q: h._delete_account()),
+        Route("GET", exact("/api/account"), lambda h, m, q: h._send_account(200), answers=shapes.AccountSnapshot),
+        Route("POST", exact("/api/account/login"), lambda h, m, q: h._start_login(), answers=shapes.AccountSnapshot),
+        Route("DELETE", exact("/api/account/login"), lambda h, m, q: h._cancel_login(), answers=shapes.AccountSnapshot),
+        Route("POST", exact("/api/account/logout"), lambda h, m, q: h._logout(), answers=shapes.LogoutResponse),
+        Route("POST", exact("/api/account/delete"), lambda h, m, q: h._delete_account(), answers=shapes.DeleteAccountResult),
         # 목표 동기화와 기기
-        Route("GET", exact("/api/sync/plan"), lambda h, m, q: h._get_sync_plan()),
-        Route("POST", exact("/api/sync/apply"), lambda h, m, q: h._apply_sync()),
-        Route("GET", exact("/api/sync/status"), lambda h, m, q: h._get_sync_status()),
-        Route("GET", exact("/api/devices"), lambda h, m, q: h._get_devices()),
-        Route("DELETE", _DEVICE_PATH, lambda h, m, q: h._delete_device(m[1], q)),
-        Route("PUT", _DEVICE_NAME_PATH, lambda h, m, q: h._put_device_name(m[1])),
+        Route("GET", exact("/api/sync/plan"), lambda h, m, q: h._get_sync_plan(), answers=shapes.SyncPlan),
+        Route("POST", exact("/api/sync/apply"), lambda h, m, q: h._apply_sync(), answers=shapes.SyncResult),
+        Route("GET", exact("/api/sync/status"), lambda h, m, q: h._get_sync_status(), answers=shapes.SyncStatus),
+        Route("GET", exact("/api/devices"), lambda h, m, q: h._get_devices(), answers=shapes.DeviceList),
+        Route("DELETE", _DEVICE_PATH, lambda h, m, q: h._delete_device(m[1], q), answers=None),
+        Route("PUT", _DEVICE_NAME_PATH, lambda h, m, q: h._put_device_name(m[1]), answers=shapes.DeviceRow),
         # 보고서 메일 구독
-        Route("GET", exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription()),
-        Route("PUT", exact("/api/mail/subscription"), lambda h, m, q: h._put_mail_subscription()),
-        Route("DELETE", exact("/api/mail/subscription"), lambda h, m, q: h._delete_mail_subscription(q)),
-        Route("POST", exact("/api/mail/subscription/status"), lambda h, m, q: h._set_mail_status()),
-        Route("POST", exact("/api/mail/test"), lambda h, m, q: h._send_test_mail()),
+        Route("GET", exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription(), answers=shapes.MailSubscriptionState),
+        Route("PUT", exact("/api/mail/subscription"), lambda h, m, q: h._put_mail_subscription(), answers=shapes.MailSubscriptionSaved),
+        Route("DELETE", exact("/api/mail/subscription"), lambda h, m, q: h._delete_mail_subscription(q), answers=None),
+        Route("POST", exact("/api/mail/subscription/status"), lambda h, m, q: h._set_mail_status(), answers=shapes.MailStatusSaved),
+        Route("POST", exact("/api/mail/test"), lambda h, m, q: h._send_test_mail(), answers=shapes.TestMailResult),
     )
