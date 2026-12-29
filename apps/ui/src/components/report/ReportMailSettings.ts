@@ -154,6 +154,12 @@ export function createReportMailSettings(props: {
     return { mail, goals, ...legacy };
   }
 
+  /** 다시 시도: 누르면 바로 "불러오는 중"으로 바꾼다 — 응답이 올 때까지 실패 화면과 단추가 그대로면 눌렸는지 모른다. */
+  function retry(): void {
+    element.replaceChildren(createStatusView({ state: "loading" }));
+    void reload();
+  }
+
   async function reload(): Promise<void> {
     const id = ++load;
     let loaded: Loaded;
@@ -165,7 +171,7 @@ export function createReportMailSettings(props: {
           createStatusView({
             state: "error",
             message: hubErrorText(error),
-            onRetry: () => void reload(),
+            onRetry: retry,
           }),
         );
       }
@@ -195,12 +201,17 @@ export function createReportMailSettings(props: {
     const { mail } = loaded;
     if (!mail.ok) {
       body.push(
-        createParagraph(
-          mail.signedOut
-            ? "보고서 메일은 로그인한 뒤, 목표를 서버와 동기화하면 받을 수 있어요."
-            : `보고서 메일 상태를 불러오지 못했어요: ${mail.message}`,
-          styles.empty,
-        ),
+        mail.signedOut
+          ? createParagraph(
+              "보고서 메일은 로그인한 뒤, 목표를 서버와 동기화하면 받을 수 있어요.",
+              styles.empty,
+            )
+          : // 서버·hub에 닿지 못했다 — 다른 실패처럼 사유와 다시 시도(문장 앞에 "불러오지 못했어요:"가 붙는다).
+            createStatusView({
+              state: "error",
+              message: mail.message,
+              onRetry: retry,
+            }),
       );
       return body;
     }

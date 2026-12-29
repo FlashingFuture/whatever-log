@@ -322,8 +322,12 @@ export function createSyncDialog(props: SyncDialogProps): SyncDialog {
           : createStatusView({
               state: "error",
               message: failure,
-              // 응답을 받으면 화면을 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
-              onRetry: () => void load(false).then(render),
+              // 누르면 바로 "불러오는 중"으로(load가 실패 사유를 먼저 지운다), 응답을 받으면 다시 그린다(성공하면 계획이, 또 실패하면 새 오류가 보인다).
+              onRetry: () => {
+                const loading = load(false);
+                render();
+                void loading.then(render);
+              },
             }),
       );
     } else if (result) {

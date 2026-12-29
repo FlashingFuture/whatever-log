@@ -683,6 +683,35 @@ async function fail(route: Route, error: unknown): Promise<void> {
 }
 
 /** 가짜 hub를 페이지에 붙인다. 돌려준 상태를 시험 중에 바꾸면 다음 요청부터 그 값으로 답한다. 받은 요청(메서드 + 경로)도 기록한다. */
+/**
+ * 고른 주소의 요청을 `recover()` 전까지는 hub에 닿지 못한 것처럼 끊고, 그 뒤의 요청(다시 시도)은 `release()`까지 붙잡는다.
+ * 다시 시도를 누르면 응답을 기다리는 동안 "불러오는 중"이 보이는지 볼 때 쓴다(붙잡은 요청은 풀면 가짜 hub가 답한다).
+ */
+export async function failUntilRecovered(
+  page: Page,
+  matches: (url: URL) => boolean,
+): Promise<{ recover: () => void; release: () => void }> {
+  let failing = true;
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(matches, async (route) => {
+    if (failing) {
+      await route.abort();
+      return;
+    }
+    await held;
+    await route.fallback();
+  });
+  return {
+    recover: () => {
+      failing = false;
+    },
+    release,
+  };
+}
+
 export async function installFakeHub(
   page: Page,
   state: HubState = defaultState(),

@@ -288,7 +288,21 @@ test.describe("보고서 화면", () => {
     ).toBeVisible();
 
     hub.state.down = false;
+    // 응답을 붙잡아 두고 누르면 바로 "불러오는 중"으로 바뀌는지 본다(전에는 응답이 올 때까지 실패 화면이 그대로였다).
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname.startsWith("/api/daily-reports/"),
+      async (route) => {
+        await held;
+        await route.fallback();
+      },
+    );
     await page.getByRole("button", { name: "다시 시도" }).click();
+    await expect(page.getByText("보고서를 불러오는 중…")).toBeVisible();
+    release();
     await expect(
       page.getByRole("article", { name: "공부 보고서" }),
     ).toBeVisible();

@@ -5,6 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
   defaultState,
+  failUntilRecovered,
   type HubState,
   installFakeHub,
   type MailRow,
@@ -445,6 +446,30 @@ test.describe("보고서 메일", () => {
     await expect(dialog).toBeHidden();
     await expect(mail).toContainText("신청한 보고서 메일이 없어요.");
     expect(hub.state.mail.subscription).toBeNull();
+  });
+
+  test("메일 상태를 받지 못하면 사유와 다시 시도를 보이고, 다시 시도하면 불러오는 중을 거쳐 보인다", async ({
+    page,
+  }) => {
+    await page.clock.install({ time: NOW });
+    const hub = await installFakeHub(page, signedIn());
+    const hold = await failUntilRecovered(
+      page,
+      (url) => url.pathname === "/api/mail/subscription",
+    );
+    await page.goto("/#/settings/report");
+    const mail = page.getByRole("region", { name: "보고서 메일" });
+    await expect(mail.getByText(/불러오지 못했어요/)).toBeVisible();
+
+    hold.recover();
+    await mail.getByRole("button", { name: "다시 시도" }).click();
+    await expect(mail.getByText(/불러오는 중/)).toBeVisible();
+    hold.release();
+
+    await expect(
+      mail.getByRole("button", { name: "보고서 받기" }),
+    ).toBeVisible();
+    expect(hub.requests).toContain("GET /api/mail/subscription"); // 다시 시도한 요청은 가짜 hub에 닿았다
   });
 
   test("로그인하면 다시 불러와 신청할 수 있게 된다", async ({ page }) => {
