@@ -1,5 +1,7 @@
 // 목표·알림 컴포넌트(components/goals)의 모습들.
 
+import type { GoalProgressResponse } from "../../api";
+
 import { createAlertForm } from "../../components/goals/AlertForm";
 import { createGoalAlertsSummary } from "../../components/goals/GoalAlertsSummary";
 import { createGoalCarousel } from "../../components/goals/GoalCarousel";
@@ -72,6 +74,28 @@ const OVERVIEW: OverviewData = {
   todayAlerts: NO_ALERTS,
   launchable: LAUNCHABLE,
   report: null,
+};
+
+/**
+ * 연결한 것이 없는 둘째 목표도 넣은 진행 자료. hub는 연결이 없는 목표도 0초로 싣는다 — 빼고 그리면 화면이 "목표를 못 찾음"으로 보고
+ * 전체 요약(실제 가장 길게 수행한 프로세스)을 보여, 앱에서는 진행 자료를 못 받았을 때만 나오는 모습이 된다. 모음의 날(화요일)은 이 목표의
+ * 요일(토·일)이 아니라 목표량이 0분이다(hub의 period_target_minutes와 같다).
+ */
+const PROGRESS_WITH_UNLINKED: GoalProgressResponse = {
+  ...PROGRESS,
+  goals: [
+    ...PROGRESS.goals,
+    {
+      id: GOALS[1].id,
+      name: GOALS[1].name,
+      active_seconds: 0,
+      target_minutes: 0,
+      processes: [],
+      sites: [],
+      start_date: GOALS[1].start_date,
+      end_date: GOALS[1].end_date,
+    },
+  ],
 };
 
 const OVERVIEW_ACTIONS = {
@@ -252,8 +276,7 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
         wide: true,
         render: () =>
           createGoalOverview(
-            // 진행 자료는 첫 목표 것뿐이라 빼고 그린다(다른 목표의 숫자가 보이지 않게).
-            { ...OVERVIEW, progress: null },
+            { ...OVERVIEW, progress: PROGRESS_WITH_UNLINKED },
             GOALS[1],
             { rows: [], failed: [] },
             OVERVIEW_ACTIONS,
