@@ -71,16 +71,16 @@ def test_server_only_goals_are_downloads_and_deleted_ones_are_not_listed(store, 
 def test_goals_already_linked_or_already_chosen_for_sync_are_not_asked_again(store, server) -> None:
     linked = store.create(**goal_fields(name="A"))
     chosen = store.create(**goal_fields(name="B"))
-    store.link_remote(linked.id, "r-1", 1)
+    store.sync.link_remote(linked.id, "r-1", 1)
     server.add("r-1", "A")
-    store.set_sync_state(chosen.id, "sync")
+    store.sync.set_state(chosen.id, "sync")
 
     assert _plan(store, server).items == ()
 
 
 def test_a_goal_the_user_declined_before_is_listed_but_marked_declined(store, server) -> None:
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "local_only")
+    store.sync.set_state(goal.id, "local_only")
 
     (item,) = _plan(store, server).items
 
@@ -88,34 +88,34 @@ def test_a_goal_the_user_declined_before_is_listed_but_marked_declined(store, se
 
 
 def test_the_plan_reports_whether_this_account_already_confirmed(store, server) -> None:
-    store.set_meta(META_SYNC_ENABLED, "1")
+    store.sync.set_meta(META_SYNC_ENABLED, "1")
 
     assert _plan(store, server).enabled is True
 
 
 def test_a_different_account_cuts_every_old_link_before_planning(store, server) -> None:
     goal = store.create(**goal_fields(processes=["Code.exe"]))
-    store.link_remote(goal.id, "r-old", 3)
-    store.set_meta(META_ACCOUNT_EMAIL, "old@example.com")
-    store.set_meta(META_SYNC_ENABLED, "1")
+    store.sync.link_remote(goal.id, "r-old", 3)
+    store.sync.set_meta(META_ACCOUNT_EMAIL, "old@example.com")
+    store.sync.set_meta(META_SYNC_ENABLED, "1")
 
     plan = _plan(store, server, "new@example.com")
 
     (item,) = plan.items
     assert item.kind == KIND_UPLOAD and plan.enabled is False  # 새 계정에서는 다시 묻는다
-    assert store.sync_links()[0].remote_id is None
+    assert store.sync.links()[0].remote_id is None
     assert store.get(goal.id).processes == ("Code.exe",)
 
 
 def test_ensure_account_does_nothing_without_a_stored_or_known_email(store) -> None:
     goal = store.create(**goal_fields())
-    store.link_remote(goal.id, "r-1", 1)
+    store.sync.link_remote(goal.id, "r-1", 1)
 
     assert ensure_account(store, "a@example.com") is False  # 저장된 이메일이 없다
-    store.set_meta(META_ACCOUNT_EMAIL, "a@example.com")
+    store.sync.set_meta(META_ACCOUNT_EMAIL, "a@example.com")
     assert ensure_account(store, None) is False  # 지금 이메일을 모른다
     assert ensure_account(store, "a@example.com") is False
-    assert store.sync_links()[0].remote_id == "r-1"
+    assert store.sync.links()[0].remote_id == "r-1"
 
 
 # --- 적용 ---
@@ -127,11 +127,11 @@ def test_accepting_an_upload_creates_the_server_goal_and_links_it(store, server)
 
     result = apply_choices(store, server, plan, [local_key(goal.id)], new_id=lambda: "r-new")
 
-    link = store.sync_links()[0]
+    link = store.sync.links()[0]
     assert (result.uploaded, result.errors) == (1, ())
     assert (link.state, link.remote_id, link.remote_revision, link.dirty) == ("sync", "r-new", 1, False)
     assert server.goals["r-new"].name == "공부" and server.goals["r-new"].weekdays == frozenset({0, 1, 2, 3, 4})
-    assert store.get_meta(META_SYNC_ENABLED) == "1" and store.get_meta(META_ACCOUNT_EMAIL) == EMAIL
+    assert store.sync.get_meta(META_SYNC_ENABLED) == "1" and store.sync.get_meta(META_ACCOUNT_EMAIL) == EMAIL
 
 
 def test_nothing_about_the_process_links_reaches_the_server(store, server) -> None:
@@ -148,9 +148,9 @@ def test_declining_keeps_the_goal_local_and_uploads_nothing(store, server) -> No
     result = apply_choices(store, server, _plan(store, server), [])
 
     assert result.kept_local == 1 and result.uploaded == 0
-    assert store.sync_links()[0].state == "local_only"
+    assert store.sync.links()[0].state == "local_only"
     assert server.goals == {} and "put_goal:0" not in server.calls
-    assert store.get_meta(META_SYNC_ENABLED) == "1"  # 확인은 마쳤다 — 이후 새 목표는 자동으로 맞춘다
+    assert store.sync.get_meta(META_SYNC_ENABLED) == "1"  # 확인은 마쳤다 — 이후 새 목표는 자동으로 맞춘다
     assert goal.id == store.list_goals()[0].id
 
 
@@ -168,7 +168,7 @@ def test_merging_adopts_the_server_values_and_keeps_the_local_process_links(stor
         frozenset({1, 2}),
         ("Code.exe",),
     )
-    link = store.sync_links()[0]
+    link = store.sync.links()[0]
     assert (link.remote_id, link.remote_revision, link.dirty) == ("r-1", 4, False)
     assert "put_goal:0" not in server.calls  # 새로 올리지 않는다
     assert len(server.goals) == 1
@@ -180,7 +180,7 @@ def test_declining_a_merge_keeps_both_goals_separate(store, server) -> None:
 
     apply_choices(store, server, _plan(store, server), [])
 
-    assert store.sync_links()[0].state == "local_only" and store.sync_links()[0].remote_id is None
+    assert store.sync.links()[0].state == "local_only" and store.sync.links()[0].remote_id is None
     assert store.get(goal.id).name == "Study"
 
 
@@ -198,7 +198,7 @@ def test_accepting_a_download_creates_a_linked_goal_without_process_links(store,
         (),
         (),
     )
-    assert (store.sync_links()[0].remote_id, store.sync_links()[0].remote_revision) == ("r-1", 3)
+    assert (store.sync.links()[0].remote_id, store.sync.links()[0].remote_revision) == ("r-1", 3)
 
 
 def test_an_unchecked_download_is_simply_not_brought_over(store, server) -> None:
@@ -228,7 +228,7 @@ def test_a_server_that_refuses_one_goal_does_not_stop_the_others(store, server) 
 
     assert result.uploaded == 1 and len(result.errors) == 1
     assert result.errors[0][0] == local_key(first.id) and "같은 이름" in result.errors[0][1]
-    states = {link.goal_id: link for link in store.sync_links()}
+    states = {link.goal_id: link for link in store.sync.links()}
     assert states[first.id].state == "local_only" and states[first.id].remote_id is None
     assert states[second.id].remote_id == "r-2"
 
@@ -241,7 +241,7 @@ def test_a_goal_that_fails_to_upload_for_other_reasons_stays_queued_for_the_agen
     result = apply_choices(store, server, plan, [local_key(goal.id)])
 
     assert len(result.errors) == 1 and "20개" in result.errors[0][1]
-    assert store.sync_links()[0].state == "sync" and store.sync_links()[0].remote_id is None  # 에이전트가 다시 시도한다
+    assert store.sync.links()[0].state == "sync" and store.sync.links()[0].remote_id is None  # 에이전트가 다시 시도한다
 
 
 def test_a_dropped_connection_propagates_and_leaves_a_resumable_state(store, server) -> None:
@@ -252,9 +252,9 @@ def test_a_dropped_connection_propagates_and_leaves_a_resumable_state(store, ser
     with pytest.raises(ServerUnreachable):
         apply_choices(store, server, plan, [local_key(goal.id)])
 
-    link = store.sync_links()[0]
+    link = store.sync.links()[0]
     assert link.state == "sync" and link.remote_id is None
-    assert store.get_meta(META_SYNC_ENABLED) == "1"
+    assert store.sync.get_meta(META_SYNC_ENABLED) == "1"
 
 
 def test_a_download_that_would_collide_with_a_local_name_is_reported(store, server) -> None:

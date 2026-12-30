@@ -49,8 +49,8 @@ def recorder_db(tmp_path):
 
 
 def _enable(store, email=EMAIL):
-    store.set_meta(META_SYNC_ENABLED, "1")
-    store.set_meta(META_ACCOUNT_EMAIL, email)
+    store.sync.set_meta(META_SYNC_ENABLED, "1")
+    store.sync.set_meta(META_ACCOUNT_EMAIL, email)
 
 
 def _run(store, state, server, recorder_db, *, email=EMAIL, today=TODAY, **options):
@@ -61,7 +61,7 @@ def _linked(store, server, *, name="공부", remote_id="r-1", **fields):
     """서버와 연결된 목표 하나(이 PC와 서버 양쪽에 있다)."""
     goal = store.create(**goal_fields(name=name, **fields))
     remote = server.add(remote_id, name, minutes=goal.daily_target_minutes, weekdays=tuple(goal.weekdays))
-    store.link_remote(goal.id, remote_id, remote.revision)
+    store.sync.link_remote(goal.id, remote_id, remote.revision)
     return goal
 
 
@@ -81,25 +81,25 @@ def test_a_different_account_stops_the_cycle_and_cuts_the_old_links(store, state
     report = _run(store, state, server, recorder_db, email="new@example.com")
 
     assert report.skipped == "account_changed" and server.calls == []
-    assert store.sync_links()[0].remote_id is None and store.get(goal.id) is not None
+    assert store.sync.links()[0].remote_id is None and store.get(goal.id) is not None
     assert state.pushed("r-1", "2026-11-05") is None
 
 
 def test_goals_chosen_for_sync_are_uploaded(store, state, server, recorder_db) -> None:
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     _enable(store)
 
     report = _run(store, state, server, recorder_db, new_id=lambda: "r-new")
 
     assert report.created == 1
-    assert store.sync_links()[0].remote_id == "r-new" and server.goals["r-new"].name == "공부"
+    assert store.sync.links()[0].remote_id == "r-new" and server.goals["r-new"].name == "공부"
 
 
 def test_goals_the_user_kept_local_are_never_uploaded(store, state, server, recorder_db) -> None:
     store.create(**goal_fields(name="A"))
     declined = store.create(**goal_fields(name="B"))
-    store.set_sync_state(declined.id, "local_only")
+    store.sync.set_state(declined.id, "local_only")
     _enable(store)
 
     _run(store, state, server, recorder_db)
@@ -109,14 +109,14 @@ def test_goals_the_user_kept_local_are_never_uploaded(store, state, server, reco
 
 def test_a_name_taken_on_the_server_is_reported_and_not_merged_silently(store, state, server, recorder_db) -> None:
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     server.add("r-other", "공부")
     _enable(store)
 
     report = _run(store, state, server, recorder_db)
 
     assert report.created == 0 and "같은 이름" in report.problems[0]
-    assert store.sync_links()[0].state == "local_only"  # 같은 문제를 매 주기 되풀이하지 않는다
+    assert store.sync.links()[0].state == "local_only"  # 같은 문제를 매 주기 되풀이하지 않는다
 
 
 def test_a_local_edit_is_pushed_with_the_known_revision(store, state, server, recorder_db) -> None:
@@ -128,7 +128,7 @@ def test_a_local_edit_is_pushed_with_the_known_revision(store, state, server, re
 
     assert report.pushed == 1
     assert server.goals["r-1"].daily_target_minutes == 90 and server.goals["r-1"].revision == 2
-    link = store.sync_links()[0]
+    link = store.sync.links()[0]
     assert (link.dirty, link.remote_revision) == (False, 2)
 
 
@@ -152,7 +152,7 @@ def test_when_another_device_edited_first_the_local_value_is_resent_on_top(store
     assert report.pushed == 1 and report.problems == []
     assert server.goals["r-1"].daily_target_minutes == 90 and server.goals["r-1"].revision == 3
     assert store.get(goal.id).daily_target_minutes == 90  # 이 PC의 값이 이겼다
-    assert store.sync_links()[0].remote_revision == 3
+    assert store.sync.links()[0].remote_revision == 3
 
 
 def test_an_edit_to_a_goal_deleted_elsewhere_unlinks_it_and_keeps_it_here(store, state, server, recorder_db) -> None:
@@ -164,7 +164,7 @@ def test_an_edit_to_a_goal_deleted_elsewhere_unlinks_it_and_keeps_it_here(store,
     report = _run(store, state, server, recorder_db)
 
     assert report.unlinked == 1
-    assert store.sync_links()[0].state == "local_only" and store.get(goal.id).processes == ("Code.exe",)
+    assert store.sync.links()[0].state == "local_only" and store.get(goal.id).processes == ("Code.exe",)
 
 
 def test_a_rename_that_collides_on_the_server_stays_pending_and_is_reported(store, state, server, recorder_db) -> None:
@@ -176,7 +176,7 @@ def test_a_rename_that_collides_on_the_server_stays_pending_and_is_reported(stor
     report = _run(store, state, server, recorder_db)
 
     assert report.pushed == 0 and "같은 이름" in report.problems[0]
-    assert store.sync_links()[0].dirty is True  # 사용자가 이름을 바꾸면 다음 주기에 올라간다
+    assert store.sync.links()[0].dirty is True  # 사용자가 이름을 바꾸면 다음 주기에 올라간다
 
 
 def test_goals_deleted_here_are_deleted_on_the_server_and_forgotten(store, state, server, recorder_db) -> None:
@@ -187,7 +187,7 @@ def test_goals_deleted_here_are_deleted_on_the_server_and_forgotten(store, state
     report = _run(store, state, server, recorder_db)
 
     assert report.deleted == 1 and server.goals["r-1"].deleted is True
-    assert store.pending_deletions() == []
+    assert store.sync.pending_deletions() == []
 
 
 def test_a_deletion_that_could_not_be_sent_is_kept_for_the_next_cycle(store, state, server, recorder_db) -> None:
@@ -198,11 +198,11 @@ def test_a_deletion_that_could_not_be_sent_is_kept_for_the_next_cycle(store, sta
 
     with pytest.raises(ServerUnreachable):
         _run(store, state, server, recorder_db)
-    assert store.pending_deletions() == ["r-1"]
+    assert store.sync.pending_deletions() == ["r-1"]
 
     server.unreachable = False
     _run(store, state, server, recorder_db)
-    assert store.pending_deletions() == [] and server.goals["r-1"].deleted is True
+    assert store.sync.pending_deletions() == [] and server.goals["r-1"].deleted is True
 
 
 def test_a_server_change_is_pulled_into_a_clean_goal_and_process_links_stay(store, state, server, recorder_db) -> None:
@@ -220,7 +220,7 @@ def test_a_server_change_is_pulled_into_a_clean_goal_and_process_links_stay(stor
         frozenset({5, 6}),
         ("Code.exe",),
     )
-    assert store.sync_links()[0].remote_revision == 2
+    assert store.sync.links()[0].remote_revision == 2
 
 
 def test_an_unchanged_server_goal_is_left_alone(store, state, server, recorder_db) -> None:
@@ -242,7 +242,7 @@ def test_a_server_deletion_unlinks_without_deleting_the_goal_here(store, state, 
 
     assert report.unlinked == 1
     assert store.get(goal.id).processes == ("Code.exe",)
-    assert store.sync_links()[0] == store.sync_links()[0].__class__(goal.id, "local_only", None, None, False)
+    assert store.sync.links()[0] == store.sync.links()[0].__class__(goal.id, "local_only", None, None, False)
 
 
 def test_a_goal_the_server_no_longer_knows_at_all_is_unlinked_too(store, state, server, recorder_db) -> None:
@@ -252,7 +252,7 @@ def test_a_goal_the_server_no_longer_knows_at_all_is_unlinked_too(store, state, 
 
     report = _run(store, state, server, recorder_db)
 
-    assert report.unlinked == 1 and store.sync_links()[0].state == "local_only"
+    assert report.unlinked == 1 and store.sync.links()[0].state == "local_only"
 
 
 def test_a_pull_that_would_collide_with_a_local_name_is_reported_not_applied(store, state, server, recorder_db) -> None:
@@ -282,12 +282,12 @@ def test_the_first_cycle_after_a_network_failure_resumes_without_losing_edits(st
     server.unreachable = True
     with pytest.raises(ServerUnreachable):
         _run(store, state, server, recorder_db)
-    assert store.sync_links()[0].dirty is True
+    assert store.sync.links()[0].dirty is True
 
     server.unreachable = False
     _run(store, state, server, recorder_db)
 
-    assert server.goals["r-1"].daily_target_minutes == 90 and store.sync_links()[0].dirty is False
+    assert server.goals["r-1"].daily_target_minutes == 90 and store.sync.links()[0].dirty is False
 
 
 # --- 달성도 ---
@@ -364,7 +364,7 @@ def test_site_time_counts_toward_a_goal_linked_to_that_site(tmp_path, store, sta
     db = make_recorder_db(tmp_path / "r.db", {TODAY: [("chrome.exe:youtube.com", 40)]})
     goal = store.create(**goal_fields(sites=[{"browser": "chrome.exe", "domain": "youtube.com"}]))
     server.add("r-1", "공부")
-    store.link_remote(goal.id, "r-1", 1)
+    store.sync.link_remote(goal.id, "r-1", 1)
     _enable(store)
 
     _run(store, state, server, db)
@@ -398,7 +398,7 @@ def test_more_than_fifty_rows_are_sent_in_batches(tmp_path, store, state, server
     for index in range(3):
         goal = store.create(**goal_fields(name=f"G{index}", processes=[f"P{index}.exe"] if index else ["Code.exe"]))
         server.add(f"r-{index}", f"G{index}")
-        store.link_remote(goal.id, f"r-{index}", 1)
+        store.sync.link_remote(goal.id, f"r-{index}", 1)
     _enable(store)
 
     _run(store, state, server, db)
@@ -420,7 +420,7 @@ def test_a_full_device_list_stops_the_progress_but_not_the_goals(store, state, s
     from cloud import ServerError
 
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     _enable(store)
 
     def full(device_id, kind):
@@ -459,7 +459,7 @@ def test_a_local_edit_that_could_not_be_pushed_is_not_overwritten_by_a_newer_ser
     assert report.pushed == 0 and report.pulled == 0 and report.problems
     kept = store.get(goal.id)
     assert (kept.name, kept.daily_target_minutes) == ("운동", 90)  # 사용자의 수정이 사라지지 않았다
-    assert store.sync_links()[0].dirty is True
+    assert store.sync.links()[0].dirty is True
 
 
 # --- 주기 도중 계정이 정리되는 경우 ---
@@ -478,7 +478,7 @@ class _ResetsMidCycle:
 
         def call(*args, **kwargs):
             result = attribute(*args, **kwargs)
-            self._store.reset_sync()  # 서버 응답은 받았지만 저장하기 전에 계정이 정리되었다
+            self._store.sync.reset()  # 서버 응답은 받았지만 저장하기 전에 계정이 정리되었다
             return result
 
         return call
@@ -486,15 +486,15 @@ class _ResetsMidCycle:
 
 def test_an_upload_answered_just_before_the_account_was_cleared_is_not_linked_afterwards(store, state, server, recorder_db) -> None:
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     _enable(store)
 
     report = _run(store, state, _ResetsMidCycle(server, store, "put_goal"), recorder_db, new_id=lambda: "r-new")
 
     assert report.skipped == "account_changed"
-    link = store.sync_links()[0]
+    link = store.sync.links()[0]
     assert (link.remote_id, link.state) == (None, "ask")  # 이전 계정의 연결이 정리된 DB에 되살아나지 않았다
-    assert store.get_meta(META_SYNC_ENABLED) is None
+    assert store.sync.get_meta(META_SYNC_ENABLED) is None
 
 
 def test_a_pull_that_finishes_after_the_account_was_cleared_changes_nothing(store, state, server, recorder_db) -> None:
@@ -505,29 +505,29 @@ def test_a_pull_that_finishes_after_the_account_was_cleared_changes_nothing(stor
     report = _run(store, state, _ResetsMidCycle(server, store, "list_goals"), recorder_db)
 
     # 정리된 뒤에는 이어서 쓸 연결이 없어 아무것도 쓰지 않는다. 낡은 세대로 상태를 적으려는 시도는 호출부(에이전트)가 거절당한다.
-    assert store.get(goal.id).name == "공부" and store.sync_links()[0].remote_id is None
-    assert report.generation != store.generation()
+    assert store.get(goal.id).name == "공부" and store.sync.links()[0].remote_id is None
+    assert report.generation != store.sync.generation()
 
 
 def test_the_cycle_reports_its_generation_so_a_late_status_can_be_refused(store, state, server, recorder_db) -> None:
     _enable(store)
 
     first = _run(store, state, server, recorder_db)
-    store.reset_sync()
+    store.sync.reset()
 
-    assert first.generation is not None and first.generation != store.generation()
+    assert first.generation is not None and first.generation != store.sync.generation()
 
 
 def test_a_cycle_cut_off_by_an_account_reset_still_reports_the_generation_it_started_with(store, state, server, recorder_db) -> None:
     goal = store.create(**goal_fields())
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     _enable(store)
-    started = store.generation()
+    started = store.sync.generation()
 
     report = _run(store, state, _ResetsMidCycle(server, store, "put_goal"), recorder_db, new_id=lambda: "r-new")
 
     assert report.skipped == "account_changed"
-    assert report.generation == started != store.generation()  # 호출부가 이 세대로 상태 기록을 거절시킬 수 있다
+    assert report.generation == started != store.sync.generation()  # 호출부가 이 세대로 상태 기록을 거절시킬 수 있다
 
 
 def test_the_daily_sync_and_the_achievement_denominator_share_one_day_rule() -> None:

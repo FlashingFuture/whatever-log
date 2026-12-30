@@ -13,7 +13,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from cloud import GoalConflict, RemoteGoal, ServerError
+from cloud import GoalConflict, ProgressEntry, ProgressResult, RemoteGoal, ServerError
 from goals import META_ACCOUNT_EMAIL, META_SYNC_ENABLED, Goal, GoalStore, GoalValidationError, SyncLink
 from goals.validation import name_key
 
@@ -53,6 +53,10 @@ class ServerPort(Protocol):
 
     def delete_goal(self, goal_id: str) -> bool:
         """목표를 삭제한다(이미 없으면 False)."""
+        ...
+
+    def put_progress(self, device_id: str, entries: Sequence[ProgressEntry]) -> ProgressResult:
+        """이 기기의 (목표, 날짜) 달성 줄을 덮어쓴다."""
         ...
 
 
@@ -126,10 +130,10 @@ def ensure_account(store: GoalStore, email: str | None) -> bool:
     다른 계정에 이전 계정의 목표가 올라가거나 지워지지 않게 하는 안전장치다. 끊었으면 True.
     이메일을 알 수 없으면(None) 비교할 수 없으므로 아무것도 하지 않는다.
     """
-    stored = store.get_meta(META_ACCOUNT_EMAIL)
+    stored = store.sync.get_meta(META_ACCOUNT_EMAIL)
     if email is None or stored is None or stored == email:
         return False
-    store.reset_sync()
+    store.sync.reset()
     return True
 
 
@@ -137,7 +141,7 @@ def build_plan(store: GoalStore, remote_goals: list[RemoteGoal], email: str | No
     """로컬 목표와 서버 목표를 견줘 계획을 만든다. 계정이 바뀌었으면 먼저 이전 연결을 끊는다."""
     ensure_account(store, email)
     goals = store.list_goals()
-    links: Mapping[int, SyncLink] = {link.goal_id: link for link in store.sync_links()}
+    links: Mapping[int, SyncLink] = {link.goal_id: link for link in store.sync.links()}
     linked_remote_ids = {link.remote_id for link in links.values() if link.remote_id}
 
     # 서버에 있는 목표 중 아직 이 PC의 어느 목표와도 연결되지 않은 것(살아 있는 것만)
@@ -202,7 +206,7 @@ def build_plan(store: GoalStore, remote_goals: list[RemoteGoal], email: str | No
                 end_date=remote.end_date,
             )
         )
-    return Plan(email=email, enabled=store.get_meta(META_SYNC_ENABLED) == "1", items=tuple(items))
+    return Plan(email=email, enabled=store.sync.get_meta(META_SYNC_ENABLED) == "1", items=tuple(items))
 
 
 def _explain(error: Exception) -> str:
@@ -234,9 +238,9 @@ def apply_choices(
     한 항목이 실패해도 나머지는 계속한다(실패한 올리기는 에이전트가 다음 주기에 다시 시도한다).
     네트워크가 끊기면 ServerUnreachable이 그대로 올라간다.
     """
-    store.set_meta(META_SYNC_ENABLED, "1")
+    store.sync.set_meta(META_SYNC_ENABLED, "1")
     if plan.email:
-        store.set_meta(META_ACCOUNT_EMAIL, plan.email)
+        store.sync.set_meta(META_ACCOUNT_EMAIL, plan.email)
 
     uploaded = merged = downloaded = kept_local = 0
     errors: list[tuple[str, str]] = []
@@ -245,7 +249,7 @@ def apply_choices(
         if item.kind in (KIND_UPLOAD, KIND_MERGE):
             assert item.local_id is not None
             if item.key not in chosen:
-                store.set_sync_state(item.local_id, "local_only")
+                store.sync.set_state(item.local_id, "local_only")
                 kept_local += 1
                 continue
             try:
@@ -258,11 +262,11 @@ def apply_choices(
             except (ServerError, GoalValidationError) as error:
                 errors.append((item.key, _explain(error)))
                 if isinstance(error, GoalConflict) and error.code == "duplicate_name":
-                    store.set_sync_state(item.local_id, "local_only")
+                    store.sync.set_state(item.local_id, "local_only")
         elif item.key in chosen:
             assert item.remote_id is not None
             try:
-                store.create_from_remote(
+                store.sync.create_from_remote(
                     remote_id=item.remote_id,
                     name=item.name,
                     daily_target_minutes=item.daily_target_minutes,
@@ -280,7 +284,7 @@ def apply_choices(
 def _upload(store: GoalStore, server: ServerPort, item: PlanItem, remote_id: str) -> None:
     """이 PC의 목표를 서버에 새로 올리고 연결한다."""
     assert item.local_id is not None
-    store.set_sync_state(item.local_id, "sync")
+    store.sync.set_state(item.local_id, "sync")
     goal: Goal | None = store.get(item.local_id)
     if goal is None:
         return
@@ -294,14 +298,14 @@ def _upload(store: GoalStore, server: ServerPort, item: PlanItem, remote_id: str
         start_date=start_date,
         end_date=end_date,
     )
-    store.link_remote(item.local_id, created.id, created.revision)
+    store.sync.link_remote(item.local_id, created.id, created.revision)
 
 
 def _merge(store: GoalStore, item: PlanItem) -> None:
     """서버의 같은 이름 목표와 연결한다. 목표 시간·요일·기간은 서버 값으로 맞추고 프로세스 연결은 그대로 둔다."""
     assert item.local_id is not None and item.remote_id is not None
     revision = item.remote_revision or 0
-    store.apply_remote(
+    store.sync.apply_remote(
         item.local_id,
         name=item.name,
         daily_target_minutes=item.daily_target_minutes,
@@ -310,4 +314,4 @@ def _merge(store: GoalStore, item: PlanItem) -> None:
         start_date=item.start_date,
         end_date=item.end_date,
     )
-    store.link_remote(item.local_id, item.remote_id, revision)
+    store.sync.link_remote(item.local_id, item.remote_id, revision)

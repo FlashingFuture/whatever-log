@@ -39,8 +39,8 @@ START, END = "2026-11-10", "2026-11-30"
 
 
 def _enable(store) -> None:
-    store.set_meta(META_SYNC_ENABLED, "1")
-    store.set_meta(META_ACCOUNT_EMAIL, EMAIL)
+    store.sync.set_meta(META_SYNC_ENABLED, "1")
+    store.sync.set_meta(META_ACCOUNT_EMAIL, EMAIL)
 
 
 def _run(store, state, server, recorder_db):
@@ -77,13 +77,13 @@ def _update(store, goal, *, start=None, end=None, weekdays=None):
 def _linked(store, server, *, start=None, end=None, processes=(), weekdays=ALL_DAYS):
     goal = _create(store, start=start, end=end, processes=processes, weekdays=weekdays)
     remote = server.add("r-1", goal.name, minutes=60, weekdays=tuple(goal.weekdays), start_date=start, end_date=end)
-    store.link_remote(goal.id, "r-1", remote.revision)
+    store.sync.link_remote(goal.id, "r-1", remote.revision)
     return goal
 
 
 def test_a_new_goal_is_uploaded_with_its_period(tmp_path, store, state, server) -> None:
     goal = _create(store, start=START, end=END)
-    store.set_sync_state(goal.id, "sync")
+    store.sync.set_state(goal.id, "sync")
     _enable(store)
 
     _run(store, state, server, tmp_path / "none.db")
@@ -97,12 +97,12 @@ def test_changing_only_the_period_marks_the_goal_dirty_and_pushes_it(tmp_path, s
     _enable(store)
 
     _update(store, goal, start=START, end=END)
-    assert next(link for link in store.sync_links() if link.goal_id == goal.id).dirty
+    assert next(link for link in store.sync.links() if link.goal_id == goal.id).dirty
 
     _run(store, state, server, tmp_path / "none.db")
 
     assert (server.goals["r-1"].start_date, server.goals["r-1"].end_date) == (START, END)
-    assert not next(link for link in store.sync_links() if link.goal_id == goal.id).dirty
+    assert not next(link for link in store.sync.links() if link.goal_id == goal.id).dirty
 
 
 def test_clearing_the_period_is_pushed_as_no_period(tmp_path, store, state, server) -> None:

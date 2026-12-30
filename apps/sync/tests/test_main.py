@@ -91,8 +91,8 @@ def _signed_in(email="a@example.com") -> InMemoryTokenStore:
 
 def _enable(goals_db, email="a@example.com") -> None:
     with GoalStore(goals_db) as goals:
-        goals.set_meta(META_SYNC_ENABLED, "1")
-        goals.set_meta(META_ACCOUNT_EMAIL, email)
+        goals.sync.set_meta(META_SYNC_ENABLED, "1")
+        goals.sync.set_meta(META_ACCOUNT_EMAIL, email)
 
 
 def _cycle(token_store, paths, **overrides):
@@ -124,7 +124,7 @@ def test_before_the_user_confirms_sync_nothing_is_sent(paths) -> None:
 def test_after_confirmation_goals_chosen_for_sync_are_uploaded_with_the_session_token(paths) -> None:
     with GoalStore(paths["goals_db"]) as goals:
         goal = goals.create(name="공부", daily_target_minutes=60, weekdays=[0], processes=["Code.exe"])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(paths["goals_db"])
 
     report = _cycle(_signed_in(), paths)
@@ -168,7 +168,7 @@ def test_once_with_a_token_from_the_environment_syncs(tmp_path, monkeypatch) -> 
     monkeypatch.setenv("WHATEVER_LOG_TOKEN", "env-token")
     with GoalStore(tmp_path / "goals.db") as goals:
         goal = goals.create(name="공부", daily_target_minutes=60, weekdays=[0], processes=[])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(tmp_path / "goals.db", email="a@example.com")
     monkeypatch.setattr(agent, "load_config", lambda: type("C", (), {"server_url": "http://127.0.0.1:1"})())
 
@@ -260,7 +260,7 @@ def test_log_lines_never_contain_goal_names_or_the_token(tmp_path, monkeypatch, 
     monkeypatch.setenv("WHATEVER_LOG_TOKEN", "super-secret-token")
     with GoalStore(tmp_path / "goals.db") as goals:
         goal = goals.create(name="비밀목표", daily_target_minutes=60, weekdays=[0], processes=["Secret.exe"])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(tmp_path / "goals.db")
     caplog.set_level(logging.DEBUG, logger="sync_agent")
 
@@ -274,7 +274,7 @@ def test_a_name_clash_with_the_server_is_logged_as_a_count_never_with_the_goal_n
     monkeypatch.setenv("WHATEVER_LOG_TOKEN", "env-token")
     with GoalStore(tmp_path / "goals.db") as goals:
         goal = goals.create(name="비밀목표", daily_target_minutes=60, weekdays=[0], processes=[])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(tmp_path / "goals.db")
     FakeApi.duplicate_name = True
     caplog.set_level(logging.DEBUG, logger="sync_agent")
@@ -356,14 +356,14 @@ def test_the_recorded_status_never_contains_names_or_tokens(tmp_path, monkeypatc
     goals_db = tmp_path / "goals.db"
     with GoalStore(goals_db) as goals:
         goal = goals.create(name="비밀목표", daily_target_minutes=60, weekdays=[0], processes=["Secret.exe"])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(goals_db)
     FakeApi.duplicate_name = True
 
     agent.main(_args(tmp_path, "--once"))
 
     with GoalStore(goals_db) as store:
-        raw = store.get_meta("sync_status")
+        raw = store.sync.get_meta("sync_status")
     assert raw is not None and "비밀목표" not in raw and "Secret.exe" not in raw and "super-secret-token" not in raw
     assert _status(goals_db).problems == 1  # 건수만 남는다
 
@@ -373,7 +373,7 @@ def test_a_status_that_cannot_be_written_does_not_stop_the_sync(tmp_path, monkey
     goals_db = tmp_path / "goals.db"
     with GoalStore(goals_db) as goals:
         goal = goals.create(name="공부", daily_target_minutes=60, weekdays=[0], processes=[])
-        goals.set_sync_state(goal.id, "sync")
+        goals.sync.set_state(goal.id, "sync")
     _enable(goals_db)
 
     def broken(*args, **kwargs):
@@ -429,8 +429,8 @@ def test_a_status_from_a_cycle_whose_account_was_cleared_meanwhile_is_not_record
 
     goals_db = tmp_path / "goals.db"
     with GoalStore(goals_db) as store:
-        old_generation = store.generation()
-        store.reset_sync()
+        old_generation = store.sync.generation()
+        store.sync.reset()
 
     agent.record_status(goals_db, result="ok", problems=0, interval=300, expect_generation=old_generation)
 
@@ -463,7 +463,7 @@ def test_the_agent_publishes_this_pcs_device_id_into_the_shared_goals_db(tmp_pat
     from goalsync import peek_device_id
 
     with GoalStore(goals_db) as store:
-        published = store.get_meta(META_DEVICE_ID)
+        published = store.sync.get_meta(META_DEVICE_ID)
     assert published is not None and published == peek_device_id(tmp_path / "sync.db")
 
 
@@ -477,7 +477,7 @@ class _ResetsWhileFailing(FakeApi):
 
     def list_goals(self):
         with GoalStore(type(self).goals_db) as store:
-            store.reset_sync()
+            store.sync.reset()
         raise ServerUnreachable
 
 
@@ -505,7 +505,7 @@ def test_the_device_id_is_published_before_the_cycle_can_send_anything(tmp_path,
     class Spy(FakeApi):
         def list_goals(self):
             with GoalStore(goals_db) as store:
-                seen.append(store.get_meta(META_DEVICE_ID))  # 주기가 서버를 부르는 시점에 이미 알려져 있는가
+                seen.append(store.sync.get_meta(META_DEVICE_ID))  # 주기가 서버를 부르는 시점에 이미 알려져 있는가
             return super().list_goals()
 
     monkeypatch.setattr(agent, "ServerApi", Spy)

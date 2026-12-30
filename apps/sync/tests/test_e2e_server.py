@@ -121,7 +121,7 @@ def test_confirming_uploads_the_goal_values_and_nothing_about_the_processes(tmp_
         result = apply_choices(store, api, plan, [mine[0].key])
 
         assert result.uploaded == 1 and result.errors == ()
-        link = next(link for link in store.sync_links() if link.goal_id == goal.id)
+        link = next(link for link in store.sync.links() if link.goal_id == goal.id)
         assert link.remote_id and link.remote_revision == 1
     (remote,) = [g for g in api.list_goals() if g.name == name]
     assert (remote.daily_target_minutes, remote.weekdays) == (90, frozenset({0, 2}))
@@ -187,7 +187,7 @@ def test_edits_deletes_and_conflicts_travel_between_devices(tmp_path, api, suffi
         assert not [g for g in api.list_goals() if g.name == name and not g.deleted]
         after = sync_once(a, state_a, api, recorder_db, email=EMAIL, today=TODAY)
         assert after.unlinked == 1 and a.get(goal_a.id) is not None
-        assert next(link for link in a.sync_links() if link.goal_id == goal_a.id).state == "local_only"
+        assert next(link for link in a.sync.links() if link.goal_id == goal_a.id).state == "local_only"
 
 
 def test_progress_from_two_devices_is_summed_by_the_server(tmp_path, api, suffix) -> None:
@@ -254,7 +254,7 @@ def test_nothing_is_sent_before_the_user_confirms(tmp_path, api, suffix) -> None
 
         assert report.skipped == "not_enabled"
         assert not [g for g in api.list_goals() if g.name == name]
-        assert store.get_meta(META_SYNC_ENABLED) is None and store.get_meta(META_ACCOUNT_EMAIL) is None
+        assert store.sync.get_meta(META_SYNC_ENABLED) is None and store.sync.get_meta(META_ACCOUNT_EMAIL) is None
 
 
 def test_the_agent_entry_point_syncs_with_the_token_from_the_environment(tmp_path, api, suffix, monkeypatch) -> None:
@@ -264,8 +264,8 @@ def test_the_agent_entry_point_syncs_with_the_token_from_the_environment(tmp_pat
     goals_db = tmp_path / "goals.db"
     with GoalStore(goals_db) as store:
         goal = store.create(**_fields(name))
-        store.set_sync_state(goal.id, "sync")
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_state(goal.id, "sync")
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
     monkeypatch.setenv("WHATEVER_LOG_SERVER_URL", SERVER)
     monkeypatch.setenv("WHATEVER_LOG_TOKEN", TOKEN)
 
@@ -282,7 +282,7 @@ def test_the_agent_entry_point_syncs_with_the_token_from_the_environment(tmp_pat
     assert code == 0
     assert [g.name for g in api.list_goals() if g.name == name] == [name]
     with GoalStore(goals_db) as store:
-        assert next(iter(store.sync_links())).remote_id is not None
+        assert next(iter(store.sync.links())).remote_id is not None
 
 
 def test_devices_are_listed_by_id_and_deleted_on_the_real_server(tmp_path, api, suffix) -> None:
