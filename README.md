@@ -21,6 +21,10 @@ Windows에서 어떤 프로그램·사이트를 얼마나 썼는지 기록하고
 로그인하지 않아도 동기화를 뺀 모든 기능이 동작합니다. 프로그램·사이트 이름과 기록은 서버로 보내지 않습니다 — 무엇이 어디로 가는지는
 [docs/data-handling.md](docs/data-handling.md)에 있습니다.
 
+> **다음 버전(1.1.0, 개발 중)**: 목표에 할 일을 두고, 동기화를 켜면 할 일과 **목표에 등록한 프로세스만** 서버와 공유합니다. 사용 기록은 보내지 않고,
+> 목표를 이어 가는 데 필요한 "이 목표는 어느 프로그램으로 하는가"만 나눠 여러 PC(그리고 계획 중인 [홈페이지](docs/versions/later/homepage.md))에서
+> 같은 목표를 효율적으로 이어 갑니다.
+
 ## 설치 (Windows)
 
 1. [Releases](https://github.com/FlashingFuture/whatever-log/releases)에서 `whatever-log-<버전>-setup.exe`를 받아 실행합니다. 관리자 권한과 파이썬은 필요 없습니다.
