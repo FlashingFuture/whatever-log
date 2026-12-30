@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
+from common.exit_codes import EXIT_ALREADY_RUNNING
 from common.memory import keep_trimmed
 from common.paths import data_path, recorder_db_path
 from supervision.log_setup import configure_logging
