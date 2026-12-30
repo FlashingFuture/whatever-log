@@ -6,7 +6,9 @@ import styles from "./Catalog.module.css";
 import { APP_ENTRIES } from "./entries/app";
 import { COMMON } from "./entries/common";
 import { GOAL_ENTRIES } from "./entries/goals";
-import { PERIOD_ENTRIES, REPORT_ENTRIES, SYNC_ENTRIES } from "./entries/other";
+import { PERIOD_ENTRIES } from "./entries/period";
+import { REPORT_ENTRIES } from "./entries/report";
+import { SYNC_ENTRIES } from "./entries/sync";
 import { USAGE_ENTRIES } from "./entries/usage";
 import type { CatalogEntry } from "./types";
 
