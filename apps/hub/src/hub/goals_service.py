@@ -4,6 +4,7 @@
 요청 자체의 검사(출처·본문 형식)는 request_checks다.
 """
 
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from goals import (
