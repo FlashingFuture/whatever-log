@@ -10,10 +10,11 @@
 | --- | --- |
 | `supervisor.py` | hub를 자식으로 띄우고 죽으면 다시 띄운다(자동 시작 대상) |
 | `__main__.py` | 영역 목록(`AREAS`)과 그것을 모은 핸들러(`_Handler` — 설정 기본값), 전체 경로 표(`_ROUTES` = 영역 표의 합), 공통 입구(`_dispatch`), 접근 로그, 서버 시작 |
-| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도·알림 규칙), `reports`(하루·구간 보고서), `account`(계정·동기화·기기·보고서 메일), `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
+| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도), `alerts`(알림 규칙·옛 메일 일정), `reports`(하루·구간 보고서), `account`(로그인·로그아웃·계정 삭제), `sync`(목표 동기화), `devices`(기기), `mail`(보고서 메일) — 계정 서비스를 쓰는 넷은 `cloud_base`(공통 응답·확인한 로그인 검사)를 물려받는다, `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
 | `http_base.py` | 경로 표의 줄(`Route` — 메서드·경로·처리 함수·답하는 모양), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
 | `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to) |
-| `goals_service.py` | 요청 본문 검사(`read_json_object`·`reject_body`·`check_write_origin`), 목표·알림 응답 모양 |
+| `request_checks.py` | 요청 자체의 검사 — Host·출처(`check_write_origin`)·본문 형식(`read_json_object`·`reject_body`). 모든 영역의 쓰기가 거친다 |
+| `goals_service.py` | 목표·알림 규칙·옛 메일 일정의 본문 해석과 응답 모양 |
 | `account_service.py` / `cloud_adapter.py` | 계정·동기화·메일의 상태와 서버 호출(`CloudPort` 뒤) |
 | `mail_service.py` | 보고서 메일 요청 검사 |
 | `report_service.py` | 하루 보고서: 날짜 읽기, 새로 쓸 수 있는 날의 범위, 알림 설정·회고 본문, 응답 모양(지표만 — 분·%·연속 달성·연결별 분, 글로 옮기는 것은 화면) |

@@ -24,13 +24,7 @@ from common.updates import UpdateChecker
 from hub.account_service import (
     AccountService,
 )
-from hub.goals_service import (
-    BadRequest,
-    check_write_origin,
-    is_local_host,
-    read_json_object,
-    reject_body,
-)
+from hub.request_checks import BadRequest, check_write_origin, is_local_host, read_json_object, reject_body
 from hub.icons import IconStore
 from hub.process_launch import (
     HiddenLaunchStore,

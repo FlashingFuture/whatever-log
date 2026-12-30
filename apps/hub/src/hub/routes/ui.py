@@ -7,7 +7,6 @@ import re
 from typing import ClassVar
 
 from common import api_error
-from hubapi import shapes
 
 from hub.http_base import HandlerBase, Route
 from hub.ui_files import INDEX, find_ui_file

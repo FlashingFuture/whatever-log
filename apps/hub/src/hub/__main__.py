@@ -58,10 +58,14 @@ from hub.process_launch import (
     start_site,
 )
 from hub.routes.account import AccountRoutes
+from hub.routes.alerts import AlertRoutes
+from hub.routes.devices import DeviceRoutes
 from hub.routes.app import AppRoutes
 from hub.routes.goals import GoalRoutes
 from hub.routes.launch import LaunchRoutes
+from hub.routes.mail import MailRoutes
 from hub.routes.reports import ReportRoutes
+from hub.routes.sync import SyncRoutes
 from hub.routes.ui import UiRoutes
 from hub.routes.usage import UsageRoutes
 from hub.site_icons import WORK_DIR_PREFIX, SiteIconStore
@@ -129,7 +133,19 @@ def loggable_path(path: str) -> str:
 
 # hub API의 영역들. 새 영역은 hub/routes/에 파일 하나(처리 함수 + 클래스의 ROUTES)를 만들고 **여기에만** 더한다 —
 # 핸들러의 부모와 전체 경로 표가 모두 이 목록에서 나온다(한쪽만 잇다가 404나 500이 되지 않게).
-AREAS: tuple[type[HandlerBase], ...] = (UsageRoutes, LaunchRoutes, GoalRoutes, ReportRoutes, AccountRoutes, AppRoutes, UiRoutes)
+AREAS: tuple[type[HandlerBase], ...] = (
+    UsageRoutes,
+    LaunchRoutes,
+    GoalRoutes,
+    AlertRoutes,
+    ReportRoutes,
+    AccountRoutes,
+    SyncRoutes,
+    DeviceRoutes,
+    MailRoutes,
+    AppRoutes,
+    UiRoutes,
+)
 
 # 경로 → 처리 함수(영역 표의 합). 전체 일치로 비교하고 경로끼리 겹치지 않아 순서는 상관없다. 예상 못 한 예외는 _dispatch가 500으로 답한다.
 # 영역의 표는 그 클래스에 직접 적힌 것만 읽는다(표를 빠뜨린 영역은 불러올 때 KeyError로 멈춘다).

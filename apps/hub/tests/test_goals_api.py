@@ -14,13 +14,8 @@ from recorder.sampling import TickSample
 from recorder.storage import open_db, save_tick
 
 from hub.__main__ import DEFAULT_ALLOWED_ORIGINS, _Handler, parse_origin
-from hub.goals_service import (
-    BadRequest,
-    check_write_origin,
-    goal_fields,
-    is_local_host,
-    read_json_object,
-)
+from hub.goals_service import goal_fields
+from hub.request_checks import BadRequest, check_write_origin, is_local_host, read_json_object
 
 UI_ORIGIN = "http://127.0.0.1:5173"
 _TICK_AT = datetime(2026, 10, 28, 3, 0, tzinfo=UTC)
