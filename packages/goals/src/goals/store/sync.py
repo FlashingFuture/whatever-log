@@ -4,6 +4,7 @@
 계정 정리(reset) 전에 시작한 에이전트 주기의 쓰기를 거절할 수 있다.
 """
 
+import copy
 import sqlite3
 from collections.abc import Callable, Collection
 from typing import Any
@@ -59,7 +60,9 @@ class SyncStore:
     def at(self, generation: int) -> "SyncStore":
         """쓰기마다 이 세대인지 확인하는 SyncStore. 서버를 부르기 **전에** 만든다 — 응답을 기다리는 사이 계정이 정리되면 이후의 쓰기가
         StaleSyncError로 거절된다(이전 계정의 응답이 정리된 DB에 되살아나지 않게)."""
-        return SyncStore(self._db, self._snapshots, self._became_local_only, generation=generation)
+        view = copy.copy(self)
+        view._generation = generation
+        return view
 
     def _write(self, expect_generation: int | None):
         return self._db.write(self._generation if expect_generation is None else expect_generation)
