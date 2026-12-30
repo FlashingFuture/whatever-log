@@ -1,3 +1,34 @@
+def test_different_ranges_do_not_wait_for_each_other(sync_server, monkeypatch) -> None:
+    """키별 잠금이라 느린 구간 하나가 다른 구간의 요청을 막지 않는다.
+
+    시간을 재지 않고 순서로 본다: 느린 구간은 다른 구간의 답이 온 뒤에야 풀린다 — 다른 구간이 그 잠금을 기다렸다면
+    느린 구간이 제한 시간으로 먼저 끝나 있다(CI 러너가 느려도 결과가 같다).
+    """
+    port, goals_db, _ = sync_server
+    _synced_goal(goals_db)
+    original = FakeApi.get_progress
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_for_first(self, start, end):
+        if start == "2026-11-09":
+            entered.set()
+            release.wait(timeout=10)
+        return original(self, start, end)
+
+    monkeypatch.setattr(FakeApi, "get_progress", slow_for_first)
+    slow = threading.Thread(target=lambda: call(port, "GET", TOTALS))
+    slow.start()
+    try:
+        assert entered.wait(timeout=10)
+        call(port, "GET", "/api/goals/all-devices?from=2026-10-01&to=2026-10-31")
+        still_waiting = slow.is_alive() and not release.is_set()
+    finally:
+        release.set()
+        slow.join()
+
+    assert still_waiting
+
+
 import dataclasses
 import http.client
 import json
