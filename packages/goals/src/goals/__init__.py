@@ -11,7 +11,9 @@ goals.db에만 저장되고, 그중 어떤 프로세스가 어느 목표에 속�
 - store: goals.db(SQLite) 저장소 — CRUD, 하루 스냅샷, 서버 연결 칸(docs/account-and-sync.md)
 - progress: 목표별 수행 시간(연결 프로세스의 활성 시간 합)의 정의
 - targets: 구간의 목표량(분)과 달성률의 정의 — 달성률의 분모
-- tasks: 목표 할 일의 규칙 — 제목·날짜 검사와 그날의 줄 목록(연결 줄·그날 할 일, 완료 판단). 저장은 task_store(GoalStore가 물려받는다)
+- links: 연결의 종류(process·site)와 비교 키 — 모든 모듈이 여기서 가져다 쓴다
+- tasks: 목표 할 일의 규칙 — 제목·날짜 검사와 그날의 줄 목록(연결 줄·그날 할 일, 완료 판단)
+- task_store: 할 일 저장(TaskStore). GoalStore가 `store.tasks`로 만들어 TaskDb 계약과 목표 갈고리(GoalListener)로 잇는다
 - errors: 검증·조회 실패
 """
 
@@ -69,7 +71,9 @@ from goals.progress import (
     period_window,
 )
 from goals import sync_status
-from goals.store import META_ACCOUNT_EMAIL, META_DEVICE_ID, META_GENERATION, META_SYNC_ENABLED, GoalStore
+from goals.store import META_ACCOUNT_EMAIL, META_DEVICE_ID, META_GENERATION, META_SYNC_ENABLED, GoalListener, GoalStore
+from goals.task_store import TaskDb, TaskStore
+from goals.links import KIND_PROCESS, KIND_SITE, LINK_KINDS, link_name_key
 from goals.tasks import (
     DONE_AUTO,
     DONE_MANUAL,
@@ -170,6 +174,13 @@ __all__ = [
     "GoalTask",
     "LinkMinutes",
     "TaskNotFoundError",
+    "GoalListener",
+    "TaskDb",
+    "TaskStore",
+    "KIND_PROCESS",
+    "KIND_SITE",
+    "LINK_KINDS",
+    "link_name_key",
     "day_items",
     "task_counts",
     "process_key",

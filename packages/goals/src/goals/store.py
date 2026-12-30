@@ -12,11 +12,12 @@ recorder.db와 파일을 나눈다: recorder.db는 recorder만 쓰고 hub는 읽
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from goals.alerts import (
     MAX_ALERTS_PER_GOAL,
@@ -35,10 +36,12 @@ from goals.daily_report import (
     validate_reflection,
     validate_settings,
 )
+from goals.links import KIND_PROCESS, KIND_SITE, site_link_name
 from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleRevisionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, LinkMinutes, SiteTarget, SyncLink
-from goals.task_store import TaskRecords
-from goals.tasks import TITLE_MAX_CHARS
+from goals import task_store
+from goals.task_store import TaskStore
+from goals.targets import goals_for_day
 from goals.validation import (
     MAX_GOALS,
     GoalSpec,
@@ -61,7 +64,7 @@ from goals.validation import (
 # 8: 목표·알림 규칙에 이 PC 안의 판 번호(revision)를 더했다 — 여러 창·탭이 같은 것을 고칠 때 낡은 값으로 덮지 않게. 기존 것은 모두 1이다.
 # 7: 보고서 칸을 지표만으로 — daily_report_goals에서 단계(tier)·문장(sentence)·문장 id(template_ids)를 지웠다(ALTER TABLE … DROP COLUMN, 남은 칸과 행은 그대로).
 # 9: 목표 할 일 — 연결의 하루 분(goal_targets·goal_day_links의 daily_minutes), 연결 줄의 손 체크(goal_link_checks), 그날 할 일(goal_tasks)을 더했다.
-#    id_counters의 CHECK에 goal_tasks를 더하느라 그 표는 다시 만든다(SQLite는 CHECK를 고칠 수 없다). 기존 연결은 모두 하루 분 없음이다.
+#    id_counters는 이름 CHECK를 없애 다시 만든다(받을 이름은 _ID_SOURCES가 정한다 — 이름을 더할 때 표를 다시 만들지 않게). 기존 연결은 모두 하루 분 없음이다.
 SCHEMA_VERSION = 9
 
 # sync_meta의 키: 동기화를 켰는지, 연결한 계정의 이메일(계정이 바뀌면 연결을 끊는 데 쓴다).
@@ -77,8 +80,8 @@ _SYNC_STATES_SQL = ", ".join(f"'{state}'" for state in SYNC_STATES)
 # 연결 대상의 종류: 프로세스(`이름.exe`)와 사이트(`브라우저/도메인`). 종류 칸을 두되, CHECK로 허용 목록을 닫아
 # 두어 모르는 종류가 들어오지 못한다. 사이트의 이름 칸은 `브라우저/도메인`으로 합쳐 저장한다(둘 다 `/`를 가질
 # 수 없어 모호하지 않다) — 그래서 UNIQUE (kind, name_key) 하나로 "한 대상은 한 목표에만"이 지켜진다.
-_KIND_PROCESS = "process"
-_KIND_SITE = "site"
+_KIND_PROCESS = KIND_PROCESS
+_KIND_SITE = KIND_SITE
 _KINDS_SQL = f"'{_KIND_PROCESS}', '{_KIND_SITE}'"
 
 _DAILY_MINUTES_COLUMN = "INTEGER CHECK (daily_minutes IS NULL OR (typeof(daily_minutes) = 'integer' AND daily_minutes BETWEEN 1 AND 1440))"
@@ -107,14 +110,21 @@ CREATE TABLE IF NOT EXISTS goal_snapshot_targets (
 
 _REVISION_COLUMN = "INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision) = 'integer' AND revision >= 1)"
 
-# 번호를 다시 쓰지 않는 표들(_next_id). 표를 더하면 이 CHECK를 넓히고 마이그레이션에서 표를 다시 만든다(_migrate_8_to_9처럼).
+# 다시 쓰지 않는 번호의 카운터. 받을 수 있는 이름은 _ID_SOURCES가 정한다(표에 CHECK로 박지 않는다 — 이름을 더할 때 표를 다시 만들지 않게).
 _ID_COUNTERS_DDL = """
 CREATE TABLE IF NOT EXISTS id_counters (
-    name TEXT PRIMARY KEY CHECK (name IN ('goals', 'goal_alerts', 'goal_tasks')),
+    name TEXT PRIMARY KEY,
     last_id INTEGER NOT NULL CHECK (typeof(last_id) = 'integer' AND last_id >= 0)
 )"""
 
-_DAY_TEXT_CHECK = "GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+# 번호를 받는 이름 → 카운터 줄이 없던 파일에서 이미 쓴 번호를 찾을 (표, 칸)들. 새 표가 번호를 받으면 여기에 한 줄을 더한다(할 일처럼 그 표의 모듈이 내준다).
+# 지운 목표의 남은 기록(스냅샷·보고서)도 보는 것은 그 번호가 새 목표와 섞이지 않게 하려는 것이다.
+_ID_SOURCES: Mapping[str, tuple[tuple[str, str], ...]] = {
+    "goals": (("goals", "id"), ("goal_snapshots", "goal_id"), ("goal_day_links", "goal_id"), ("daily_report_goals", "goal_id")),
+    "goal_alerts": (("goal_alerts", "id"), ("goal_alert_log", "alert_id")),
+    **task_store.ID_SOURCES,
+}
+
 
 # 숫자 칸의 CHECK는 범위뿐 아니라 저장 타입도 확인한다: SQLite는 INTEGER 열에 1.5 같은 값이 들어오면
 # REAL로 그대로 보관해 범위 CHECK를 통과시키고, 읽을 때 정수를 기대하는 코드가 깨진다.
@@ -191,38 +201,6 @@ CREATE TABLE IF NOT EXISTS goal_day_links (
     PRIMARY KEY (day, goal_id, kind, name)
 );
 
--- 연결 줄의 손 체크(하루 분을 정하지 않은 연결). 켜고 끄기라 체크를 풀면 줄을 지운다. 목표를 지우면 같이 지운다.
--- name은 그날 연결 줄의 이름(프로세스 이름, 사이트는 `브라우저/도메인`)이다.
-CREATE TABLE IF NOT EXISTS goal_link_checks (
-    goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-    day TEXT NOT NULL CHECK (day {_DAY_TEXT_CHECK}),
-    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
-    name TEXT NOT NULL,
-    checked_at TEXT NOT NULL,
-    PRIMARY KEY (goal_id, day, kind, name)
-);
-
--- 그날 할 일(docs/goals.md "할 일"). goal_id가 NULL이면 "기타"다 — 목표를 지우면 그 목표의 할 일은 기타로 돌아간다(쓴 글을 잃지 않게).
--- 옮기면 옛 줄은 남고 moved_to(새 할 일의 번호 — 다시 쓰지 않는 번호라 새 할 일을 지워도 다른 줄을 가리키지 않는다)와 moved_to_day를 적는다.
-CREATE TABLE IF NOT EXISTS goal_tasks (
-    id INTEGER PRIMARY KEY,
-    uid TEXT NOT NULL UNIQUE CHECK (length(uid) = 32),
-    goal_id INTEGER REFERENCES goals(id) ON DELETE SET NULL,
-    day TEXT NOT NULL CHECK (day {_DAY_TEXT_CHECK}),
-    title TEXT NOT NULL CHECK (typeof(title) = 'text' AND length(title) BETWEEN 1 AND {TITLE_MAX_CHARS}),
-    done_at TEXT,
-    moved_to INTEGER CHECK (moved_to IS NULL OR typeof(moved_to) = 'integer'),
-    moved_to_day TEXT CHECK (moved_to_day IS NULL OR moved_to_day {_DAY_TEXT_CHECK}),
-    local_only INTEGER NOT NULL DEFAULT 0 CHECK (local_only IN (0, 1)),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    revision {_REVISION_COLUMN},
-    CHECK ((moved_to IS NULL) = (moved_to_day IS NULL)),
-    CHECK (moved_to IS NULL OR done_at IS NULL)
-);
-
-CREATE INDEX IF NOT EXISTS idx_goal_tasks_day ON goal_tasks(day, goal_id);
-CREATE INDEX IF NOT EXISTS idx_goal_tasks_goal ON goal_tasks(goal_id);
 
 -- 알림 규칙: 마감 시각까지 대상의 오늘 활성 시간이 min_minutes 미만이면 알린다. target_name이 NULL이면 목표 전체가 대상이다.
 CREATE TABLE IF NOT EXISTS goal_alerts (
@@ -319,6 +297,8 @@ WHEN OLD.notified_at IS NOT NULL AND NEW.notified_at IS NOT OLD.notified_at
 BEGIN
     SELECT RAISE(ABORT, 'daily report notified_at is set once');
 END;
+
+{task_store.SCHEMA}
 """
 
 
@@ -387,7 +367,7 @@ def _sorted_link_minutes(items: list[LinkMinutes]) -> tuple[LinkMinutes, ...]:
 
 def _site_name(site: SiteTarget) -> str:
     """사이트 연결을 저장 이름(`브라우저/도메인`)으로."""
-    return f"{site.browser}/{site.domain}"
+    return site_link_name(site.browser, site.domain)
 
 
 def _sites_from_names(names: list[str]) -> tuple[SiteTarget, ...]:
@@ -399,8 +379,63 @@ def _sites_from_names(names: list[str]) -> tuple[SiteTarget, ...]:
     return tuple(sorted(sites, key=lambda site: site_key(site.browser, site.domain)))
 
 
-class GoalStore(TaskRecords):
-    """goals.db를 여는 저장소. 쓰고 나면 close()(또는 with)로 닫는다. 할 일 부분은 TaskRecords(task_store.py)에 있다.
+class GoalListener(Protocol):
+    """목표에 딸린 부분(할 일 등)이 목표의 변화를 받는 갈고리. GoalStore는 등록된 것을 부르기만 하고 그 부분의 표를 모른다 —
+    목표에 딸린 표가 늘어도 목표 코드는 고치지 않는다. 둘 다 그 쓰기 트랜잭션 안에서 불린다."""
+
+    def goal_became_local_only(self, goal_id: int) -> None:
+        """목표가 이 PC에만 두는 목표가 됐다(고르기·연결 끊기)."""
+        ...
+
+    def goal_deleting(self, goal_id: int) -> None:
+        """목표를 지우기 직전(아직 목표 줄이 있다)."""
+        ...
+
+
+class _StoreTaskDb:
+    """GoalStore가 할 일 부분(TaskStore)에 주는 계약(task_store.TaskDb)의 구현. GoalStore의 안쪽 이름은 여기서만 이어 준다."""
+
+    def __init__(self, store: "GoalStore") -> None:
+        """store는 이 계약을 내주는 저장소다."""
+        self._store = store
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        """goals.db 연결."""
+        return self._store._conn
+
+    def write(self) -> Any:
+        """쓰기 트랜잭션."""
+        return self._store._write()
+
+    def next_id(self, name: str) -> int:
+        """다시 쓰지 않는 새 번호."""
+        return self._store._next_id(name)
+
+    def timestamp(self) -> str:
+        """지금 시각(UTC ISO 8601)."""
+        return self._store._timestamp()
+
+    def local_today(self) -> date:
+        """이 PC의 오늘."""
+        return self._store._local_today()
+
+    def require_goal(self, goal_id: int) -> None:
+        """목표가 없으면 GoalNotFoundError."""
+        self._store._require_goal(goal_id)
+
+    def goal_is_local_only(self, goal_id: int) -> bool:
+        """이 PC에만 두기로 한 목표인가."""
+        row = self._store._conn.execute("SELECT sync_state FROM goals WHERE id = ?", (goal_id,)).fetchone()
+        return row is not None and row[0] == "local_only"
+
+    def goal_on(self, goal_id: int, day: date) -> Goal | None:
+        """그날 적용된 그 목표의 설정 — 목표량·연결 줄과 같은 규칙(goals.targets.goals_for_day)."""
+        return next((goal for goal in goals_for_day(self._store, day, self._store.list_goals()) if goal.id == goal_id), None)
+
+
+class GoalStore:
+    """goals.db를 여는 저장소. 쓰고 나면 close()(또는 with)로 닫는다. 할 일은 `store.tasks`(task_store.TaskStore)가 맡는다.
 
     now는 시각을 만드는 함수다(테스트가 시계를 고정할 수 있게 주입한다).
     """
@@ -408,6 +443,9 @@ class GoalStore(TaskRecords):
     def __init__(self, path: Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         """path의 goals.db를 열고(없으면 만들고) 스키마와 버전을 확인한다."""
         self._now = now
+        self.tasks = TaskStore(_StoreTaskDb(self))
+        # 목표의 변화를 받는 부분들(GoalListener). 목표에 딸린 부분이 늘면 여기에 더한다.
+        self._goal_listeners: tuple[GoalListener, ...] = (self.tasks,)
         Path(path).parent.mkdir(parents=True, exist_ok=True)  # 배포 모양의 데이터 폴더는 처음 쓸 때 만든다
         self._conn = sqlite3.connect(path, isolation_level=None, timeout=5.0)
         try:
@@ -508,7 +546,7 @@ class GoalStore(TaskRecords):
                     self._conn.execute(f"ALTER TABLE {table} ADD COLUMN revision {_REVISION_COLUMN}")
 
     def _migrate_8_to_9(self) -> None:
-        """연결의 하루 분 칸을 더하고(기존 연결은 없음), id_counters를 goal_tasks까지 받는 CHECK로 다시 만든다. 새 표(할 일·연결 체크)는 뒤의 스키마가 만든다.
+        """연결의 하루 분 칸을 더하고(기존 연결은 없음), id_counters를 이름 CHECK 없이 다시 만든다. 새 표(할 일·연결 체크)는 뒤의 스키마가 만든다.
         칸이나 표가 아직 없는 옛 파일(그 표가 생기기 전)은 뒤의 스키마가 새 모양으로 만든다. 한 트랜잭션이다."""
         with self._write():
             for table in ("goal_targets", "goal_day_links"):
@@ -679,14 +717,15 @@ class GoalStore(TaskRecords):
         end_date: Any = None,
         today: date | None = None,
         base_revision: int | None = None,
-        link_minutes: Any = (),
+        link_minutes: Any = None,
     ) -> Goal:
         """목표를 통째로 바꾼다(모든 칸이 필요하다 — 일부만 바꾸는 입력은 받지 않는다). 판 번호가 1 오른다.
 
         없는 id면 GoalNotFoundError(입력 검사보다 먼저), base_revision(고치는 쪽이 읽은 판)을 주었는데 지금 판과 다르면 StaleRevisionError
         (그다음), 입력이 틀리거나 충돌하면 오류를 모아 GoalValidationError.
         기간을 정하면 today가 필요하다. 지금 저장된 기간과 같은 값은 과거여도 그대로 둘 수 있다(이미 시작한 목표의 다른 칸을 고칠 수 있게).
-        연결의 하루 분(link_minutes)도 통째로다 — 주지 않으면 모든 연결의 하루 분이 지워진다.
+        연결의 하루 분(link_minutes)은 선택 칸이라 **주지 않으면(None) 그대로 둔다** — 남는 연결의 하루 분은 유지되고, 빠진 연결의 것만 같이 빠진다.
+        목록을 주면 그것으로 통째로 바꾸고, 빈 목록이면 모두 지운다. 하루 분을 모르는 호출부(목표 수정 폼, 연결 옮기기, 서버 값 적용)가 이 칸을 다시 보내지 않아도 된다.
         """
         self._require_today(start_date, end_date, today)
         with self._write():
@@ -712,11 +751,13 @@ class GoalStore(TaskRecords):
                     None if row[0] is None else date.fromisoformat(row[0]),
                     None if row[1] is None else date.fromisoformat(row[1]),
                 ),
-                link_minutes=link_minutes,
+                link_minutes=() if link_minutes is None else link_minutes,
             )
             errors += self._conflicts(name, processes, sites, spec, errors, exclude_id=goal_id)
             if errors or spec is None:
                 raise GoalValidationError(errors)
+            if link_minutes is None:
+                spec = replace(spec, link_minutes=self._kept_link_minutes(goal_id, spec))
             # 연결된 목표는 서버가 아는 칸(이름·목표 시간·요일·기간)이 바뀐 때만 dirty로 표시한다(프로세스 연결만 바꾼 수정은 서버와 무관하다).
             mask = _weekday_mask(spec.weekdays)
             self._conn.execute(
@@ -759,8 +800,8 @@ class GoalStore(TaskRecords):
                 "WHERE id = ? AND remote_id IS NOT NULL",
                 (goal_id,),
             )
-            # 할 일은 외래 키(ON DELETE SET NULL)로 기타로 돌아간다. 이 PC에만 두기로 한 목표의 할 일은 기타에서도 공유하지 않게 먼저 표시한다.
-            self._mark_local_only_tasks(goal_id)
+            for listener in self._goal_listeners:
+                listener.goal_deleting(goal_id)
             deleted = self._conn.execute("DELETE FROM goals WHERE id = ?", (goal_id,)).rowcount
             if deleted == 0:
                 raise GoalNotFoundError(goal_id)
@@ -1094,15 +1135,12 @@ class GoalStore(TaskRecords):
         return self._read_generation()
 
     def _next_id(self, table: str) -> int:
-        """목표·알림 규칙·할 일에 줄 새 번호를 받는다 — 지운 번호를 다시 주지 않는다(`id_counters`). 쓰기 트랜잭션 안에서만 부른다."""
+        """_ID_SOURCES의 이름(목표·알림 규칙·할 일)에 줄 새 번호를 받는다 — 지운 번호를 다시 주지 않는다(`id_counters`). 쓰기 트랜잭션 안에서만 부른다."""
         # 마지막으로 준 번호와 지금 남은 번호·지난 기록의 번호 중 가장 큰 것 다음이다 — 카운터 줄이 아직 없는 옛 파일에서도
         # 지운 목표의 남은 기록(스냅샷·보고서)과 겹치지 않는다.
-        if table == "goals":
-            sources = (("goals", "id"), ("goal_snapshots", "goal_id"), ("goal_day_links", "goal_id"), ("daily_report_goals", "goal_id"))
-        elif table == "goal_tasks":
-            sources = (("goal_tasks", "id"), ("goal_tasks", "moved_to"))
-        else:
-            sources = (("goal_alerts", "id"), ("goal_alert_log", "alert_id"))
+        if table not in _ID_SOURCES:
+            raise ValueError(f"번호를 받지 않는 이름이에요: {table!r}")
+        sources = _ID_SOURCES[table]
         counter = self._conn.execute("SELECT last_id FROM id_counters WHERE name = ?", (table,)).fetchone()
         highest = counter[0] if counter else 0
         for source, column in sources:
@@ -1139,15 +1177,6 @@ class GoalStore(TaskRecords):
         ).fetchall()
         return [SyncLink(goal_id, state, remote_id, revision, bool(dirty)) for goal_id, state, remote_id, revision, dirty in rows]
 
-    def _mark_local_only_tasks(self, goal_id: int) -> None:
-        """(쓰기 트랜잭션 안) 이 PC에만 두기로 한 목표면 그 할 일을 공유하지 않는 할 일로 표시한다. 목표가 local_only가 되는 쓰기(선택·연결 끊기)와
-        목표 삭제(기타로 가기 직전) 때 부른다 — 표시는 풀지 않는다(다시 공유할지는 공유를 켤 때의 확인을 거친다)."""
-        self._conn.execute(
-            "UPDATE goal_tasks SET local_only = 1 WHERE goal_id = ? AND "
-            "(SELECT sync_state FROM goals WHERE id = ?) = 'local_only'",
-            (goal_id, goal_id),
-        )
-
     def _require_goal(self, goal_id: int) -> None:
         if self._conn.execute("SELECT 1 FROM goals WHERE id = ?", (goal_id,)).fetchone() is None:
             raise GoalNotFoundError(goal_id)
@@ -1161,10 +1190,12 @@ class GoalStore(TaskRecords):
             raise ValueError(f"알 수 없는 동기화 상태예요: {state!r}")
         with self._write(expect_generation):
             self._require_goal(goal_id)
-            self._conn.execute(
+            changed = self._conn.execute(
                 "UPDATE goals SET sync_state = ? WHERE id = ? AND remote_id IS NULL", (state, goal_id)
-            )
-            self._mark_local_only_tasks(goal_id)
+            ).rowcount
+            if changed and state == "local_only":
+                for listener in self._goal_listeners:
+                    listener.goal_became_local_only(goal_id)
 
     def link_remote(self, goal_id: int, remote_id: str, revision: int, *, expect_generation: int | None = None) -> None:
         """목표를 서버의 목표와 연결하고 동기화 상태로 둔다(밀린 수정 표시는 지운다)."""
@@ -1209,7 +1240,8 @@ class GoalStore(TaskRecords):
                 "WHERE id = ?",
                 (goal_id,),
             )
-            self._mark_local_only_tasks(goal_id)
+            for listener in self._goal_listeners:
+                listener.goal_became_local_only(goal_id)
 
     def apply_remote(
         self,
@@ -1366,6 +1398,14 @@ class GoalStore(TaskRecords):
         except GoalValidationError as error:
             return None, list(error.errors)
 
+    def _kept_link_minutes(self, goal_id: int, spec: GoalSpec) -> tuple[tuple[str, str, int], ...]:
+        """(트랜잭션 안, 연결을 다시 쓰기 전) 지금 정해 둔 하루 분 중 새 입력에도 남는 연결의 것 — 하루 분을 주지 않은 수정이 그대로 두는 값."""
+        remaining = {(_KIND_PROCESS, key) for _, key in spec.processes} | {(_KIND_SITE, key) for _, key in spec.sites}
+        rows = self._conn.execute(
+            "SELECT kind, name_key, daily_minutes FROM goal_targets WHERE goal_id = ? AND daily_minutes IS NOT NULL", (goal_id,)
+        ).fetchall()
+        return tuple(sorted((kind, key, minutes) for kind, key, minutes in rows if (kind, key) in remaining))
+
     def _insert_targets(self, goal_id: int, spec: GoalSpec) -> None:
         """목표의 연결 프로세스와 사이트를 하루 분과 함께 저장한다."""
         minutes = {(kind, key): value for kind, key, value in spec.link_minutes}
@@ -1487,11 +1527,7 @@ class GoalStore(TaskRecords):
             if goal.covers(day):  # 그날의 연결은 요일과 무관하게 남긴다(수행 시간은 쉬는 날의 시간도 센다)
                 self._conn.executemany(
                     "INSERT INTO goal_day_links (day, goal_id, kind, name, daily_minutes) VALUES (?, ?, ?, ?, ?)",
-                    [(key, goal.id, _KIND_PROCESS, process, goal.minutes_for(_KIND_PROCESS, process)) for process in goal.processes]
-                    + [
-                        (key, goal.id, _KIND_SITE, _site_name(site), goal.minutes_for(_KIND_SITE, _site_name(site)))
-                        for site in goal.sites
-                    ],
+                    [(key, goal.id, kind, name, goal.minutes_for(kind, name)) for kind, name in goal.links()],
                 )
             if not goal.applies_on(day):  # 요일이 아니거나 기간 밖이면 그날의 목표가 아니다
                 continue
@@ -1501,8 +1537,7 @@ class GoalStore(TaskRecords):
             )
             self._conn.executemany(
                 "INSERT INTO goal_snapshot_targets (day, goal_id, kind, name) VALUES (?, ?, ?, ?)",
-                [(key, goal.id, _KIND_PROCESS, process) for process in goal.processes]
-                + [(key, goal.id, _KIND_SITE, _site_name(site)) for site in goal.sites],
+                [(key, goal.id, kind, name) for kind, name in goal.links()],
             )
 
     def _latest_snapshot_day(self) -> date | None:

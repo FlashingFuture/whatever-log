@@ -17,6 +17,8 @@ from datetime import date
 from typing import Any
 
 from goals.errors import FieldError, GoalValidationError
+# 연결의 종류·비교 키는 links가 원본이다. 여기서도 가져다 쓸 수 있게 다시 내보낸다(옛 호출부: `from goals.validation import process_key`).
+from goals.links import KIND_PROCESS, KIND_SITE, LINK_KINDS, link_name_key, process_key, site_key
 from goals.models import SiteTarget
 
 NAME_MAX_CHARS = 50
@@ -68,20 +70,6 @@ class GoalSpec:
 def _utf16_units(text: str) -> int:
     """글자열이 차지하는 UTF-16 코드 단위 수(NTFS 파일 이름 길이 제한의 단위)."""
     return len(text.encode("utf-16-le")) // 2
-
-
-def process_key(name: str) -> str:
-    """프로세스 이름의 비교 키. Windows 파일 이름은 대소문자를 구분하지 않으므로 casefold로 같게 본다.
-
-    목표에 연결된 프로세스와 기록된 프로세스를 맞춰 볼 때, 그리고 한 프로세스가 두 목표에 연결되는
-    것을 막을 때 모두 이 키를 쓴다.
-    """
-    return name.casefold()
-
-
-def site_key(browser: str, domain: str) -> str:
-    """사이트 연결의 비교 키: `브라우저 키/도메인`. 브라우저 이름과 도메인 모두 `/`를 가질 수 없어 모호하지 않다."""
-    return f"{process_key(browser)}/{domain.casefold()}"
 
 
 def name_key(name: str) -> str:
@@ -411,16 +399,7 @@ def usable_keys(
     return key, pairs
 
 
-LINK_KINDS = ("process", "site")
 _LINK_MINUTES_FIELDS = frozenset({"kind", "name", "minutes"})
-
-
-def link_name_key(kind: str, name: str) -> str:
-    """연결 하나(종류, 이름)의 비교 키. 사이트의 이름은 저장 모양 `브라우저/도메인`이다 — 연결 줄의 체크와 하루 분이 같은 키로 연결을 찾는다."""
-    if kind == "site":
-        browser, _, domain = name.partition("/")
-        return site_key(browser, domain)
-    return process_key(name)
 
 
 def _check_link_minutes(
@@ -439,7 +418,7 @@ def _check_link_minutes(
         return None
     linked: set[tuple[str, str]] | None = None
     if processes is not None and sites is not None:
-        linked = {("process", key) for _, key in processes} | {("site", key) for _, key in sites}
+        linked = {(KIND_PROCESS, key) for _, key in processes} | {(KIND_SITE, key) for _, key in sites}
     problems_before = len(errors)
     parsed: list[tuple[str, str, int]] = []
     seen: set[tuple[str, str]] = set()

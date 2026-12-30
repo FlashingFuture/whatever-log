@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import date
 
+from goals.links import KIND_PROCESS, KIND_SITE, link_name_key, site_link_name
+
 
 @dataclass(frozen=True)
 class SiteTarget:
@@ -54,10 +56,17 @@ class Goal:
     # 연결마다 정한 하루 분(정한 것만, 종류·이름 순). 목표 설정의 일부라 목표 수정으로 바꾸고 판 번호가 오른다.
     link_minutes: tuple[LinkMinutes, ...] = ()
 
+    def links(self) -> tuple[tuple[str, str], ...]:
+        """연결 전부를 (종류, 이름)으로 — 프로세스, 사이트(`브라우저/도메인`) 순. 연결 줄·스냅샷처럼 종류와 상관없이 연결마다 하는 일이 한 줄로 돈다."""
+        return tuple((KIND_PROCESS, process) for process in self.processes) + tuple(
+            (KIND_SITE, site_link_name(site.browser, site.domain)) for site in self.sites
+        )
+
     def minutes_for(self, kind: str, name: str) -> int | None:
-        """연결 하나의 하루 분(정하지 않았으면 None). 연결 줄을 만들 때 그 줄이 저절로 완료되는지 정한다."""
+        """연결 하나의 하루 분(정하지 않았으면 None). 이름은 대소문자를 무시하는 비교 키로 맞춘다. 연결 줄이 저절로 완료되는지 정한다."""
+        key = link_name_key(kind, name)
         for item in self.link_minutes:
-            if item.kind == kind and item.name == name:
+            if item.kind == kind and link_name_key(item.kind, item.name) == key:
                 return item.minutes
         return None
 

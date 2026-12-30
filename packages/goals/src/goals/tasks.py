@@ -17,7 +17,8 @@ from typing import Any
 
 from goals.errors import FieldError
 from goals.models import Goal, GoalTask
-from goals.validation import check_date, check_text, link_name_key, process_key, site_key
+from goals.links import KIND_PROCESS, KIND_SITE, link_name_key, process_key, site_key
+from goals.validation import check_date, check_text
 
 TITLE_MAX_CHARS = 100
 # 목표(기타 포함)마다 하루에 둘 수 있는 할 일 수. 옮겨 간 줄(지난 날에 남은 기록)은 세지 않는다.
@@ -25,8 +26,9 @@ MAX_TASKS_PER_DAY = 30
 # 할 일을 적거나 옮길 수 있는 날: 오늘부터 앞으로 이만큼까지.
 TASK_DAYS_AHEAD = 30
 
-ITEM_PROCESS = "process"
-ITEM_SITE = "site"
+# 줄의 종류: 연결 줄은 연결의 종류(goals.links) 그대로, 그날 할 일은 `task`.
+ITEM_PROCESS = KIND_PROCESS
+ITEM_SITE = KIND_SITE
 ITEM_TASK = "task"
 DONE_AUTO = "auto"
 DONE_MANUAL = "manual"
@@ -66,17 +68,14 @@ class DayItem:
     task: GoalTask | None = None
 
 
-def _seconds_by_key(by_process: Mapping[str, float], by_site: Mapping[tuple[str, str], float]) -> tuple[dict[str, float], dict[str, float]]:
-    """기록의 이름별 시간을 비교 키별 합으로(goals.progress와 같은 맞춤 — 대소문자가 다르게 기록된 이름도 한 연결로 센다)."""
-    processes: dict[str, float] = {}
-    for name, seconds in by_process.items():
-        key = process_key(name)
-        processes[key] = processes.get(key, 0.0) + seconds
-    sites: dict[str, float] = {}
-    for (browser, domain), seconds in by_site.items():
-        key = site_key(browser, domain)
-        sites[key] = sites.get(key, 0.0) + seconds
-    return processes, sites
+def _seconds_by_link(by_process: Mapping[str, float], by_site: Mapping[tuple[str, str], float]) -> dict[tuple[str, str], float]:
+    """기록의 이름별 시간을 (연결 종류, 비교 키)별 합으로(goals.progress와 같은 맞춤 — 대소문자가 다르게 기록된 이름도 한 연결로 센다)."""
+    seconds: dict[tuple[str, str], float] = {}
+    keyed = [((KIND_PROCESS, process_key(name)), value) for name, value in by_process.items()]
+    keyed += [((KIND_SITE, site_key(browser, domain)), value) for (browser, domain), value in by_site.items()]
+    for key, value in keyed:
+        seconds[key] = seconds.get(key, 0.0) + value
+    return seconds
 
 
 def _link_item(kind: str, name: str, seconds: float, minutes: int | None, checked: bool) -> DayItem:
@@ -108,30 +107,12 @@ def day_items(
     """
     items: list[DayItem] = []
     if applied is not None:
-        processes, sites = _seconds_by_key(by_process or {}, by_site or {})
+        seconds = _seconds_by_link(by_process or {}, by_site or {})
         # 체크는 대소문자를 무시하는 연결 키로 맞춘다 — 같은 날 연결 이름의 표기만 바꿔 저장해도 체크가 남는다.
         checked = {(kind, link_name_key(kind, name)) for kind, name in checks}
-        for process in applied.processes:
-            items.append(
-                _link_item(
-                    ITEM_PROCESS,
-                    process,
-                    processes.get(process_key(process), 0.0),
-                    applied.minutes_for(ITEM_PROCESS, process),
-                    (ITEM_PROCESS, process_key(process)) in checked,
-                )
-            )
-        for site in applied.sites:
-            name = f"{site.browser}/{site.domain}"
-            items.append(
-                _link_item(
-                    ITEM_SITE,
-                    name,
-                    sites.get(site_key(site.browser, site.domain), 0.0),
-                    applied.minutes_for(ITEM_SITE, name),
-                    (ITEM_SITE, site_key(site.browser, site.domain)) in checked,
-                )
-            )
+        for kind, name in applied.links():
+            key = (kind, link_name_key(kind, name))
+            items.append(_link_item(kind, name, seconds.get(key, 0.0), applied.minutes_for(kind, name), key in checked))
     items.extend(_task_item(task) for task in sorted(tasks, key=lambda task: task.id))
     return items
 
