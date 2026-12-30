@@ -1,4 +1,4 @@
-"""바뀐 파일에 해당하는 검사만 골라 돌린다 — Biome, 파이썬 테스트(pytest), 화면·서버의 타입 검사와 테스트.
+"""바뀐 파일에 해당하는 검사만 골라 돌린다 — Biome, 파이썬 이름 검사(ruff F), 파이썬 테스트(pytest), 화면·서버의 타입 검사와 테스트.
 
     pnpm check                                    # main에서 갈라진 뒤 바뀐 것(커밋 안 한 것·새 파일 포함)만
     pnpm check:all                                # 전부
@@ -8,6 +8,7 @@
 고르는 규칙:
 - 파이썬 앱·패키지의 파일이 바뀌면 그 프로젝트와, 그것에 의존하는 프로젝트(`pyproject.toml`의 dependencies를 거슬러 올라간다)의
   테스트를 돌린다. 예를 들어 `packages/common`이 바뀌면 그것을 쓰는 앱 전부의 테스트가 돈다.
+- 바뀐 `.py` 파일은 ruff로 이름 오류(쓰지 않는 import, 정의되지 않은 이름)를 본다 — 규칙은 루트 `pyproject.toml`의 `[tool.ruff]`.
 - 파일을 직접 읽어 검사하는 테스트는 따로 이어 둔다(`CROSS_CHECKS`) — 의존 관계로는 찾을 수 없어서다.
 - 루트의 파이썬 설정(`pyproject.toml`, `uv.lock`, `.python-version`)이나 CI 워크플로가 바뀌면 파이썬 테스트를 전부,
   루트의 Node 설정이 바뀌면 화면·서버 검사를 전부 돌린다.
@@ -83,11 +84,12 @@ class Plan:
     """돌릴 검사 목록. 비어 있으면 바뀐 것에 해당하는 검사가 없다는 뜻이다."""
 
     lint: list[str] | None = None  # None이면 Biome를 돌리지 않고, 빈 목록이면 저장소 전체를 검사한다
+    pyflakes: list[str] | None = None  # ruff로 볼 .py 파일. None이면 돌리지 않고, 빈 목록이면 저장소 전체
     pytest: list[str] = field(default_factory=list)  # 빈 목록이면 돌리지 않는다. ["."]이면 전부
     node: list[str] = field(default_factory=list)  # NODE_CHECKS의 이름
 
     def is_empty(self) -> bool:
-        return self.lint is None and not self.pytest and not self.node
+        return self.lint is None and self.pyflakes is None and not self.pytest and not self.node
 
 
 def python_projects(root: Path = ROOT) -> dict[str, tuple[str, set[str]]]:
@@ -129,11 +131,14 @@ def affected_projects(changed_members: set[str], projects: dict[str, tuple[str, 
 def plan(changed: list[str], root: Path = ROOT, *, everything: bool = False) -> Plan:
     """바뀐 파일 경로(저장소 기준, `/` 구분)로 돌릴 검사를 정한다. `everything`이면 바뀐 것과 상관없이 전부."""
     if everything:
-        return Plan(lint=[], pytest=["."], node=list(NODE_CHECKS))
+        return Plan(lint=[], pyflakes=[], pytest=["."], node=list(NODE_CHECKS))
 
     result = Plan(lint=[path for path in changed if (root / path).is_file()] or None)
     if "biome.json" in changed:
         result.lint = []  # 규칙이 바뀌면 건드리지 않은 파일도 새 규칙에 걸릴 수 있다 — 저장소 전체를 검사한다
+    result.pyflakes = [path for path in changed if path.endswith(".py") and (root / path).is_file()] or None
+    if "pyproject.toml" in changed:
+        result.pyflakes = []  # ruff 규칙도 루트 pyproject.toml에 있다 — 같은 이유로 전체
 
     projects = python_projects(root)
     members = {member for member, _ in projects.values()}
@@ -188,6 +193,9 @@ def commands(planned: Plan, *, only: str | None = None) -> list[tuple[str, list[
                 [corepack, "pnpm", "exec", "biome", "check", "--no-errors-on-unmatched", "--files-ignore-unknown=true", "--", *targets],
             )
         )
+    if only != "node" and planned.pyflakes is not None:
+        targets = planned.pyflakes or ["."]
+        steps.append(("ruff", [sys.executable, "-m", "ruff", "check", "--quiet", "--", *targets]))
     if only != "node" and planned.pytest:
         targets = [] if planned.pytest == ["."] else planned.pytest
         steps.append(("pytest", [sys.executable, "-m", "pytest", "-q", "-c", str(ROOT / "pyproject.toml"), *targets]))

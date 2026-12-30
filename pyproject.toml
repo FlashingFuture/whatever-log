@@ -42,3 +42,16 @@ testpaths = [
     "packages/supervision/tests",
     "scripts/tests",
 ]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+# 이름 오류만 본다(F: 쓰지 않는 import·정의되지 않은 이름 등) — 3.14는 타입 표기를 늦게 계산해 import가 빠져도 시험이 통과한다.
+# 형식은 다루지 않는다(PostToolUse hook과 사람이 맞춘다).
+select = ["F"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]
