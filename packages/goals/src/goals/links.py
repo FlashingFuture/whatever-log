@@ -9,6 +9,8 @@ KIND_PROCESS = "process"
 KIND_SITE = "site"
 # 연결 종류의 유일한 목록. 종류를 더하면 이 목록과 아래 키 함수를 고친다(종류별 표로 넓히는 것은 따로 미뤄 둔 결정이다).
 LINK_KINDS = (KIND_PROCESS, KIND_SITE)
+# 표의 `CHECK (kind IN (...))`에 넣는 같은 목록.
+LINK_KINDS_SQL = ", ".join(f"'{kind}'" for kind in LINK_KINDS)
 
 
 def process_key(name: str) -> str:

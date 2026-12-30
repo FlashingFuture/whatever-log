@@ -84,8 +84,8 @@ def _codes(error: GoalValidationError) -> set[tuple[str, str]]:
 # --- 연결의 하루 분 ---
 
 
-def test_link_minutes_are_saved_per_link_and_an_update_without_them_clears_them(store) -> None:
-    """하루 분은 목표 설정의 일부다 — 목표 수정이 통째로 바꾸고(주지 않으면 지운다) 판 번호가 오른다."""
+def test_link_minutes_are_saved_per_link_and_an_empty_list_clears_them(store) -> None:
+    """하루 분은 목표 설정의 일부다 — 목록을 주면 통째로 바꾸고(빈 목록이면 지운다) 판 번호가 오른다."""
     goal = _goal(
         store,
         processes=["Code.exe", "notepad.exe"],

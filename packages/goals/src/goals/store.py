@@ -13,7 +13,7 @@ recorder.db와 파일을 나눈다: recorder.db는 recorder만 쓰고 hub는 읽
 import json
 import sqlite3
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -36,7 +36,7 @@ from goals.daily_report import (
     validate_reflection,
     validate_settings,
 )
-from goals.links import KIND_PROCESS, KIND_SITE, site_link_name
+from goals.links import KIND_PROCESS, KIND_SITE, LINK_KINDS_SQL, site_link_name
 from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleRevisionError, StaleSyncError
 from goals.models import SYNC_STATES, Goal, GoalSnapshot, LinkMinutes, SiteTarget, SyncLink
 from goals import task_store
@@ -80,16 +80,13 @@ _SYNC_STATES_SQL = ", ".join(f"'{state}'" for state in SYNC_STATES)
 # 연결 대상의 종류: 프로세스(`이름.exe`)와 사이트(`브라우저/도메인`). 종류 칸을 두되, CHECK로 허용 목록을 닫아
 # 두어 모르는 종류가 들어오지 못한다. 사이트의 이름 칸은 `브라우저/도메인`으로 합쳐 저장한다(둘 다 `/`를 가질
 # 수 없어 모호하지 않다) — 그래서 UNIQUE (kind, name_key) 하나로 "한 대상은 한 목표에만"이 지켜진다.
-_KIND_PROCESS = KIND_PROCESS
-_KIND_SITE = KIND_SITE
-_KINDS_SQL = f"'{_KIND_PROCESS}', '{_KIND_SITE}'"
 
 _DAILY_MINUTES_COLUMN = "INTEGER CHECK (daily_minutes IS NULL OR (typeof(daily_minutes) = 'integer' AND daily_minutes BETWEEN 1 AND 1440))"
 
 _GOAL_TARGETS_DDL = f"""
 CREATE TABLE IF NOT EXISTS goal_targets (
     goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
+    kind TEXT NOT NULL CHECK (kind IN ({LINK_KINDS_SQL})),
     name TEXT NOT NULL,
     name_key TEXT NOT NULL,
     -- 하루 분(선택): 정하면 그날 이 대상의 시간이 이만큼 되면 연결 줄이 저절로 완료된다(goals.tasks). NULL이면 손으로 체크한다.
@@ -102,7 +99,7 @@ _SNAPSHOT_TARGETS_DDL = f"""
 CREATE TABLE IF NOT EXISTS goal_snapshot_targets (
     day TEXT NOT NULL,
     goal_id INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
+    kind TEXT NOT NULL CHECK (kind IN ({LINK_KINDS_SQL})),
     name TEXT NOT NULL,
     PRIMARY KEY (day, goal_id, kind, name),
     FOREIGN KEY (day, goal_id) REFERENCES goal_snapshots(day, goal_id) ON DELETE CASCADE
@@ -194,7 +191,7 @@ CREATE TABLE IF NOT EXISTS goal_snapshot_days (
 CREATE TABLE IF NOT EXISTS goal_day_links (
     day TEXT NOT NULL,
     goal_id INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ({_KINDS_SQL})),
+    kind TEXT NOT NULL CHECK (kind IN ({LINK_KINDS_SQL})),
     name TEXT NOT NULL,
     -- 그날의 하루 분(연결 줄의 저절로 완료) — 나중에 바꿔도 지난 날의 완료가 바뀌지 않는다.
     daily_minutes {_DAILY_MINUTES_COLUMN},
@@ -404,7 +401,7 @@ class _StoreTaskDb:
         """goals.db 연결."""
         return self._store._conn
 
-    def write(self) -> Any:
+    def write(self) -> AbstractContextManager[None]:
         """쓰기 트랜잭션."""
         return self._store._write()
 
@@ -604,9 +601,9 @@ class GoalStore:
             _, processes, sites, per_link = goals.setdefault(
                 goal_id, ((goal_id, name, minutes, weekdays, created_at, updated_at, start_date, end_date, revision), [], [], [])
             )
-            if kind == _KIND_PROCESS:
+            if kind == KIND_PROCESS:
                 processes.append(target)
-            elif kind == _KIND_SITE:
+            elif kind == KIND_SITE:
                 sites.append(target)
             if kind is not None and link_minutes is not None:
                 per_link.append(LinkMinutes(kind, target, link_minutes))
@@ -1400,7 +1397,7 @@ class GoalStore:
 
     def _kept_link_minutes(self, goal_id: int, spec: GoalSpec) -> tuple[tuple[str, str, int], ...]:
         """(트랜잭션 안, 연결을 다시 쓰기 전) 지금 정해 둔 하루 분 중 새 입력에도 남는 연결의 것 — 하루 분을 주지 않은 수정이 그대로 두는 값."""
-        remaining = {(_KIND_PROCESS, key) for _, key in spec.processes} | {(_KIND_SITE, key) for _, key in spec.sites}
+        remaining = {(KIND_PROCESS, key) for _, key in spec.processes} | {(KIND_SITE, key) for _, key in spec.sites}
         rows = self._conn.execute(
             "SELECT kind, name_key, daily_minutes FROM goal_targets WHERE goal_id = ? AND daily_minutes IS NOT NULL", (goal_id,)
         ).fetchall()
@@ -1411,8 +1408,8 @@ class GoalStore:
         minutes = {(kind, key): value for kind, key, value in spec.link_minutes}
         self._conn.executemany(
             "INSERT INTO goal_targets (goal_id, kind, name, name_key, daily_minutes) VALUES (?, ?, ?, ?, ?)",
-            [(goal_id, _KIND_PROCESS, name, key, minutes.get((_KIND_PROCESS, key))) for name, key in spec.processes]
-            + [(goal_id, _KIND_SITE, _site_name(site), key, minutes.get((_KIND_SITE, key))) for site, key in spec.sites],
+            [(goal_id, KIND_PROCESS, name, key, minutes.get((KIND_PROCESS, key))) for name, key in spec.processes]
+            + [(goal_id, KIND_SITE, _site_name(site), key, minutes.get((KIND_SITE, key))) for site, key in spec.sites],
         )
 
     def _conflicts(
@@ -1450,7 +1447,7 @@ class GoalStore:
             row = self._conn.execute(
                 "SELECT goals.name FROM goal_targets JOIN goals ON goals.id = goal_targets.goal_id "
                 "WHERE goal_targets.kind = ? AND goal_targets.name_key = ? AND goal_targets.goal_id != ?",
-                (_KIND_PROCESS, process, exclude),
+                (KIND_PROCESS, process, exclude),
             ).fetchone()
             if row:
                 linked.append(f"`{name}`(`{row[0]}` 목표)")
@@ -1468,7 +1465,7 @@ class GoalStore:
             row = self._conn.execute(
                 "SELECT goals.name FROM goal_targets JOIN goals ON goals.id = goal_targets.goal_id "
                 "WHERE goal_targets.kind = ? AND substr(goal_targets.name_key, 1, ?) = ? AND goal_targets.goal_id != ?",
-                (_KIND_SITE, len(process) + 1, process + "/", exclude),
+                (KIND_SITE, len(process) + 1, process + "/", exclude),
             ).fetchone()
             if row:
                 errors.append(
@@ -1483,14 +1480,14 @@ class GoalStore:
             row = self._conn.execute(
                 "SELECT goals.name FROM goal_targets JOIN goals ON goals.id = goal_targets.goal_id "
                 "WHERE goal_targets.kind = ? AND goal_targets.name_key = ? AND goal_targets.goal_id != ?",
-                (_KIND_SITE, key, exclude),
+                (KIND_SITE, key, exclude),
             ).fetchone()
             if row:
                 linked_sites.append(f"`{site.domain}`(`{row[0]}` 목표)")
             row = self._conn.execute(
                 "SELECT goals.name FROM goal_targets JOIN goals ON goals.id = goal_targets.goal_id "
                 "WHERE goal_targets.kind = ? AND goal_targets.name_key = ? AND goal_targets.goal_id != ?",
-                (_KIND_PROCESS, process_key(site.browser), exclude),
+                (KIND_PROCESS, process_key(site.browser), exclude),
             ).fetchone()
             if row:
                 errors.append(
@@ -1621,7 +1618,7 @@ class GoalStore:
             "SELECT goal_id, kind, name FROM goal_day_links WHERE day = ?", (day.isoformat(),)
         ):
             processes, sites = grouped.setdefault(goal_id, ([], []))
-            (processes if kind == _KIND_PROCESS else sites).append(name)
+            (processes if kind == KIND_PROCESS else sites).append(name)
         return {
             goal_id: (_sorted_by_key(processes), _sites_from_names(sites))
             for goal_id, (processes, sites) in grouped.items()
@@ -1643,9 +1640,9 @@ class GoalStore:
         grouped: dict[int, tuple[str, int, list[str], list[str], list[LinkMinutes]]] = {}
         for goal_id, name, minutes, kind, target, link_minutes in rows:
             _, _, processes, sites, per_link = grouped.setdefault(goal_id, (name, minutes, [], [], []))
-            if kind == _KIND_PROCESS:
+            if kind == KIND_PROCESS:
                 processes.append(target)
-            elif kind == _KIND_SITE:
+            elif kind == KIND_SITE:
                 sites.append(target)
             if kind is not None and link_minutes is not None:
                 per_link.append(LinkMinutes(kind, target, link_minutes))

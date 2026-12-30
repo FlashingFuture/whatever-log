@@ -399,6 +399,14 @@ def usable_keys(
     return key, pairs
 
 
+def check_link_ref(kind: Any, name: Any, errors: list[FieldError], *, field: str) -> bool:
+    """요청이 가리킨 연결(`kind`·`name`)의 모양을 검사한다 — 하루 분 입력과 연결 줄 체크가 같은 오류를 내게. 맞으면 True, 아니면 errors에 한 건을 더하고 False."""
+    if kind in LINK_KINDS and isinstance(name, str):
+        return True
+    errors.append(FieldError(field, "type", "`kind`는 `process`나 `site`, `name`은 문자열이어야 해요."))
+    return False
+
+
 _LINK_MINUTES_FIELDS = frozenset({"kind", "name", "minutes"})
 
 
@@ -428,8 +436,7 @@ def _check_link_minutes(
             errors.append(FieldError(field, "type", "하루 분은 `kind`·`name`·`minutes` 세 칸을 가진 객체여야 해요."))
             continue
         kind, name, minutes = item["kind"], item["name"], item["minutes"]
-        if kind not in LINK_KINDS or not isinstance(name, str):
-            errors.append(FieldError(field, "type", "`kind`는 `process`나 `site`, `name`은 문자열이어야 해요."))
+        if not check_link_ref(kind, name, errors, field=field):
             continue
         if not _is_plain_int(minutes):
             errors.append(FieldError(field, "type", "하루 분은 정수(분)여야 해요."))

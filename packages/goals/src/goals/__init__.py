@@ -77,8 +77,6 @@ from goals.links import KIND_PROCESS, KIND_SITE, LINK_KINDS, link_name_key
 from goals.tasks import (
     DONE_AUTO,
     DONE_MANUAL,
-    ITEM_PROCESS,
-    ITEM_SITE,
     ITEM_TASK,
     MAX_TASKS_PER_DAY,
     TASK_DAYS_AHEAD,
@@ -164,8 +162,6 @@ __all__ = [
     "TopTarget",
     "DONE_AUTO",
     "DONE_MANUAL",
-    "ITEM_PROCESS",
-    "ITEM_SITE",
     "ITEM_TASK",
     "MAX_TASKS_PER_DAY",
     "TASK_DAYS_AHEAD",

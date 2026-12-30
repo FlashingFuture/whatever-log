@@ -16,8 +16,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from goals.errors import FieldError
-from goals.models import Goal, GoalTask
 from goals.links import KIND_PROCESS, KIND_SITE, link_name_key, process_key, site_key
+from goals.models import Goal, GoalTask
 from goals.validation import check_date, check_text
 
 TITLE_MAX_CHARS = 100
@@ -26,9 +26,7 @@ MAX_TASKS_PER_DAY = 30
 # 할 일을 적거나 옮길 수 있는 날: 오늘부터 앞으로 이만큼까지.
 TASK_DAYS_AHEAD = 30
 
-# 줄의 종류: 연결 줄은 연결의 종류(goals.links) 그대로, 그날 할 일은 `task`.
-ITEM_PROCESS = KIND_PROCESS
-ITEM_SITE = KIND_SITE
+# 줄의 종류: 연결 줄은 연결의 종류(goals.links의 KIND_*) 그대로, 그날 할 일은 `task`.
 ITEM_TASK = "task"
 DONE_AUTO = "auto"
 DONE_MANUAL = "manual"
@@ -39,13 +37,13 @@ def check_title(value: Any, errors: list[FieldError]) -> str | None:
     return check_text(value, errors, field="title", label="할 일", max_chars=TITLE_MAX_CHARS)
 
 
-def check_task_day(value: Any, today: date, errors: list[FieldError], *, field: str = "day") -> date | None:
+def check_task_day(value: Any, today: date, errors: list[FieldError]) -> date | None:
     """할 일을 적거나 옮길 날(`YYYY-MM-DD`)을 검사한다 — 오늘부터 앞으로 TASK_DAYS_AHEAD일까지. 통과하면 date, 아니면 errors에 한 건을 더하고 None."""
-    day = check_date(field, "날짜", value, errors)
+    day = check_date("day", "날짜", value, errors)
     if day is None:
         return None
     if not today <= day <= today + timedelta(days=TASK_DAYS_AHEAD):
-        errors.append(FieldError(field, "range", f"할 일은 오늘부터 {TASK_DAYS_AHEAD}일 뒤까지의 날에 둘 수 있어요."))
+        errors.append(FieldError("day", "range", f"할 일은 오늘부터 {TASK_DAYS_AHEAD}일 뒤까지의 날에 둘 수 있어요."))
         return None
     return day
 

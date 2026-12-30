@@ -13,10 +13,10 @@ from datetime import date
 from typing import Any, Protocol
 
 from goals.errors import FieldError, GoalValidationError, StaleRevisionError, TaskNotFoundError
-from goals.links import KIND_PROCESS, KIND_SITE, LINK_KINDS, link_name_key
+from goals.links import LINK_KINDS_SQL, link_name_key
 from goals.models import Goal, GoalTask
 from goals.tasks import MAX_TASKS_PER_DAY, TITLE_MAX_CHARS, check_task_day, check_title
-from goals.validation import check_date
+from goals.validation import check_date, check_link_ref
 
 _DAY_CHECK = "GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
 
@@ -27,7 +27,7 @@ SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS goal_link_checks (
     goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
     day TEXT NOT NULL CHECK (day {_DAY_CHECK}),
-    kind TEXT NOT NULL CHECK (kind IN ('{KIND_PROCESS}', '{KIND_SITE}')),
+    kind TEXT NOT NULL CHECK (kind IN ({LINK_KINDS_SQL})),
     name TEXT NOT NULL,
     checked_at TEXT NOT NULL,
     PRIMARY KEY (goal_id, day, kind, name)
@@ -337,8 +337,7 @@ class TaskStore:
             checked_day = check_date("day", "날짜", day, errors)
             if checked_day is not None and checked_day > self._db.local_today():
                 errors.append(FieldError("day", "future", "아직 오지 않은 날의 연결은 체크할 수 없어요."))
-            if kind not in LINK_KINDS or not isinstance(name, str):
-                errors.append(FieldError("name", "type", "`kind`는 `process`나 `site`, `name`은 문자열이어야 해요."))
+            check_link_ref(kind, name, errors, field="name")
             if errors or checked_day is None:
                 raise GoalValidationError(errors)
             applied = self._db.goal_on(goal_id, checked_day)
