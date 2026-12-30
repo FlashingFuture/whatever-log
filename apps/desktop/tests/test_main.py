@@ -9,14 +9,10 @@ from common.ports import HUB_SERVER_NAME
 
 from desktop.__main__ import (
     DEV_SERVER_URL,
-    HUB_READY,
-    NO_ANSWER,
-    OTHER_PROGRAM,
     _dev_server_is_up,
-    probe_hub,
-    wait_for_hub,
     window_url,
 )
+from desktop.hub_check import HUB_READY, NO_ANSWER, OTHER_PROGRAM, probe_hub, wait_for_hub
 
 
 @pytest.fixture(autouse=True)

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from common import paths, updates
 
-from launcher import commands, data_import
+from launcher import commands, data_import, removal, status
 
 
 def _say(message: str) -> None:
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         sys.exit(0 if ok else 1)
     elif args.command == "uninstall":
-        sys.exit(0 if commands.uninstall(_say, dry_run=args.dry_run, remove_data=args.remove_data) else 1)
+        sys.exit(0 if removal.uninstall(_say, dry_run=args.dry_run, remove_data=args.remove_data) else 1)
     elif args.command == "start":
         sys.exit(0 if commands.start(_say, open_window=not args.no_window) else 1)
     elif args.command == "open":
@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "stop":
         sys.exit(0 if commands.stop(_say, with_window=args.with_window) else 1)
     else:
-        commands.status(_say)
+        status.status(_say)
 
 
 if __name__ == "__main__":

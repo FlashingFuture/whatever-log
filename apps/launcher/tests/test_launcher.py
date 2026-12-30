@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from launcher import commands, components, shortcuts, ui_build
+from launcher import commands, components, removal, shortcuts, ui_build
+from launcher import status as launcher_status
 from launcher.__main__ import build_parser
 from launcher.components import HUB, NOTIFIER, RECORDER, SYNC
 
@@ -342,14 +343,14 @@ def _uninstall(*, stop_result=None, registered=_own_registration, remove=lambda 
     result = stop_result or components.StopResult(2, ())
     by_name = {component.run_key_value: component for component in components.COMPONENTS}
     with (
-        patch("launcher.commands.run_key") as run_key,
-        patch("launcher.commands.components.stop", return_value=result),
-        patch("launcher.commands.shortcuts.remove", side_effect=remove),
-        patch("launcher.commands.shortcuts.start_menu_dir", return_value=Path("menu")),
-        patch("launcher.commands.shortcuts.desktop_dir", return_value=Path("desk")),
+        patch("launcher.removal.run_key") as run_key,
+        patch("launcher.removal.components.stop", return_value=result),
+        patch("launcher.removal.shortcuts.remove", side_effect=remove),
+        patch("launcher.removal.shortcuts.start_menu_dir", return_value=Path("menu")),
+        patch("launcher.removal.shortcuts.desktop_dir", return_value=Path("desk")),
     ):
         run_key.registered_command.side_effect = lambda name: registered(by_name[name])
-        ok = commands.uninstall(lines.append, remove_data=remove_data)
+        ok = removal.uninstall(lines.append, remove_data=remove_data)
     return ok, lines, run_key
 
 
@@ -413,11 +414,11 @@ def test_uninstall_fails_when_a_process_could_not_be_ended() -> None:
 def test_a_dry_uninstall_changes_nothing() -> None:
     lines: list[str] = []
     with (
-        patch("launcher.commands.run_key") as run_key,
-        patch("launcher.commands.components.stop") as stop,
-        patch("launcher.commands.shortcuts.remove") as remove,
+        patch("launcher.removal.run_key") as run_key,
+        patch("launcher.removal.components.stop") as stop,
+        patch("launcher.removal.shortcuts.remove") as remove,
     ):
-        assert commands.uninstall(lines.append, dry_run=True) is True
+        assert removal.uninstall(lines.append, dry_run=True) is True
 
     run_key.disable.assert_not_called()
     stop.assert_not_called()
@@ -445,10 +446,10 @@ def test_uninstall_fails_when_the_window_could_not_be_closed(window_processes) -
 def test_a_dry_uninstall_with_data_removal_changes_nothing(tmp_path, monkeypatch, window_processes) -> None:
     folder = tmp_path / "whatever.log"
     folder.mkdir()
-    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
+    monkeypatch.setattr(removal.paths, "data_dir", lambda: folder)
     lines: list[str] = []
-    with patch("launcher.commands.subprocess.run") as run:
-        assert commands.uninstall(lines.append, dry_run=True, remove_data=True) is True
+    with patch("launcher.removal.subprocess.run") as run:
+        assert removal.uninstall(lines.append, dry_run=True, remove_data=True) is True
 
     run.assert_not_called()
     window_processes.assert_not_called()
@@ -464,8 +465,8 @@ def _signed_out(returncode=0, stdout="로그아웃했습니다. (이 PC의 로�
 
 
 def _uninstall_with_data(monkeypatch, folder, *, sign_out=None, **kwargs):
-    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
-    with patch("launcher.commands.subprocess.run", return_value=sign_out or _signed_out()) as run:
+    monkeypatch.setattr(removal.paths, "data_dir", lambda: folder)
+    with patch("launcher.removal.subprocess.run", return_value=sign_out or _signed_out()) as run:
         ok, lines, _ = _uninstall(remove_data=True, **kwargs)
     return ok, lines, run
 
@@ -530,10 +531,10 @@ def test_a_dry_uninstall_shows_that_a_non_standard_data_folder_is_kept(tmp_path,
     """미리보기는 실제 삭제와 같은 규칙을 쓴다 — 실제로 지우지 않을 폴더를 지운다고 말하지 않는다."""
     folder = tmp_path / "my-documents"
     folder.mkdir()
-    monkeypatch.setattr(commands.paths, "data_dir", lambda: folder)
+    monkeypatch.setattr(removal.paths, "data_dir", lambda: folder)
     lines: list[str] = []
 
-    assert commands.uninstall(lines.append, dry_run=True, remove_data=True) is True
+    assert removal.uninstall(lines.append, dry_run=True, remove_data=True) is True
 
     assert any("표준 위치가 아니라" in line for line in lines)
     assert not any("데이터 폴더" in line and "지워요" in line for line in lines)
@@ -758,12 +759,12 @@ def test_version_flag_prints_the_version(capsys) -> None:
 def test_status_shows_the_version_and_where_data_lives(tmp_path) -> None:
     lines: list[str] = []
     with (
-        patch("launcher.commands.components.state", return_value=components.STOPPED),
-        patch("launcher.commands.components.running_pids", return_value=[]),
-        patch("launcher.commands.run_key.is_enabled", return_value=False),
-        patch("launcher.commands.paths.data_dir", return_value=tmp_path),
+        patch("launcher.status.components.state", return_value=components.STOPPED),
+        patch("launcher.status.components.running_pids", return_value=[]),
+        patch("launcher.status.run_key.is_enabled", return_value=False),
+        patch("launcher.status.paths.data_dir", return_value=tmp_path),
     ):
-        commands.status(lines.append)
+        launcher_status.status(lines.append)
 
     assert any(line.startswith("버전: ") for line in lines)
     assert any(line == f"데이터 폴더: {tmp_path}" for line in lines)
@@ -1046,12 +1047,12 @@ def test_the_window_error_points_at_the_log_in_the_data_folder_for_a_bundle(tmp_
 def _status_with(heartbeat_age, *, running=True):
     state = components.SUPERVISED if running else components.STOPPED
     with (
-        patch("launcher.commands.components.running_pids", return_value=[7] if running else []),
-        patch("launcher.commands.components.state", return_value=state),
-        patch("launcher.commands.run_key.is_enabled", return_value=True),
-        patch("launcher.commands.heartbeat.age_seconds", return_value=heartbeat_age),
+        patch("launcher.status.components.running_pids", return_value=[7] if running else []),
+        patch("launcher.status.components.state", return_value=state),
+        patch("launcher.status.run_key.is_enabled", return_value=True),
+        patch("launcher.status.heartbeat.age_seconds", return_value=heartbeat_age),
     ):
-        return commands._status_line(NOTIFIER), commands._status_line(RECORDER)
+        return launcher_status._status_line(NOTIFIER), launcher_status._status_line(RECORDER)
 
 
 def test_a_running_component_with_a_heartbeat_shows_its_last_check() -> None:
@@ -1062,7 +1063,7 @@ def test_a_running_component_with_a_heartbeat_shows_its_last_check() -> None:
 
 @pytest.mark.parametrize(("age", "text"), [(59.9, "59초 전"), (60.0, "1분 전"), (3599.0, "59분 전"), (7300.0, "2시간 전")])
 def test_the_last_check_is_shown_in_the_largest_fitting_unit(age, text) -> None:
-    assert commands._ago(age) == text
+    assert launcher_status._ago(age) == text
 
 
 def test_a_running_component_without_a_heartbeat_file_says_so() -> None:

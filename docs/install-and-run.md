@@ -12,6 +12,7 @@
 | `import-data --from <폴더>` | 개발 폴더의 DB를 SQLite backup API로 데이터 폴더에 복사(번들로 옮길 때) |
 | `update --check` | 새 버전 확인 |
 
+- 명령의 자리: `install`·`start`·`stop`·`open`은 `launcher/commands.py`, `uninstall`은 `removal.py`, `status`는 `status.py`.
 - 구성 요소 표(`launcher/components.py`)가 이름·supervisor 모듈·**자동 시작 값 이름**(`WhateverLogRecorder`·`WhateverLogSync`·`WhateverLogNotifier`·`WhateverLogHub`)의 유일한 자리다.
 - 프로세스는 "이 가상환경의 파이썬이 `-m <모듈>`을 실행 중인 것"으로만 알아본다(다른 폴더의 설치본은 건드리지 않는다). 예외: `install`은 자동 시작 등록이
   가리키던 이전 설치본의 구성 요소를 끄고 넘겨받는다. 끄지 못한 것이 있으면(이전 창·hub 포함) 그 폴더를 가리키는 등록을 그대로 두고 이 폴더의 프로그램도 띄우지 않는다 —
