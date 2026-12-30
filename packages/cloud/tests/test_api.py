@@ -5,12 +5,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from cloud.api import (
+from cloud.api import ServerApi
+from cloud.remote import (
     GoalConflict,
     NotAuthorized,
     ProgressEntry,
     RemoteGoal,
-    ServerApi,
     ServerError,
     ServerUnreachable,
 )
@@ -373,7 +373,7 @@ SUBSCRIPTION = {
 
 
 def test_the_mail_subscription_is_read_and_sent_in_the_wire_format(serve) -> None:
-    from cloud.api import MailSubscription
+    from cloud.remote import MailSubscription
 
     server = serve(200, {"subscription": SUBSCRIPTION, "daily_available": False})
     subscription, daily = ServerApi(server.url, TOKEN).get_mail_subscription()
@@ -394,7 +394,7 @@ def test_the_mail_subscription_is_read_and_sent_in_the_wire_format(serve) -> Non
 
 
 def test_a_refused_subscription_carries_the_servers_code_and_current_subscription(serve) -> None:
-    from cloud.api import MailRefused
+    from cloud.remote import MailRefused
 
     server = serve(409, {"error": {"code": "subscription_exists", "message": "옮길까요?"}, "current": SUBSCRIPTION})
     with pytest.raises(MailRefused) as refused:
