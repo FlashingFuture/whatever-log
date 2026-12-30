@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   definedVariables,
+  findLoopingOpacity,
   findTokenReferenceProblems,
   findTokenViolations,
 } from "./tokenRules.ts";
@@ -145,4 +146,46 @@ test("규칙: 주석 안의 변수 정의·참조는 없는 것으로 본다", (
     findTokenReferenceProblems(css, new Set()).map((v) => [v.line, v.property]),
     [[3, "--retired"]],
   );
+});
+
+test("되풀이하는 애니메이션은 투명도를 바꾸지 않는다(그동안의 대비는 시험이 보지 못한다)", () => {
+  const report = moduleCssFiles(SRC).flatMap((file) =>
+    findLoopingOpacity(readFileSync(file, "utf8")).map(
+      (name) => `${relative(SRC, file)}: @keyframes ${name}`,
+    ),
+  );
+  assert.deepEqual(
+    report,
+    [],
+    `투명도 대신 대비를 지키는 색 사이에서 바꾸세요:\n${report.join("\n")}`,
+  );
+});
+
+test("findLoopingOpacity: infinite로 쓰는 keyframes의 opacity만 잡는다", () => {
+  const looping = [
+    "@keyframes pulse {",
+    "  from { opacity: 0.3; }",
+    "  to { opacity: 1; }",
+    "}",
+    ".a { animation: pulse 2s ease-in-out infinite alternate; }",
+  ].join("\n");
+  assert.deepEqual(findLoopingOpacity(looping), ["pulse"]);
+  // 단축 속성의 순서는 자유롭다 — 시간이 이름보다 먼저 와도 잡는다.
+  const timeFirst = looping.replace(
+    "animation: pulse 2s ease-in-out infinite alternate;",
+    "animation: var(--motion-breathe) pulse ease-in-out infinite alternate;",
+  );
+  assert.deepEqual(findLoopingOpacity(timeFirst), ["pulse"]);
+  // 낱개 속성으로 나눠 써도 잡는다.
+  const longhand = looping.replace(
+    "animation: pulse 2s ease-in-out infinite alternate;",
+    "animation-name: pulse; animation-duration: 2s; animation-iteration-count: infinite;",
+  );
+  assert.deepEqual(findLoopingOpacity(longhand), ["pulse"]);
+  const once = looping.replace(" infinite alternate", "");
+  assert.deepEqual(findLoopingOpacity(once), []);
+  const color = looping
+    .replaceAll("opacity: 0.3", "color: red")
+    .replaceAll("opacity: 1", "color: blue");
+  assert.deepEqual(findLoopingOpacity(color), []);
 });

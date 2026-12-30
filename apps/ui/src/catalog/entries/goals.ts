@@ -5,6 +5,7 @@ import type { GoalProgressResponse } from "../../api";
 import { createAlertForm } from "../../components/goals/AlertForm";
 import { createGoalAlertsSummary } from "../../components/goals/GoalAlertsSummary";
 import { createGoalCarousel } from "../../components/goals/GoalCarousel";
+import { createGoalConnections } from "../../components/goals/GoalConnections";
 import { createGoalForm } from "../../components/goals/GoalForm";
 import { createGoalHead } from "../../components/goals/GoalHead";
 import { createGoalList } from "../../components/goals/GoalList";
@@ -13,12 +14,14 @@ import {
   type OverviewData,
 } from "../../components/goals/GoalOverview";
 import { createGoalProcesses } from "../../components/goals/GoalProcesses";
+import { createGoalSettings } from "../../components/goals/GoalSettings";
 import { createPeriodField } from "../../components/goals/PeriodField";
 import { createScheduleForm } from "../../components/goals/ScheduleForm";
 import { createTodayAlerts } from "../../components/goals/TodayAlerts";
 import { createTodayGoalCard } from "../../components/goals/TodayGoalCard";
 import {
   ALERTS,
+  catalogGoals,
   GOALS,
   goal,
   NO_ALERTS,
@@ -48,6 +51,54 @@ function rule(
     weekdays: [0, 1, 2, 3, 4],
     enabled: fields.enabled ?? true,
   };
+}
+
+/** 알림 구역이 받는 규칙(hub의 응답 모양 — 판 번호·시각까지). */
+function alertRow(
+  id: number,
+  fields: { target_process?: string | null; enabled?: boolean } = {},
+) {
+  return {
+    ...rule(id, fields),
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    revision: 1,
+  };
+}
+
+/** 알림 구역(목표 화면의 "알림"): 규칙을 주고, 만들기·고치기·지우기는 답하지 않는다(저장 중에 머문다 — 모음은 모양만 본다). */
+function goalSettings(
+  fetchAlerts: () => Promise<ReturnType<typeof alertRow>[]>,
+) {
+  return createGoalSettings({
+    goalId: 1,
+    goals: catalogGoals(),
+    api: {
+      fetchAlerts,
+      createAlert: () => new Promise(noop),
+      updateAlert: () => new Promise(noop),
+      deleteAlert: () => new Promise(noop),
+    },
+  }).element;
+}
+
+/** 연결 구역(목표 화면의 "연결"): 기록된 프로세스·사이트를 준다. 옮기면 목표 저장소가 답하지 않는다(저장 중에 머문다). */
+function goalConnections(
+  sites: () => Promise<{ browser: string; domain: string }[]>,
+) {
+  return createGoalConnections({
+    goalId: 1,
+    goals: catalogGoals(),
+    api: {
+      fetchTrackedProcesses: async () => [
+        "Code.exe",
+        "chrome.exe",
+        "notepad.exe",
+        "Slack.exe",
+      ],
+      fetchTrackedSites: sites,
+    },
+  }).element;
 }
 
 /** 목표 화면의 목표 줄과 제목을 한 덩어리로(화면에서는 제목이 위, 목표 줄이 구간 이동 줄 왼쪽에 있다). */
@@ -353,6 +404,61 @@ export const GOAL_ENTRIES: CatalogEntry[] = [
             createPeriodField({ start: "2026-12-01", end: "2026-12-31" })
               .element,
           ),
+      },
+    ],
+  },
+  {
+    id: "goal-settings",
+    title: "목표 화면의 알림 구역 (GoalSettings)",
+    states: [
+      {
+        name: "규칙 여럿(꺼진 것 포함)",
+        render: () =>
+          sized(
+            "28rem",
+            goalSettings(async () => [
+              alertRow(1),
+              alertRow(2, { target_process: "Code.exe" }),
+              alertRow(3, { enabled: false }),
+            ]),
+          ),
+      },
+      {
+        name: "규칙 없음",
+        render: () =>
+          sized(
+            "28rem",
+            goalSettings(async () => []),
+          ),
+      },
+      {
+        name: "불러오지 못함",
+        render: () =>
+          sized(
+            "28rem",
+            goalSettings(() => Promise.reject(new Error("hub 꺼짐"))),
+          ),
+      },
+    ],
+  },
+  {
+    id: "goal-connections",
+    title: "목표 화면의 연결 구역 (GoalConnections)",
+    states: [
+      {
+        name: "프로세스·사이트",
+        wide: true,
+        render: () =>
+          goalConnections(async () => [
+            { browser: "chrome.exe", domain: "docs.python.org" },
+            { browser: "chrome.exe", domain: "github.com" },
+          ]),
+      },
+      {
+        name: "사이트 목록을 못 받음(프로세스만)",
+        wide: true,
+        render: () =>
+          goalConnections(() => Promise.reject(new Error("옛 hub"))),
       },
     ],
   },

@@ -325,3 +325,47 @@ export function findTokenReferenceProblems(
     });
   return problems;
 }
+
+/**
+ * 계속 되풀이하는 애니메이션(`infinite`)이 투명도(opacity)를 바꾸는 keyframes 이름들.
+ * 그런 움직임은 글자를 배경 쪽으로 옅게 해 대비가 모자라는 순간을 만든다 — 그런데 axe는 움직임 줄이기 상태에서, 스크린샷은 애니메이션을 끈 채로
+ * 재므로 어느 시험도 그 순간을 보지 못한다. 그래서 규칙으로 막는다(옅어지게 하려면 연한 글자색처럼 대비를 지키는 색 사이에서 바꾼다).
+ */
+export function findLoopingOpacity(css: string): string[] {
+  // 투명도를 바꾸는 keyframes를 먼저 모은다. 단축 속성은 값의 순서가 자유로워(`2s pulse infinite`도 된다) 이름을 자리로 찾지 않고, 이 이름들과 견준다.
+  const fading = new Set<string>();
+  for (const match of css.matchAll(
+    /@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g,
+  )) {
+    if (/\bopacity\s*:/.test(match[2])) {
+      fading.add(match[1]);
+    }
+  }
+  const found = new Set<string>();
+  const words = (value: string) => value.split(/[\s,]+/).filter(Boolean);
+  // 선언 블록마다 본다(keyframes 안의 from/to 블록에는 animation 선언이 없어 걸리지 않는다).
+  for (const block of css.matchAll(/\{([^{}]*)\}/g)) {
+    const body = block[1];
+    const looping: string[] = [];
+    // 단축 속성: 쉼표로 나뉜 애니메이션마다 infinite인 것의 낱말들.
+    for (const match of body.matchAll(/(?:^|[;\s])animation\s*:\s*([^;]+)/g)) {
+      for (const part of match[1].split(",")) {
+        if (/\binfinite\b/.test(part)) {
+          looping.push(...words(part));
+        }
+      }
+    }
+    // 낱개 속성: 같은 블록에서 반복 횟수가 infinite면 그 이름들.
+    const count = body.match(/animation-iteration-count\s*:\s*([^;]+)/);
+    const names = body.match(/animation-name\s*:\s*([^;]+)/);
+    if (count && names && /\binfinite\b/.test(count[1])) {
+      looping.push(...words(names[1]));
+    }
+    for (const word of looping) {
+      if (fading.has(word)) {
+        found.add(word);
+      }
+    }
+  }
+  return [...found];
+}

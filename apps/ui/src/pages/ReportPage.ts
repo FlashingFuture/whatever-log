@@ -76,7 +76,16 @@ export function mountReportPage(
           createStatusView({
             state: "error",
             message: errorText(error, HUB_UNREACHABLE_TEXT),
-            onRetry: () => void load(),
+            // 누르면 바로 "불러오는 중"으로 바꾼다(응답이 올 때까지 실패 화면이 그대로면 눌렸는지 모른다).
+            onRetry: () => {
+              body.replaceChildren(
+                createStatusView({
+                  state: "loading",
+                  text: "보고서를 불러오는 중…",
+                }),
+              );
+              void load();
+            },
           }),
         );
       }

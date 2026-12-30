@@ -24,18 +24,26 @@ const NOT_IN_CATALOG: Record<string, string> = {
     "폼들이 쓰는 틀과 입력 칸 — 폼(GoalForm·AlertForm·ScheduleForm)으로 모음에 있다",
   "account/AccountMenu":
     "로그인 상태 저장소(hub)를 읽어 메뉴의 계정 묶음을 만든다 — 메뉴 모양은 menu-panel, 동작은 화면 시험이 본다",
+  "account/DeviceList":
+    "기기 관리 창의 목록 장면 — 창(dialog-devices)의 장면으로 모음에 있다",
+  "account/DeviceNameForm":
+    "기기 관리 창의 이름 바꾸기 장면 — 창(dialog-devices-rename)의 장면으로 모음에 있다",
   "account/PrivacyNote":
     "로그인 팝업과 계정 관리 화면이 함께 쓰는 안내 문장과 문서 링크 — 화면 시험이 본다",
-  "goals/GoalConnections":
-    "목표 id로 hub에 묻고 저장하는 연결 구역 — 안의 연결 옮기기(goal-processes)는 모음에 있다",
-  "goals/GoalSettings":
-    "목표 id로 hub에 묻는 설정 묶음 — 안의 폼은 모음에 있다",
+  "goals/TargetList":
+    "목표 연결 관리(goal-processes)의 줄·칸 조각 — 그 항목으로 모음에 있다",
+  "goals/panelScroll":
+    "두 칸 목록을 다시 그릴 때 스크롤 위치를 잇는다(그리는 것이 아니다)",
   "report/ReportSlots":
     "hub에 보고서를 묻는 자리 — 그리는 보고서 자리(goal-report)는 모음에 있다",
   "report/ReportMailSettings":
-    "hub에 보고서 메일 구독과 목표를 묻는 구역 — 안의 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
-  "report/ReflectionEditor":
-    "저장 대기열(state/reflectionSaves)과 hub를 쓴다 — 화면 시험이 본다",
+    "hub에 보고서 메일 구독과 목표를 묻는 구역 — 그리는 내용(report-mail-body)과 신청 폼(schedule-form)은 모음에 있고 동작은 화면 시험이 본다",
+  "sync/SyncBoard":
+    "동기화 창의 두 칸 목록 — 창(dialog-sync)의 장면으로 모음에 있다",
+  "sync/SyncResultView":
+    "동기화 창의 결과 장면 — 창(dialog-sync-result)의 장면으로 모음에 있다",
+  "usage/SummaryParts":
+    "요약의 칸 조각 — 쓰는 두 요약(usage-summary 항목)으로 모음에 있다",
   "usage/iconStatus": "아이콘 실패 기록(그리는 것이 아니다)",
 };
 

@@ -1,7 +1,7 @@
 ; whatever.log 설치 프로그램(Inno Setup 6). 직접 컴파일하지 않고 `uv run python scripts/build_release.py --setup`이 번들 폴더를 만든 뒤
 ; 아래 값을 넘겨 컴파일한다(docs/install-and-run.md의 "설치 프로그램").
 ;
-;   AppVersion      VERSION 그대로(1.0.0-beta.5)         NumericVersion  파일 정보용 숫자 버전(1.0.0.0)
+;   AppVersion      VERSION 그대로(예: 1.0.0)             NumericVersion  파일 정보용 숫자 버전(1.0.0.0)
 ;   BundleDir       번들 폴더(zip과 같은 내용)            OutputDir       setup.exe를 둘 폴더
 ;
 ; 설치·업데이트·삭제의 실제 일은 앱의 launcher가 한다(`install`, `stop --with-window`, `uninstall [--remove-data]`) — 등록 규칙을 여기 다시 쓰지 않는다.
@@ -51,7 +51,7 @@ SolidCompression=yes
 ; 떠 있는 프로세스는 PrepareToInstall에서 launcher가 순서대로(supervisor 먼저) 끈다. 그래도 파일을 잡은 것이 남았을 때만 Windows가 닫게 하고, 다시 띄우지는 않는다.
 CloseApplications=yes
 RestartApplications=no
-; 서명 요건: 제품 이름은 프로젝트 이름, 버전은 VERSION(docs/versions/1.0.0-beta.5.md의 "서명")
+; 서명 요건: 제품 이름은 프로젝트 이름, 버전은 VERSION(docs/versions/later/code-signing.md)
 VersionInfoProductName=whatever.log
 VersionInfoDescription=whatever.log 설치 프로그램
 VersionInfoCompany=FlashingFuture

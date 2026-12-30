@@ -5,6 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
   defaultState,
+  failUntilRecovered,
   type HubState,
   installFakeHub,
   setVisibility,
@@ -206,6 +207,31 @@ test.describe("로그인 뒤 메뉴", () => {
     await expect(
       page.getByRole("dialog", { name: "목표 동기화" }).getByText("공부"),
     ).toBeVisible();
+    expect(hub.requests).toContain("GET /api/sync/plan");
+  });
+
+  test("목표 동기화의 계획을 받지 못하면 다시 시도를 보이고, 누르면 불러오는 중을 거쳐 계획을 보인다", async ({
+    page,
+  }) => {
+    const hub = await open(page, signedIn());
+    const hold = await failUntilRecovered(
+      page,
+      (url) => url.pathname === "/api/sync/plan",
+    );
+
+    await choose(page, "목표 동기화");
+    const dialog = page.getByRole("dialog", { name: "목표 동기화" });
+    await expect(dialog.getByText(/불러오지 못했어요/)).toBeVisible();
+
+    hold.recover();
+    await dialog.getByRole("button", { name: "다시 시도" }).click();
+    await expect(dialog.getByText(/불러오는 중/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
+    hold.release();
+
+    await expect(dialog.getByText("공부")).toBeVisible();
     expect(hub.requests).toContain("GET /api/sync/plan");
   });
 

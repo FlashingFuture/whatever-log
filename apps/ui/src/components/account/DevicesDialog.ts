@@ -6,24 +6,13 @@ import {
   fetchDevices,
   renameDevice,
 } from "../../api";
-import {
-  canDelete,
-  deleteDetail,
-  deviceKindView,
-  deviceMeta,
-  deviceNameValue,
-  deviceTitle,
-  reappearedNote,
-  sortDevices,
-} from "../../lib/devices";
+import { deleteDetail, deviceTitle } from "../../lib/devices";
 import { errorText, HUB_UNREACHABLE_TEXT } from "../../lib/errorText";
-import { createButton } from "../common/Button";
 import { createConfirmScene } from "../common/ConfirmScene";
-import { createForm, createFormHint, createTextInput } from "../common/Form";
-import { createIcon } from "../common/Icon";
 import { createModal } from "../common/Modal";
 import { createStatusView } from "../common/StatusView";
-import { createParagraph } from "../common/Text";
+import { createDeviceList, type DeviceButtonRole } from "./DeviceList";
+import { createDeviceNameForm } from "./DeviceNameForm";
 import styles from "./DevicesDialog.module.css";
 
 /** 창이 hub에 바라는 것. 기본은 진짜 api이고, 모음 화면·시험은 가짜를 넣는다. */
@@ -56,7 +45,7 @@ export interface DevicesDialog {
 const DEFAULT_API: DevicesApi = { fetchDevices, renameDevice, deleteDevice };
 
 // 목록으로 돌아온 뒤 포커스를 둘 단추(어느 기기의 어느 단추). 장면을 갈아 끼우면 누른 단추가 사라지므로, 돌아온 자리의 짝 단추로 옮겨 준다.
-type Focus = { device: string; role: "rename" | "delete" };
+type Focus = { device: string; role: DeviceButtonRole };
 
 /**
  * "기기 관리" 창: 이 계정으로 동기화하는 기기들을 알아볼 수 있게 보여 주고(종류·이름·마지막 동기화·기록 수·"이 기기"·"다시 나타남"),
@@ -110,79 +99,6 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
     }
   }
 
-  function row(device: DeviceRow): HTMLLIElement {
-    const now = new Date();
-    const title = deviceTitle(device);
-    const li = document.createElement("li");
-    li.className = styles.row;
-
-    const head = document.createElement("div");
-    head.className = styles.head;
-    const icon = document.createElement("span");
-    icon.className = styles.icon;
-    icon.append(createIcon(deviceKindView(device.kind).icon, 20));
-    const name = document.createElement("span");
-    name.className = styles.name;
-    name.textContent = title;
-    head.append(icon, name);
-    if (device.is_this_device) {
-      const badge = document.createElement("span");
-      badge.className = styles.badge;
-      badge.textContent = "이 기기";
-      head.append(badge);
-    }
-    li.append(head, createParagraph(deviceMeta(device, now), styles.meta));
-
-    const note = reappearedNote(device, now);
-    if (note) {
-      li.append(createParagraph(note, styles.reappeared));
-    }
-
-    const actions = document.createElement("div");
-    actions.className = styles.actions;
-    actions.append(
-      tag(
-        createButton({
-          label: "이름 바꾸기",
-          ariaLabel: `${title} 이름 바꾸기`,
-          onClick: () => showRename(device),
-        }),
-        device.device_id,
-        "rename",
-      ),
-    );
-    if (canDelete(device)) {
-      actions.append(
-        tag(
-          createButton({
-            label: "지우기",
-            ariaLabel: `${title} 지우기`,
-            variant: "danger",
-            onClick: () => showDelete(device),
-          }),
-          device.device_id,
-          "delete",
-        ),
-      );
-    } else {
-      actions.append(
-        createParagraph(
-          "이 기기는 동기화 에이전트가 계속 알려서 지울 수 없어요.",
-          styles.note,
-        ),
-      );
-    }
-    li.append(actions);
-    return li;
-  }
-
-  /** 단추에 "어느 기기의 어느 단추인지"를 적어 둔다(목록으로 돌아온 뒤 포커스를 되돌릴 때 찾는다). */
-  function tag(button: HTMLButtonElement, device: string, role: Focus["role"]) {
-    button.dataset.device = device;
-    button.dataset.role = role;
-    return button;
-  }
-
   function showList(focus?: Focus): void {
     const content = document.createElement("div");
     content.className = styles.root;
@@ -198,21 +114,11 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
       );
     } else {
       content.append(
-        createParagraph(
-          "이 계정으로 동기화하는 기기들이에요. 붙인 이름은 서버에 저장돼 다른 PC에서도 보여요. 쓰지 않는 기기를 지우면 자리가 비어요(10대까지).",
-          styles.intro,
-        ),
+        ...createDeviceList(devices, {
+          onRename: showRename,
+          onDelete: showDelete,
+        }),
       );
-      if (devices.length === 0) {
-        content.append(
-          createParagraph("아직 동기화한 기기가 없어요.", styles.empty),
-        );
-      } else {
-        const list = document.createElement("ul");
-        list.className = styles.list;
-        list.append(...sortDevices(devices).map(row));
-        content.append(list);
-      }
     }
     showScene({ title: "기기 관리", content });
     listScene = scene;
@@ -228,24 +134,15 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
   function showRename(device: DeviceRow): void {
     const focus: Focus = { device: device.device_id, role: "rename" };
     const back = () => showList(focus);
-    const kit = createForm("device-name");
-    const input = createTextInput(device.name ?? "");
-    input.maxLength = 60; // 규칙(30자)은 hub·서버가 본다 — 붙여 넣은 긴 글이 칸을 넘치지 않을 만큼만 막는다
-    kit.form.append(
-      kit.field("name", "기기 이름", input),
-      createFormHint(
-        `비워 두면 "${deviceTitle({ ...device, name: null })}"처럼 종류로 불러요. 이름은 서버에 저장돼 다른 PC에서도 보여요.`,
-      ),
-      kit.actions("저장", back),
-    );
-    kit.form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const startedScene = scene;
-      kit.submit(() =>
+    const startedScene = scene + 1; // 아래 showScene이 이 장면의 번호를 이 값으로 올린다
+    const { form, input } = createDeviceNameForm({
+      device,
+      onCancel: back,
+      onSave: (name) =>
         guarded(async () => {
           const saved = await api.renameDevice(
             device.device_id,
-            deviceNameValue(input.value),
+            name,
             listEmail,
             listSession,
           );
@@ -254,9 +151,8 @@ export function createDevicesDialog(props: DevicesDialogProps): DevicesDialog {
           );
           finished(startedScene, focus);
         }),
-      );
     });
-    showScene({ title: "기기 이름", content: kit.form, onBack: back });
+    showScene({ title: "기기 이름", content: form, onBack: back });
     input.focus({ preventScroll: true });
   }
 

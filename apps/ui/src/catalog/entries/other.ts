@@ -2,6 +2,7 @@
 
 import type {
   DailyReportSettingsInput,
+  MailSubscriptionView,
   PeriodReport,
   SyncStatus,
 } from "../../api";
@@ -10,14 +11,86 @@ import { createPeriodListPicker } from "../../components/period/PeriodListPicker
 import { createPeriodView } from "../../components/period/PeriodView";
 import { createGoalReport } from "../../components/report/GoalReport";
 import { createPeriodReport } from "../../components/report/PeriodReport";
+import {
+  createReflectionEditor,
+  type ReflectionEditorProps,
+} from "../../components/report/ReflectionEditor";
 import { createReportCard } from "../../components/report/ReportCard";
+import {
+  createReportMailBody,
+  createReportMailFrame,
+} from "../../components/report/ReportMailBody";
 import { createReportSettingsForm } from "../../components/report/ReportSettingsForm";
+import {
+  localZone,
+  type ReportMailData,
+} from "../../components/report/reportMailData";
 import { createSyncStatusChip } from "../../components/sync/SyncStatusChip";
 import { periodContaining } from "../../lib/period";
 import type { ReportRange } from "../../lib/report";
 import { NOW, noop, REPORT_GOAL, REPORT_SETTINGS, TODAY } from "../fixtures";
 import { row, sized, text } from "../parts";
 import type { CatalogEntry } from "../types";
+
+/** 받아 둔 서버의 보고서 메일 구독 한 줄(이 PC의 시간대 — 다른 시간대면 문장에 시간대가 붙는다). */
+function mailRow(fields: Partial<MailSubscriptionView>): MailSubscriptionView {
+  return {
+    frequency: "weekly",
+    weekday: 0,
+    day_of_month: null,
+    send_time: "08:00",
+    goal_id: 1,
+    goal_name: "공부",
+    timezone: localZone(),
+    status: "active",
+    ended_reason: null,
+    updated_at: "2026-12-01T00:00:00Z",
+    ...fields,
+  };
+}
+
+/** 보고서 메일 구역의 내용. 고를 목표는 하나(공부), 단추는 아무것도 하지 않는다. */
+function reportMailBody(
+  mail: ReportMailData["mail"],
+  options: Partial<Omit<ReportMailData, "mail">> & { notice?: string } = {},
+): HTMLElement {
+  const box = createReportMailFrame();
+  box.append(
+    ...createReportMailBody(
+      {
+        mail,
+        goals: options.goals ?? [{ id: 1, name: "공부" }],
+        legacy: options.legacy ?? new Map(),
+        legacyFailed: options.legacyFailed ?? new Set(),
+      },
+      options.notice ?? "",
+      {
+        onRetry: noop,
+        onOpenForm: noop,
+        onToggle: noop,
+        onStop: noop,
+        onTest: noop,
+      },
+    ),
+  );
+  return sized("32rem", box);
+}
+
+/** 로그인한 계정의 구독 상태. */
+function signedIn(
+  subscription: MailSubscriptionView | null,
+  dailyAvailable = true,
+): ReportMailData["mail"] {
+  return {
+    ok: true,
+    state: {
+      subscription,
+      daily_available: dailyAvailable,
+      email: "user@example.com",
+      session: "s",
+    },
+  };
+}
 
 /** 이번 주(어제까지) 구간 — 12월 7일(월)~8일(화). */
 const THIS_WEEK: ReportRange = {
@@ -158,7 +231,131 @@ const REPORT_DAY = {
   },
 };
 
+/** 회고 편집기: 저장 줄 대신 가짜를 넣는다. 저장은 답하지 않는다(저장 중에 머문다). failure가 있으면 "화면을 떠난 뒤 실패한 글"로 되살린다. */
+function reflectionEditor(
+  day: string,
+  initial: string | null,
+  failure?: { text: string; error: unknown },
+) {
+  const saves: ReflectionEditorProps["saves"] = {
+    save: () => new Promise(noop),
+    settled: async () => {},
+    takeFailure: () => failure,
+  };
+  // 날짜가 입력 칸의 id가 된다 — 모음 화면에 여럿 놓이니 모습마다 다른 날을 준다.
+  return createReflectionEditor({ day, initial, saves }).element;
+}
+
 export const REPORT_ENTRIES: CatalogEntry[] = [
+  {
+    id: "report-mail-body",
+    title: "보고서 설정의 보고서 메일 (ReportMailBody)",
+    states: [
+      {
+        name: "받는 중 · 시험 메일 결과",
+        render: () =>
+          reportMailBody(signedIn(mailRow({})), {
+            notice: "user@example.com로 시험 메일을 보냈어요.",
+          }),
+      },
+      {
+        name: "꺼 둠",
+        render: () => reportMailBody(signedIn(mailRow({ status: "paused" }))),
+      },
+      {
+        name: "다른 PC의 목표 — 이 PC에 고를 목표가 없음",
+        render: () =>
+          reportMailBody(
+            signedIn(
+              mailRow({
+                goal_id: 9,
+                goal_name: null,
+                frequency: "daily",
+                weekday: null,
+              }),
+            ),
+            { goals: [] },
+          ),
+      },
+      {
+        name: "신청 없음 · 옛 일정 · 매일 자리 참",
+        render: () =>
+          reportMailBody(signedIn(null, false), {
+            legacy: new Map([
+              [
+                1,
+                {
+                  goal_id: 1,
+                  enabled: true,
+                  frequency: "weekly",
+                  weekday: 0,
+                  day_of_month: null,
+                  send_time: "08:00",
+                  created_at: "2026-11-01T00:00:00Z",
+                  updated_at: "2026-11-01T00:00:00Z",
+                },
+              ],
+            ]),
+            legacyFailed: new Set([2]),
+          }),
+      },
+      {
+        name: "끝난 구독(목표를 지움)",
+        render: () =>
+          reportMailBody(
+            signedIn(
+              mailRow({ status: "ended", ended_reason: "goal_deleted" }),
+            ),
+          ),
+      },
+      {
+        name: "로그인하지 않음",
+        render: () =>
+          reportMailBody({ ok: false, signedOut: true, message: "" }),
+      },
+      {
+        name: "서버에 닿지 못함",
+        render: () =>
+          reportMailBody({
+            ok: false,
+            signedOut: false,
+            message: "서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+          }),
+      },
+    ],
+  },
+  {
+    id: "reflection-editor",
+    title: "보고서의 회고 (ReflectionEditor)",
+    states: [
+      {
+        name: "적어 둔 회고",
+        render: () =>
+          sized(
+            "32rem",
+            reflectionEditor(
+              "2026-12-07",
+              "오전에 집중이 잘 됐다. 오후에는 회의가 길어 목표를 못 채웠다.",
+            ),
+          ),
+      },
+      {
+        name: "비어 있음",
+        render: () => sized("32rem", reflectionEditor("2026-12-06", null)),
+      },
+      {
+        name: "떠난 뒤 저장에 실패한 글",
+        render: () =>
+          sized(
+            "32rem",
+            reflectionEditor("2026-12-05", null, {
+              text: "화면을 떠나며 맡긴 글",
+              error: new Error("hub 꺼짐"),
+            }),
+          ),
+      },
+    ],
+  },
   {
     id: "report-card",
     title: "보고서 카드 (ReportCard)",

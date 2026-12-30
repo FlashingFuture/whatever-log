@@ -8,6 +8,7 @@ import {
   createProcessIcon,
   createSiteIcon,
 } from "../../components/usage/ProcessIcon";
+import { createProcessSummary } from "../../components/usage/ProcessSummary";
 import {
   createSiteUsageList,
   createSiteUsageLoading,
@@ -20,10 +21,7 @@ import {
 } from "../../components/usage/UsageChart";
 import { createUsageLegend } from "../../components/usage/UsageLegend";
 import { createUsageRow } from "../../components/usage/UsageRow";
-import {
-  createProcessSummary,
-  createUsageSummary,
-} from "../../components/usage/UsageSummary";
+import { createUsageSummary } from "../../components/usage/UsageSummary";
 import { goalProcessRows, goalTargets } from "../../lib/goalOverview";
 import {
   DAY_BUCKETS,
@@ -212,7 +210,7 @@ export const USAGE_ENTRIES: CatalogEntry[] = [
   },
   {
     id: "usage-summary",
-    title: "요약 (UsageSummary)",
+    title: "요약 (UsageSummary · ProcessSummary)",
     states: [
       {
         name: "목표 전체",

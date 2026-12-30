@@ -61,14 +61,15 @@
   white-space: nowrap;
 }
 
-/* pulse: 화살표와 이웃 글자가 천천히 진해졌다 옅어진다. 단추에 마우스를 올리거나 포커스가 있는 동안에는 애니메이션을 **걷어 내** 또렷하게 보이고(멈추기만 하면 애니메이션의
-   opacity가 일반 선언보다 우선해 옅은 구간에서 흐린 채 굳는다), 벗어나면 다시 시작한다. 움직임 줄이기 설정이면 움직이지 않는다. */
+/* pulse: 화살표와 이웃 글자가 천천히 진해졌다 옅어진다. 투명도가 아니라 글자색을 연한 글자색과 본문 글자색 사이에서 바꾼다 — 가장 옅을 때도
+   연한 글자색의 대비를 지킨다(투명도로 옅게 하면 대비가 모자란다 — 되풀이하는 애니메이션의 투명도는 tests/styles가 막는다). 단추에 마우스를 올리거나 포커스가 있는 동안에는 애니메이션을 걷어 내
+   본래 색으로 또렷하게 보이고, 벗어나면 다시 시작한다. 움직임 줄이기 설정이면 움직이지 않는다. */
 @keyframes breathe {
   from {
-    opacity: 0.3;
+    color: var(--color-text-muted);
   }
   to {
-    opacity: 1;
+    color: var(--color-text);
   }
 }
 .pulse .symbol,
@@ -80,15 +81,10 @@
 .pulse button:focus-visible .symbol,
 .pulse button:focus-visible .hint {
   animation: none;
-  opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse .symbol,
   .pulse .hint {
     animation: none;
-  }
-  /* 멈춘 글자는 옅게 하지 않는다 — 이미 연한 글자색이라, 더 옅으면 대비가 모자란다. */
-  .pulse .hint {
-    opacity: 1;
   }
 }

@@ -1,15 +1,18 @@
 import type { Goal } from "../../api";
 import {
-  decodeTarget,
-  encodeTarget,
   type LinkTarget,
   type ProcessSplit,
   processKey,
   type SiteRef,
   targetKey,
 } from "../../lib/processPick";
-import { createIcon } from "../common/Icon";
 import styles from "./GoalProcesses.module.css";
+import { readScroll, restoreScroll, scrollParent } from "./panelScroll";
+import {
+  createTakenList,
+  createTargetItem,
+  createTargetPanel,
+} from "./TargetList";
 
 export interface GoalProcessesProps {
   goal: Goal;
@@ -20,57 +23,6 @@ export interface GoalProcessesProps {
   busy: boolean;
   /** 대상(프로세스 또는 브라우저의 사이트)을 이 목표에 연결(true)하거나 해제(false)한다. */
   onMove: (target: LinkTarget, link: boolean) => void;
-}
-
-const DRAG_TYPE = "application/x-whatever-target";
-
-/** 다시 그리기 전후로 이어 줄 스크롤 위치: 모달 본문과 각 칸(목록)의 것. */
-export interface ScrollState {
-  outer: number;
-  lists: Record<string, number>;
-}
-
-/** outer(스크롤되는 바깥 영역)와 그 안의 칸들의 스크롤 위치를 읽는다. */
-export function readScroll(outer: HTMLElement): ScrollState {
-  const lists: Record<string, number> = {};
-  for (const section of outer.querySelectorAll<HTMLElement>(
-    "section[aria-label]",
-  )) {
-    const list = section.querySelector<HTMLElement>("ul");
-    if (list) {
-      lists[section.getAttribute("aria-label") ?? ""] = list.scrollTop;
-    }
-  }
-  return { outer: outer.scrollTop, lists };
-}
-
-/** readScroll로 읽어 둔 위치를 새로 그린 outer에 되돌린다(칸은 이름으로 짝을 맞춘다). */
-export function restoreScroll(outer: HTMLElement, state: ScrollState): void {
-  outer.scrollTop = state.outer;
-  for (const section of outer.querySelectorAll<HTMLElement>(
-    "section[aria-label]",
-  )) {
-    const top = state.lists[section.getAttribute("aria-label") ?? ""];
-    const list = section.querySelector<HTMLElement>("ul");
-    if (list && top !== undefined) {
-      list.scrollTop = top;
-    }
-  }
-}
-
-/** 이 요소를 스크롤시키는 가장 가까운 조상(없으면 문서). */
-function scrollParent(element: HTMLElement): HTMLElement {
-  for (
-    let parent = element.parentElement;
-    parent;
-    parent = parent.parentElement
-  ) {
-    const overflowY = getComputedStyle(parent).overflowY;
-    if (overflowY === "auto" || overflowY === "scroll") {
-      return parent;
-    }
-  }
-  return document.documentElement;
 }
 
 // 사이트 목록을 펼쳐 둔 브라우저(키). 한 번 옮길 때마다 화면이 다시 그려지므로, 펼친 상태는 여기서 이어 준다.
@@ -92,52 +44,8 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     expandedBrowsers.add(processKey(props.focusTarget.site.browser));
   }
 
-  function itemButton(
-    target: LinkTarget,
-    link: boolean,
-  ): { li: HTMLLIElement; button: HTMLButtonElement } {
-    const li = document.createElement("li");
-    li.className = styles.item;
-    li.draggable = !props.busy;
-    li.addEventListener("dragstart", (event) => {
-      event.dataTransfer?.setData(DRAG_TYPE, encodeTarget(target));
-      if (event.dataTransfer) {
-        event.dataTransfer.effectAllowed = "move";
-      }
-    });
-
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = styles.itemButton;
-    button.disabled = props.busy;
-    button.dataset.key = targetKey(target);
-    const action = link ? "연결" : "연결 해제";
-    const name = document.createElement("span");
-    name.className = styles.itemName;
-    if (target.kind === "process") {
-      button.setAttribute("aria-label", `${target.process} ${action}`);
-      name.title = target.process;
-      name.textContent = target.process; // OS에서 온 값이라 textContent로만 넣는다
-      button.append(name);
-    } else {
-      // 이름은 보이는 글(도메인·브라우저)을 그대로 품는다 — 음성 입력은 보이는 글을 말해 누른다.
-      button.setAttribute(
-        "aria-label",
-        `${target.site.domain} ${target.site.browser} ${action}`,
-      );
-      name.title = `${target.site.domain} · ${target.site.browser}`;
-      name.textContent = target.site.domain;
-      const tag = document.createElement("span");
-      tag.className = styles.browserTag;
-      tag.textContent = target.site.browser;
-      button.append(name, " ", tag); // 공백은 flex라 그려지지 않고, 글로 읽을 때 두 이름이 붙지 않게 한다
-    }
-    button.append(createIcon(link ? "plus" : "close", 14));
-    button.addEventListener("click", () => props.onMove(target, link));
-    li.append(button);
-    return { li, button };
-  }
-
+  const itemButton = (target: LinkTarget, link: boolean) =>
+    createTargetItem(target, link, props);
   const processItem = (process: string, link: boolean): HTMLLIElement =>
     itemButton({ kind: "process", process }, link).li;
   const siteItem = (site: SiteRef, link: boolean): HTMLLIElement =>
@@ -158,6 +66,7 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     return isHere(target, true) || isHere(target, false);
   }
 
+  /** 칸 하나. acceptLink: 이 칸에 놓으면 연결(왼쪽)인가 해제(오른쪽)인가 — 반대쪽에 있던 것만 받는다. */
   function panel(
     title: string,
     hint: string,
@@ -165,55 +74,15 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     emptyText: string,
     acceptLink: boolean,
   ): HTMLElement {
-    const section = document.createElement("section");
-    section.className = styles.panel;
-    section.setAttribute("aria-label", title);
-
-    const heading = document.createElement("h3");
-    heading.className = styles.heading;
-    const count = items.filter((item) => item.dataset.counted !== "no").length;
-    heading.textContent = `${title} (${count})`;
-    const hintElement = document.createElement("p");
-    hintElement.className = styles.hint;
-    hintElement.textContent = hint;
-
-    const list = document.createElement("ul");
-    list.className = styles.list;
-    if (items.length === 0) {
-      const empty = document.createElement("li");
-      empty.className = styles.empty;
-      empty.textContent = emptyText;
-      list.append(empty);
-    } else {
-      list.append(...items);
-    }
-
-    // 놓는 자리. 이 칸에 속한 항목을 같은 칸에 놓는 건 무시하고, 반대쪽 항목만 받는다.
-    list.addEventListener("dragover", (event) => {
-      if (event.dataTransfer?.types.includes(DRAG_TYPE) && !props.busy) {
-        event.preventDefault();
-        section.setAttribute("data-over", "true");
-      }
+    return createTargetPanel({
+      title,
+      hint,
+      items,
+      emptyText,
+      busy: props.busy,
+      accepts: (target) => !isHere(target, acceptLink) && isKnown(target),
+      onDrop: (target) => props.onMove(target, acceptLink),
     });
-    list.addEventListener("dragleave", (event) => {
-      if (!list.contains(event.relatedTarget as Node | null)) {
-        section.removeAttribute("data-over");
-      }
-    });
-    list.addEventListener("drop", (event) => {
-      event.preventDefault();
-      section.removeAttribute("data-over");
-      const target = decodeTarget(event.dataTransfer?.getData(DRAG_TYPE) ?? "");
-      if (!target || props.busy) {
-        return;
-      }
-      if (!isHere(target, acceptLink) && isKnown(target)) {
-        props.onMove(target, acceptLink);
-      }
-    });
-
-    section.append(heading, hintElement, list);
-    return section;
   }
 
   // --- 왼쪽: 연결된 것(프로세스 → 사이트) ---
@@ -308,7 +177,10 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
     const note = document.createElement("span");
     note.className = styles.browserTag;
     note.textContent = "사이트 연결됨";
-    button.querySelector("svg")?.replaceWith(note);
+    // 공백은 flex라 그려지지 않고, 글로 읽을 때 두 말이 붙지 않게 한다(사이트 줄과 같다).
+    button.querySelector("svg")?.replaceWith(" ", note);
+    // 이름이 보이는 글("chrome.exe 사이트 연결됨")을 그대로 품게 한다 — 음성 입력은 보이는 글을 말해 고른다(누를 수는 없지만 왜 그런지 읽힌다).
+    button.setAttribute("aria-label", `${process} 사이트 연결됨`);
     availableItems.push(
       ...withSites(process, li, sitesByBrowser.get(processKey(process)) ?? []),
     );
@@ -323,42 +195,9 @@ export function createGoalProcesses(props: GoalProcessesProps): HTMLElement {
 
   root.append(linked, available);
 
-  const others = [
-    ...split.takenByOthers.map(({ process, goalName }) => ({
-      label: process,
-      title: process,
-      goalName,
-    })),
-    ...split.takenSitesByOthers.map(({ site, goalName }) => ({
-      label: site.domain,
-      title: `${site.domain} · ${site.browser}`,
-      goalName,
-    })),
-  ];
-  if (others.length > 0) {
-    const section = document.createElement("section");
-    section.className = styles.others;
-    section.setAttribute("aria-label", "다른 목표에 연결된 프로세스");
-    const heading = document.createElement("h3");
-    heading.className = styles.heading;
-    heading.textContent = "다른 목표에 연결됨";
-    const list = document.createElement("ul");
-    list.className = styles.othersList;
-    for (const { label, title, goalName } of others) {
-      const li = document.createElement("li");
-      li.className = styles.otherItem;
-      const name = document.createElement("span");
-      name.className = styles.itemName;
-      name.textContent = label;
-      name.title = title;
-      const owner = document.createElement("span");
-      owner.className = styles.owner;
-      owner.textContent = `→ ${goalName}`;
-      li.append(name, owner);
-      list.append(li);
-    }
-    section.append(heading, list);
-    root.append(section);
+  const taken = createTakenList(split);
+  if (taken !== null) {
+    root.append(taken);
   }
 
   const focus = props.focusTarget;

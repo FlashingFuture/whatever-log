@@ -89,6 +89,8 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
   `packages/hubapi`의 모양에서 만든다(`uv run python -m hubapi --write`, Biome 대상에서 뺐다 — 시험이 만든 것과 같은지 본다).
 - `state`: 여러 곳이 같이 보는 상태(로그인·목표 목록·회고 저장 줄 — 위 "상태 전략"). `api`·`lib`만 가져온다.
 - `components`: 재사용 조각(어느 화면인지 모른다). 그리기와 입력만 하고, 누른 것은 콜백으로 알린다. `common/`은 "사용 현황"도 모르는 범용 조각.
+  hub에 묻고 장면을 바꾸는 구역·창(보고서 메일, 동기화·기기 창 등)도 같은 방식으로 나눈다 — 불러오기·장면·동작은 그 구역·창이, 그리기는 옆 컴포넌트(`ReportMailBody`, `SyncBoard`, `DeviceList`처럼)가,
+  그 구역만 쓰는 자료 받기는 옆 모듈(`reportMailData`)이 맡는다.
 - `pages`: 화면은 **조립**만 한다 — 고른 것·주소·조각 사이의 연결을 들고, 그리기는 컴포넌트, 그 화면만 쓰는 자료 받기는 화면 옆의 모듈(`goalsPageData`처럼),
   판단은 `lib`에 둔다(1.0.0 #8 c — 목표 화면이 이렇게 나뉘었다: 위쪽 `GoalHead`, 현황 `GoalOverview`).
 - `catalog`: 개발용 컴포넌트 모음의 진입점(아래 "컴포넌트 모음 화면"). `components`·`lib`·`api`(타입)만 가져오고, 앱 진입점(`main.ts`)과는 따로다.
@@ -169,7 +171,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 
 - 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/catalog.html`로 연다. `vite build`는 `index.html`만 묶으므로 릴리스 빌드에는 들어가지 않는다.
 - 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 있다.
-- 새 컴포넌트는 모음에 모습을 더한다. hub를 부르는 컴포넌트는 부를 함수를 옵션(`api`, 동기화 칩은 `fetchStatus`, )으로 받고 지정하지 않으면 `api/`의 것을 쓴다 — 모음 화면은 가짜 함수를 넣어 그린다. 목표 목록을 쓰는 컴포넌트는 목표 저장소(`goals`)를 꼭 받는다(기본값이 없다 — 앱은 `main.ts`의 저장소를, 모음은 가짜 api로 만든 저장소를 넣는다). 그래도 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
+- 새 컴포넌트는 모음에 모습을 더한다. hub를 부르는 컴포넌트는 부를 함수를 옵션(`api`, 동기화 칩은 `fetchStatus`)으로 받고 지정하지 않으면 `api/`의 것을 쓴다 — 모음 화면은 가짜 함수를 넣어 그린다. 목표 목록을 쓰는 컴포넌트는 목표 저장소(`goals`)를 꼭 받는다(기본값이 없다 — 앱은 `main.ts`의 저장소를, 모음은 가짜 api로 만든 저장소를 넣는다). 회고 편집도 같은 까닭으로 저장 대기열(`saves`)을 꼭 받는다. 그래도 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
 - 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다. 눌러서 여는 창(`dialogs` 항목의 여는 단추를 화면에서 찾는다)은 하나씩 열어 찍고 연 창에 axe를 돌린다.
   픽셀 색 허용 차이는 0.02(`playwright.config.ts`) — 흐린 글자·테두리 색을 한 단계만 바꿔도 잡는다.
 
@@ -192,16 +194,15 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
     `linux/`에 넣는다(예: `button-actual.png` → `e2e/__screenshots__/linux/button.png`).
 - 화면 시험은 실패하면 한 번 더 돌린다(`retries: 1` — 컴퓨터가 잠깐 느려 한 번 실패한 것은 검사를 멈추지 않는다). 다시 돌려 통과한 시험은 끝에 "흔들린 시험"으로 따로 알리고,
   실패한 시도의 trace는 다음 실행이 지우지 않는 `test-failures/<실행 시각>/`에 남긴다(최근 10번, `e2e/reporters/keepFailures.ts`). 같은 시험이 자주 흔들리면 타이밍 문제이니 고친다.
-- 홈·목표 화면·보고서의 상태별 스크린샷(목표 없음·알림·hub 꺼짐)은 `test-results/screens/`에 남긴다(견주지는 않는다 — 개편 전후를 사람이 볼 때 쓴다). CI는 `ui-e2e`로 올린다.
+- 홈·목표 화면·보고서의 상태별 스크린샷(목표 없음·알림·hub 꺼짐)은 `test-results/screens/`에 남긴다(견주지는 않는다 — 화면을 바꾼 전후를 사람이 볼 때 쓴다). CI는 `ui-e2e`로 올린다.
 - 홈(`e2e/home.spec.ts` — 오늘 카드·손볼 것·어제 보고서·많이 쓴 프로세스·갱신), 목표 화면 목표 전체의 갱신·모달·빈 상태(`e2e/goals.spec.ts`),
   목표 화면(목표 하나·보고서 자리 — 일·주·월)·프로세스 상세(`e2e/detail.spec.ts`), 메뉴와 계정 관리의 계정 일(`e2e/account.spec.ts` — 로그인·취소·로그인 직후 동기화 선택·목표 동기화·계정 관리·계정 삭제·로그아웃),
   기기 관리(`e2e/devices.spec.ts` — 알아보기·이름·지우기·다시 시도),
   탭과 메뉴의 보고서(`e2e/report.spec.ts`), 목표 설정(`e2e/goalSettings.spec.ts`), 보고서 설정(`e2e/reportSettings.spec.ts` — 하루 보고서 알림 저장, 보고서 메일 신청·옮기기·끄기·그만 받기)은
   모양이 아니라 하는 일과 hub에 보내는 요청을 본다. 실행 단추(▶)는 실행 가능 목록이 0.3초보다 늦으면 다음 갱신에 생기므로(지켜야 할 화면 동작 10) `expectLaunchButton`으로
   갱신을 앞당겨 기다린다(여럿을 함께 돌리면 늦을 수 있다). 가짜 hub의 로그인은 시작하면 기다림(pending)이 되고, 시험이 로그인됨을 켜서 "브라우저에서 마쳤다"를 흉내 낸다.
-- 새 "지켜야 할 화면 동작"을 정하면 시험도 더한다. 화면 개편(1.0.0)은 이 시험을 통과해야 한다.
+- 새 "지켜야 할 화면 동작"을 정하면 시험도 더한다. 화면을 크게 바꿀 때도 이 시험을 통과해야 한다.
 
 ## 주요 이슈
 
-- 화면 개편이 예정돼 있다(1.0.0). 위 "지켜야 할 화면 동작"은 개편 뒤에도 그대로 지킨다.
 - WebView2는 `--disable-gpu`로 띄운다(메모리). 애니메이션·차트가 많아지면 CPU 사용을 다시 잰다([install-and-run.md](install-and-run.md)).

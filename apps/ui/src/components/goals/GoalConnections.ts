@@ -17,18 +17,26 @@ import type { GoalsStore } from "../../state/goalsStore";
 import { createStatusView } from "../common/StatusView";
 import { createParagraph } from "../common/Text";
 import styles from "./GoalConnections.module.css";
-import {
-  createGoalProcesses,
-  readScroll,
-  restoreScroll,
-  type ScrollState,
-} from "./GoalProcesses";
+import { createGoalProcesses } from "./GoalProcesses";
+import { readScroll, restoreScroll, type ScrollState } from "./panelScroll";
 
 export interface GoalConnectionsProps {
   goalId: number;
   /** 목표 목록. 연결 저장은 여기를 거친다 — 목표 수정 폼의 저장과 한 줄에 서고(겹쳐 보내 서로의 값을 되돌리지 않게), 바뀐 것은 저장소가 화면에 알린다. */
   goals: GoalsStore;
+  /** 기록된 대상 목록을 받는 함수들. 모음 화면·시험은 가짜를 넣는다(기본값은 api). */
+  api?: GoalConnectionsApi;
 }
+
+export interface GoalConnectionsApi {
+  fetchTrackedProcesses: typeof fetchTrackedProcesses;
+  fetchTrackedSites: typeof fetchTrackedSites;
+}
+
+const DEFAULT_API: GoalConnectionsApi = {
+  fetchTrackedProcesses,
+  fetchTrackedSites,
+};
 
 export interface GoalConnections {
   element: HTMLElement;
@@ -42,6 +50,7 @@ export interface GoalConnections {
 export function createGoalConnections(
   props: GoalConnectionsProps,
 ): GoalConnections {
+  const api = props.api ?? DEFAULT_API;
   const element = document.createElement("div");
   element.className = styles.root;
   // 늦게 온 응답이 나중 화면을 덮지 않게 하는 순번. 해제하면 올려서 끝난 요청이 아무것도 그리지 않게 한다.
@@ -65,9 +74,9 @@ export function createGoalConnections(
     try {
       [goals, tracked, trackedSites] = await Promise.all([
         props.goals.load(),
-        fetchTrackedProcesses(),
+        api.fetchTrackedProcesses(),
         // 사이트 목록을 못 불러와도(옛 hub 등) 프로세스 연결은 할 수 있게 한다.
-        fetchTrackedSites().catch(() => []),
+        api.fetchTrackedSites().catch(() => []),
       ]);
     } catch (error) {
       if (id === load) {
