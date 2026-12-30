@@ -10,11 +10,7 @@ from hubapi import shapes
 from common.updates import UpdateSettingsFailed
 
 from hub.external_links import LINK_FAILED, LINK_OPENED, LINKS
-from hub.goals_service import (
-    BadRequest,
-    check_write_origin,
-    read_json_object,
-)
+from hub.request_checks import BadRequest, check_write_origin, read_json_object
 from hub.http_base import HandlerBase, Route, exact
 from hub.ui_files import page_url
 

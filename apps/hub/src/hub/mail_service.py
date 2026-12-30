@@ -6,7 +6,7 @@ from typing import Any
 
 from common import api_error
 
-from hub.goals_service import BadRequest
+from hub.request_checks import BadRequest
 
 FREQUENCIES = ("daily", "weekly", "monthly")
 _FIELDS = {"goal_id", "frequency", "weekday", "day_of_month", "send_time", "timezone", "replace", "email", "session"}

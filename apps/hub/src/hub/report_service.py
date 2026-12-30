@@ -12,7 +12,7 @@ from goals import REPORT_LOOKBACK_DAYS, DailyReport, ReportGoal, ReportSettings
 from reports import MAX_PERIOD_DAYS, PeriodGoal, PeriodReport
 
 from common import api_error
-from hub.goals_service import BadRequest
+from hub.request_checks import BadRequest
 
 # 그날의 보고서가 어떤 상태인가
 REPORT_READY = "ready"  # 있다(이번 요청에서 썼을 수도 있다)
