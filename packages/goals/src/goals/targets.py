@@ -25,12 +25,15 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
 
     기록하지 않은 날은 마지막으로 목표를 바꾼 뒤의 날이다 — 그 뒤로 바뀐 적이 없으니 지금 설정이 곧 그날의 설정이다(GoalStore의 하루 스냅샷).
 
+    연결의 하루 분도 그날의 것이다(goals.tasks의 연결 줄이 지난 날을 그날의 값으로 판단한다).
+
     기간도 그날의 것이다: 기록은 그날 기간 안이던 목표만 담으므로, 기록한 날을 **지금 기간으로 다시 거르지 않는다** — 시작일을 오늘 이후로 옮겨도
     지난 날의 목표량은 그대로다(시작일을 오늘 이후로만 정하게 한 것과 같은 원칙). 기록하지 않은 날만 지금 목표의 요일·기간으로 정한다.
     지금 없는(지운) 목표의 스냅샷은 그대로 둔다.
     """
     if store.snapshot_recorded(day):
         snapshots = store.snapshots(day)
+        minutes = store.day_link_minutes(day) or {}
         return [
             Goal(
                 id=snap.goal_id,
@@ -41,6 +44,7 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
                 created_at="",
                 updated_at="",
                 sites=snap.sites,
+                link_minutes=minutes.get(snap.goal_id, ()),
             )
             for snap in snapshots
         ]

@@ -61,6 +61,8 @@ class GoalSpec:
     # 기간(없으면 둘 다 None). 정하면 둘 다 있고 시작 ≤ 종료다.
     start_date: date | None = None
     end_date: date | None = None
+    # 연결의 하루 분: (종류, 비교 키, 분) — 정한 연결만. 비교 키는 processes·sites의 키와 같다.
+    link_minutes: tuple[tuple[str, str, int], ...] = ()
 
 
 def _utf16_units(text: str) -> int:
@@ -99,21 +101,29 @@ def _has_control_character(text: str) -> bool:
     return any(unicodedata.category(char).startswith("C") for char in text)
 
 
+def check_text(value: Any, errors: list[FieldError], *, field: str, label: str, max_chars: int) -> str | None:
+    """사람이 적는 한 줄 글(목표 이름·할 일 제목)을 검사해 통과하면 NFC로 정규화한 글, 아니면 errors에 한 건을 더하고 None.
+
+    목표 이름과 할 일 제목이 같은 규칙(제어 문자·앞뒤 공백 금지, 1~max_chars자)을 쓰도록 한곳에 둔다.
+    """
+    if not isinstance(value, str):
+        errors.append(FieldError(field, "type", f"{label}은 문자열이어야 해요."))
+        return None
+    text = unicodedata.normalize("NFC", value)
+    if _has_control_character(text):
+        errors.append(FieldError(field, "invalid_characters", f"{label}에 줄바꿈·탭 같은 제어 문자를 쓸 수 없어요."))
+    elif text != text.strip():
+        errors.append(FieldError(field, "whitespace_edges", f"{label}의 앞뒤에 공백이 있으면 안 돼요."))
+    elif not 1 <= len(text) <= max_chars:
+        errors.append(FieldError(field, "length", f"{label}은 1~{max_chars}자여야 해요."))
+    else:
+        return text
+    return None
+
+
 def _check_name(value: Any, errors: list[FieldError]) -> str | None:
     """이름 칸을 검사해 통과하면 정규화된 이름, 아니면 errors에 한 건을 더하고 None."""
-    if not isinstance(value, str):
-        errors.append(FieldError("name", "type", "이름은 문자열이어야 해요."))
-        return None
-    name = unicodedata.normalize("NFC", value)
-    if _has_control_character(name):
-        errors.append(FieldError("name", "invalid_characters", "이름에 줄바꿈·탭 같은 제어 문자를 쓸 수 없어요."))
-    elif name != name.strip():
-        errors.append(FieldError("name", "whitespace_edges", "이름의 앞뒤에 공백이 있으면 안 돼요."))
-    elif not 1 <= len(name) <= NAME_MAX_CHARS:
-        errors.append(FieldError("name", "length", f"이름은 1~{NAME_MAX_CHARS}자여야 해요."))
-    else:
-        return name
-    return None
+    return check_text(value, errors, field="name", label="이름", max_chars=NAME_MAX_CHARS)
 
 
 def _check_target_minutes(value: Any, errors: list[FieldError]) -> int | None:
@@ -160,8 +170,8 @@ MIN_PERIOD_YEAR = 2000
 MAX_PERIOD_YEAR = 2100
 
 
-def _check_date(field: str, label: str, value: Any, errors: list[FieldError]) -> date | None:
-    """날짜 칸(`YYYY-MM-DD`)을 검사해 통과하면 date, 아니면 errors에 한 건을 더하고 None."""
+def check_date(field: str, label: str, value: Any, errors: list[FieldError]) -> date | None:
+    """날짜 칸(`YYYY-MM-DD`)을 검사해 통과하면 date, 아니면 errors에 한 건을 더하고 None. 목표 기간과 할 일의 날짜가 같은 모양을 받는다."""
     if not isinstance(value, str):
         errors.append(FieldError(field, "type", f"{label}은 `YYYY-MM-DD` 문자열이어야 해요."))
         return None
@@ -200,8 +210,8 @@ def check_period(
         missing, label = ("start_date", "시작일") if start_date is None else ("end_date", "종료일")
         errors.append(FieldError(missing, "incomplete", f"기간을 정하려면 시작일과 종료일을 모두 정해야 해요({label}이 비어 있어요)."))
         return None, None
-    start = _check_date("start_date", "시작일", start_date, errors)
-    end = _check_date("end_date", "종료일", end_date, errors)
+    start = check_date("start_date", "시작일", start_date, errors)
+    end = check_date("end_date", "종료일", end_date, errors)
     if start is None or end is None:
         return None, None
     if start > end:
@@ -401,6 +411,67 @@ def usable_keys(
     return key, pairs
 
 
+LINK_KINDS = ("process", "site")
+_LINK_MINUTES_FIELDS = frozenset({"kind", "name", "minutes"})
+
+
+def link_name_key(kind: str, name: str) -> str:
+    """연결 하나(종류, 이름)의 비교 키. 사이트의 이름은 저장 모양 `브라우저/도메인`이다 — 연결 줄의 체크와 하루 분이 같은 키로 연결을 찾는다."""
+    if kind == "site":
+        browser, _, domain = name.partition("/")
+        return site_key(browser, domain)
+    return process_key(name)
+
+
+def _check_link_minutes(
+    value: Any,
+    processes: tuple[tuple[str, str], ...] | None,
+    sites: tuple[tuple[SiteTarget, str], ...] | None,
+    errors: list[FieldError],
+) -> tuple[tuple[str, str, int], ...] | None:
+    """연결의 하루 분 칸을 검사한다. 항목은 `{kind, name, minutes}`이고 name은 같은 입력에서 연결하는 프로세스 이름이나 사이트의 `브라우저/도메인`이다.
+
+    정한 연결은 그날 그 대상의 시간이 minutes분이 되면 저절로 완료된다(goals.tasks). 연결하지 않는 대상의 분을 받으면 조용히 버리지 않고 오류로 알린다.
+    연결 칸이 틀려 대상을 알 수 없으면(processes·sites가 None) 대상 확인은 건너뛴다 — 그 오류가 먼저 보인다.
+    """
+    if not isinstance(value, (list, tuple)):
+        errors.append(FieldError("link_minutes", "type", "연결의 하루 분은 목록이어야 해요."))
+        return None
+    linked: set[tuple[str, str]] | None = None
+    if processes is not None and sites is not None:
+        linked = {("process", key) for _, key in processes} | {("site", key) for _, key in sites}
+    problems_before = len(errors)
+    parsed: list[tuple[str, str, int]] = []
+    seen: set[tuple[str, str]] = set()
+    for index, item in enumerate(value):
+        field = f"link_minutes[{index}]"
+        if not isinstance(item, dict) or set(item) != _LINK_MINUTES_FIELDS:
+            errors.append(FieldError(field, "type", "하루 분은 `kind`·`name`·`minutes` 세 칸을 가진 객체여야 해요."))
+            continue
+        kind, name, minutes = item["kind"], item["name"], item["minutes"]
+        if kind not in LINK_KINDS or not isinstance(name, str):
+            errors.append(FieldError(field, "type", "`kind`는 `process`나 `site`, `name`은 문자열이어야 해요."))
+            continue
+        if not _is_plain_int(minutes):
+            errors.append(FieldError(field, "type", "하루 분은 정수(분)여야 해요."))
+            continue
+        if not MIN_TARGET_MINUTES <= minutes <= MAX_TARGET_MINUTES:
+            errors.append(FieldError(field, "range", f"하루 분은 {MIN_TARGET_MINUTES}~{MAX_TARGET_MINUTES}분이어야 해요."))
+            continue
+        key = (kind, link_name_key(kind, name))
+        if key in seen:
+            errors.append(FieldError(field, "duplicate", f"`{name}`의 하루 분이 두 번 들어 있어요."))
+            continue
+        seen.add(key)
+        if linked is not None and key not in linked:
+            errors.append(FieldError(field, "not_linked", f"`{name}`는 이 목표에 연결하지 않은 대상이에요."))
+            continue
+        parsed.append((kind, key[1], minutes))
+    if len(errors) > problems_before:
+        return None
+    return tuple(sorted(parsed))
+
+
 def validate_goal(
     *,
     name: Any,
@@ -415,6 +486,7 @@ def validate_goal(
     end_date: Any = None,
     today: date | None = None,
     current_period: tuple[date | None, date | None] = (None, None),
+    link_minutes: Any = (),
 ) -> GoalSpec:
     """목표 입력을 엄격하게 검증해 GoalSpec으로 돌려준다. 하나라도 어긋나면 GoalValidationError.
 
@@ -431,11 +503,12 @@ def validate_goal(
     process_keys = {process_key(item) for item in processes} if checked_processes is not None else set()
     checked_sites = _check_sites(sites, process_keys, known_sites, known_browsers, errors)
     checked_start, checked_end = check_period(start_date, end_date, errors, today=today, current=current_period)
+    checked_minutes = _check_link_minutes(link_minutes, checked_processes, checked_sites, errors)
     if errors:
         raise GoalValidationError(errors)
     assert checked_name is not None and minutes is not None
     assert checked_weekdays is not None and checked_processes is not None
-    assert checked_sites is not None
+    assert checked_sites is not None and checked_minutes is not None
     return GoalSpec(
         name=checked_name,
         name_key=name_key(checked_name),
@@ -445,4 +518,5 @@ def validate_goal(
         sites=checked_sites,
         start_date=checked_start,
         end_date=checked_end,
+        link_minutes=checked_minutes,
     )

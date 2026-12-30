@@ -1,0 +1,437 @@
+"""목표 할 일(docs/goals.md "할 일"): 연결의 하루 분, 그날 할 일, 연결 줄의 손 체크, 그날의 줄 목록 판단. 모두 임시 폴더의 goals.db로 시험한다."""
+
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from goals import (
+    DONE_AUTO,
+    DONE_MANUAL,
+    MAX_TASKS_PER_DAY,
+    TASK_DAYS_AHEAD,
+    GoalNotFoundError,
+    GoalStore,
+    GoalValidationError,
+    LinkMinutes,
+    StaleRevisionError,
+    TaskNotFoundError,
+    day_items,
+    goals_for_day,
+    task_counts,
+)
+from goals.store import SCHEMA_VERSION
+
+
+class Clock:
+    """시험이 날짜를 넘길 수 있는 시계. 날짜는 이 PC의 시간대로 읽는다(저장소의 "오늘"과 같은 방식)."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    @property
+    def today(self):
+        return self.now.astimezone().date()
+
+    def next_day(self, days: int = 1) -> None:
+        self.now += timedelta(days=days)
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+@pytest.fixture
+def store(tmp_path, clock):
+    with GoalStore(tmp_path / "goals.db", now=clock) as opened:
+        yield opened
+
+
+def _goal(store, name="공부", processes=("Code.exe",), sites=(), link_minutes=(), weekdays=range(7)):
+    return store.create(
+        name=name,
+        daily_target_minutes=60,
+        weekdays=list(weekdays),
+        processes=list(processes),
+        sites=[{"browser": browser, "domain": domain} for browser, domain in sites],
+        link_minutes=list(link_minutes),
+    )
+
+
+def _update(store, goal, **changes):
+    fields = {
+        "name": goal.name,
+        "daily_target_minutes": goal.daily_target_minutes,
+        "weekdays": sorted(goal.weekdays),
+        "processes": list(goal.processes),
+        "sites": [{"browser": site.browser, "domain": site.domain} for site in goal.sites],
+        "link_minutes": [{"kind": item.kind, "name": item.name, "minutes": item.minutes} for item in goal.link_minutes],
+    }
+    return store.update(goal.id, **(fields | changes))
+
+
+def _codes(error: GoalValidationError) -> set[tuple[str, str]]:
+    return {(item.field, item.code) for item in error.errors}
+
+
+# --- 연결의 하루 분 ---
+
+
+def test_link_minutes_are_saved_per_link_and_an_update_without_them_clears_them(store) -> None:
+    """하루 분은 목표 설정의 일부다 — 목표 수정이 통째로 바꾸고(주지 않으면 지운다) 판 번호가 오른다."""
+    goal = _goal(
+        store,
+        processes=["Code.exe", "notepad.exe"],
+        sites=[("chrome.exe", "github.com")],
+        link_minutes=[{"kind": "process", "name": "code.exe", "minutes": 30}, {"kind": "site", "name": "chrome.exe/github.com", "minutes": 20}],
+    )
+    # 이름은 비교 키로 맞추고 저장은 연결의 이름으로 — 대소문자가 다르게 보내도 연결에 붙는다.
+    assert goal.link_minutes == (LinkMinutes("process", "Code.exe", 30), LinkMinutes("site", "chrome.exe/github.com", 20))
+    assert goal.minutes_for("process", "notepad.exe") is None
+
+    cleared = _update(store, goal, link_minutes=[])
+    assert cleared.link_minutes == () and cleared.revision == goal.revision + 1
+
+
+def test_link_minutes_must_name_a_link_of_the_same_input_and_be_in_range(store) -> None:
+    with pytest.raises(GoalValidationError) as caught:
+        _goal(
+            store,
+            link_minutes=[
+                {"kind": "process", "name": "other.exe", "minutes": 30},
+                {"kind": "process", "name": "Code.exe", "minutes": 0},
+                {"kind": "process", "name": "Code.exe", "minutes": 1.5},
+                {"kind": "window", "name": "Code.exe", "minutes": 10},
+                {"kind": "process", "name": "Code.exe"},
+            ],
+        )
+    assert _codes(caught.value) == {
+        ("link_minutes[0]", "not_linked"),
+        ("link_minutes[1]", "range"),
+        ("link_minutes[2]", "type"),
+        ("link_minutes[3]", "type"),
+        ("link_minutes[4]", "type"),
+    }
+    with pytest.raises(GoalValidationError) as caught:
+        _goal(store, link_minutes=[{"kind": "process", "name": "Code.exe", "minutes": 10}, {"kind": "process", "name": "CODE.EXE", "minutes": 20}])
+    assert _codes(caught.value) == {("link_minutes[1]", "duplicate")}
+
+
+def test_a_past_day_keeps_the_link_minutes_it_had(store, clock) -> None:
+    """지난 날은 확정이다 — 하루 분을 다음 날 바꿔도 그날 연결 줄의 저절로 완료는 그날의 값으로 판단한다."""
+    goal = _goal(store, link_minutes=[{"kind": "process", "name": "Code.exe", "minutes": 30}])
+    first_day = clock.today
+    clock.next_day()
+    _update(store, goal, link_minutes=[{"kind": "process", "name": "Code.exe", "minutes": 90}])
+
+    (that_day,) = goals_for_day(store, first_day, store.list_goals())
+    assert that_day.minutes_for("process", "Code.exe") == 30
+    (today,) = goals_for_day(store, clock.today, store.list_goals())
+    assert today.minutes_for("process", "Code.exe") == 90
+
+
+# --- 그날 할 일 ---
+
+
+def test_tasks_belong_to_a_goal_or_to_other_and_can_be_written_up_to_30_days_ahead(store, clock) -> None:
+    goal = _goal(store)
+    today = clock.today
+    mine = store.create_task(goal_id=goal.id, day=today.isoformat(), title="3장 연습문제 풀기")
+    other = store.create_task(goal_id=None, day=(today + timedelta(days=TASK_DAYS_AHEAD)).isoformat(), title="장보기")
+
+    assert (mine.goal_id, mine.day, mine.done, mine.moved, mine.revision) == (goal.id, today, False, False, 1)
+    assert other.goal_id is None and len(other.uid) == 32 and other.uid != mine.uid
+    assert store.tasks_on(today) == [mine]
+
+    for day in (today - timedelta(days=1), today + timedelta(days=TASK_DAYS_AHEAD + 1)):
+        with pytest.raises(GoalValidationError) as caught:
+            store.create_task(goal_id=None, day=day.isoformat(), title="x")
+        assert _codes(caught.value) == {("day", "range")}
+    with pytest.raises(GoalNotFoundError):
+        store.create_task(goal_id=999, day=today.isoformat(), title="x")
+
+
+def test_a_task_title_follows_the_goal_name_rules_and_may_repeat(store, clock) -> None:
+    day = clock.today.isoformat()
+    for bad, code in ((" 앞 공백", "whitespace_edges"), ("줄\n바꿈", "invalid_characters"), ("", "length"), ("가" * 101, "length"), (3, "type")):
+        with pytest.raises(GoalValidationError) as caught:
+            store.create_task(goal_id=None, day=day, title=bad)
+        assert _codes(caught.value) == {("title", code)}
+    store.create_task(goal_id=None, day=day, title="가" * 100)
+    store.create_task(goal_id=None, day=day, title="같은 일")
+    store.create_task(goal_id=None, day=day, title="같은 일")  # 중복은 허용한다
+
+
+def test_each_goal_and_other_hold_up_to_30_tasks_a_day_not_counting_moved_rows(store, clock) -> None:
+    goal = _goal(store)
+    today = clock.today.isoformat()
+    tasks = [store.create_task(goal_id=goal.id, day=today, title=f"{n}") for n in range(MAX_TASKS_PER_DAY)]
+    with pytest.raises(GoalValidationError) as caught:
+        store.create_task(goal_id=goal.id, day=today, title="하나 더")
+    assert _codes(caught.value) == {("tasks", "too_many")}
+    store.create_task(goal_id=None, day=today, title="기타는 따로 센다")
+
+    store.move_task(tasks[0].id, (clock.today + timedelta(days=1)).isoformat())
+    store.create_task(goal_id=goal.id, day=today, title="옮긴 자리")  # 옮겨 간 줄은 세지 않는다
+
+
+def test_renaming_takes_the_revision_it_read_but_checking_does_not(store, clock) -> None:
+    """제목은 다른 창에서 먼저 고쳤으면 거절한다(409). 완료 체크는 켜고 끄기라 판이 필요 없고 판을 올리지도 않는다."""
+    task = store.create_task(goal_id=None, day=clock.today.isoformat(), title="초안")
+    renamed = store.rename_task(task.id, "고친 제목", base_revision=1)
+    assert (renamed.title, renamed.revision) == ("고친 제목", 2)
+    with pytest.raises(StaleRevisionError):
+        store.rename_task(task.id, "낡은 창", base_revision=1)
+
+    done = store.set_task_done(task.id, True)
+    assert done.done and done.revision == 2
+    clock.now += timedelta(minutes=5)
+    assert store.set_task_done(task.id, True).done_at == done.done_at  # 다시 체크해도 처음 완료한 시각 그대로
+    assert not store.set_task_done(task.id, False).done
+    with pytest.raises(TaskNotFoundError):
+        store.set_task_done(999, True)
+
+
+def test_linking_an_other_task_to_a_goal_keeps_its_number_and_day(store, clock) -> None:
+    goal = _goal(store)
+    task = store.create_task(goal_id=None, day=clock.today.isoformat(), title="목표 없이 적은 것")
+    linked = store.link_task(task.id, goal.id)
+    assert (linked.id, linked.uid, linked.day, linked.goal_id) == (task.id, task.uid, task.day, goal.id)
+    with pytest.raises(GoalNotFoundError):
+        store.link_task(task.id, 999)
+
+
+def test_moving_leaves_the_old_row_with_where_it_went(store, clock) -> None:
+    """못 끝낸 할 일은 저절로 넘기지 않는다. 옮기면 새 할 일이 생기고, 옛 줄은 "N일로 옮김"으로 남아 다시 옮기거나 체크하지 않는다."""
+    goal = _goal(store)
+    task = store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="보고서 쓰기")
+    yesterday = clock.today
+    clock.next_day()
+
+    moved = store.move_task(task.id, clock.today.isoformat())  # 오늘로 가져오기
+    assert (moved.goal_id, moved.day, moved.title, moved.done) == (goal.id, clock.today, "보고서 쓰기", False)
+    assert moved.id != task.id and moved.uid != task.uid
+    old = store.get_task(task.id)
+    assert (old.moved_to, old.moved_to_day, old.done) == (moved.id, clock.today, False)
+    assert store.tasks_on(yesterday) == [old]
+
+    for action in (
+        lambda: store.move_task(task.id, (clock.today + timedelta(days=1)).isoformat()),
+        lambda: store.set_task_done(task.id, True),
+        lambda: store.rename_task(task.id, "x"),
+        lambda: store.link_task(task.id, goal.id),
+    ):
+        with pytest.raises(GoalValidationError) as caught:
+            action()
+        assert _codes(caught.value) == {("task", "moved")}
+
+    with pytest.raises(GoalValidationError) as caught:
+        store.move_task(moved.id, clock.today.isoformat())
+    assert _codes(caught.value) == {("day", "same_day")}
+    store.set_task_done(moved.id, True)
+    with pytest.raises(GoalValidationError) as caught:
+        store.move_task(moved.id, (clock.today + timedelta(days=2)).isoformat())
+    assert _codes(caught.value) == {("task", "done")}
+
+
+def test_a_past_day_task_can_be_checked_late(store, clock) -> None:
+    task = store.create_task(goal_id=None, day=clock.today.isoformat(), title="어제 한 일")
+    clock.next_day()
+    assert store.set_task_done(task.id, True).done
+
+
+def test_task_numbers_are_never_reused(store, clock) -> None:
+    """가장 큰 번호의 할 일을 지워도 그 번호를 다시 주지 않는다 — 지운 할 일을 가리키던 창의 요청이 새 할 일에 닿지 않게, 옮긴 줄이 다른 할 일을 가리키지 않게."""
+    day = clock.today.isoformat()
+    first = store.create_task(goal_id=None, day=day, title="하나")
+    moved = store.move_task(first.id, (clock.today + timedelta(days=1)).isoformat())
+    store.delete_task(moved.id)
+    assert store.get_task(first.id).moved_to == moved.id  # 옮김 기록은 그대로 남는다
+    assert store.create_task(goal_id=None, day=day, title="새것").id == moved.id + 1
+    with pytest.raises(TaskNotFoundError):
+        store.delete_task(moved.id)
+
+
+def test_deleting_a_goal_sends_its_tasks_to_other_and_drops_its_link_checks(store, clock) -> None:
+    kept = _goal(store, name="남는 목표", processes=["a.exe"])
+    goal = _goal(store, name="지울 목표", processes=["b.exe"])
+    task = store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="쓴 글은 남는다")
+    store.set_link_check(goal.id, day=clock.today.isoformat(), kind="process", name="b.exe", checked=True)
+    store.set_link_check(kept.id, day=clock.today.isoformat(), kind="process", name="a.exe", checked=True)
+
+    store.delete(goal.id)
+    after = store.get_task(task.id)
+    assert (after.goal_id, after.title, after.local_only) == (None, "쓴 글은 남는다", False)
+    assert store.link_checks(clock.today) == {kept.id: {("process", "a.exe")}}
+
+
+def test_tasks_of_a_local_only_goal_stay_marked_after_leaving_it(store, clock) -> None:
+    """이 PC에만 두기로 한 목표의 할 일은 기타로 가도(목표 삭제) 공유하지 않는 할 일로 남는다. 그런 목표로 연결해 들어온 할 일도 표시된다."""
+    goal = _goal(store)
+    store.set_sync_state(goal.id, "local_only")
+    task = store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="비밀")
+    other = store.create_task(goal_id=None, day=clock.today.isoformat(), title="기타였던 것")
+    assert task.local_only and not other.local_only
+    assert store.link_task(other.id, goal.id).local_only
+
+    store.delete(goal.id)
+    assert [(item.goal_id, item.local_only) for item in store.tasks_on(clock.today)] == [(None, True), (None, True)]
+
+
+def test_choosing_local_only_or_unlinking_marks_the_goals_existing_tasks(store, clock) -> None:
+    chosen, unlinked = _goal(store, name="고른 것", processes=["a.exe"]), _goal(store, name="끊은 것", processes=["b.exe"])
+    first = store.create_task(goal_id=chosen.id, day=clock.today.isoformat(), title="먼저 적은 것")
+    second = store.create_task(goal_id=unlinked.id, day=clock.today.isoformat(), title="연결 끊기 전")
+    store.set_sync_state(chosen.id, "local_only")
+    store.link_remote(unlinked.id, "remote-1", 1)
+    store.unlink(unlinked.id)  # 연결을 끊으면 이 PC에만 두는 목표가 된다
+    assert store.get_task(first.id).local_only and store.get_task(second.id).local_only
+
+
+def test_deleting_a_local_only_goal_marks_its_tasks_even_if_nothing_marked_them_before(store, clock, tmp_path) -> None:
+    """목표 삭제가 마지막 방어선이다 — 표시 없이 local_only가 된 목표(표시를 잊은 경로)의 할 일도 기타로 가기 전에 표시한다."""
+    goal = _goal(store)
+    task = store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="표시 안 된 것")
+    raw = sqlite3.connect(tmp_path / "goals.db", isolation_level=None)
+    raw.execute("UPDATE goals SET sync_state = 'local_only' WHERE id = ?", (goal.id,))
+    raw.close()
+    store.delete(goal.id)
+    assert store.get_task(task.id).local_only
+
+
+# --- 연결 줄의 손 체크 ---
+
+
+def test_a_link_without_minutes_is_checked_by_hand_and_toggling_is_idempotent(store, clock) -> None:
+    goal = _goal(store, processes=["Code.exe"], sites=[("chrome.exe", "github.com")])
+    day = clock.today.isoformat()
+    for _ in range(2):
+        store.set_link_check(goal.id, day=day, kind="site", name="chrome.exe/github.com", checked=True)
+    assert store.link_checks(clock.today) == {goal.id: {("site", "chrome.exe/github.com")}}
+    for _ in range(2):
+        store.set_link_check(goal.id, day=day, kind="site", name="chrome.exe/github.com", checked=False)
+    assert store.link_checks(clock.today) == {}
+
+
+def test_a_link_check_must_name_that_days_hand_checked_link_on_today_or_before(store, clock) -> None:
+    goal = _goal(store, processes=["Code.exe", "auto.exe"], link_minutes=[{"kind": "process", "name": "auto.exe", "minutes": 10}])
+    today = clock.today.isoformat()
+    cases = (
+        ({"day": today, "kind": "process", "name": "other.exe"}, ("name", "not_linked")),
+        ({"day": today, "kind": "process", "name": "auto.exe"}, ("name", "auto")),
+        ({"day": (clock.today + timedelta(days=1)).isoformat(), "kind": "process", "name": "Code.exe"}, ("day", "future")),
+        ({"day": today, "kind": "window", "name": "Code.exe"}, ("name", "type")),
+        ({"day": "2026-13-01", "kind": "process", "name": "Code.exe"}, ("day", "format")),
+    )
+    for fields, code in cases:
+        with pytest.raises(GoalValidationError) as caught:
+            store.set_link_check(goal.id, checked=True, **fields)
+        assert _codes(caught.value) == {code}
+    with pytest.raises(GoalNotFoundError):
+        store.set_link_check(999, day=today, kind="process", name="Code.exe", checked=True)
+
+
+def test_a_past_link_check_follows_that_days_links(store, clock) -> None:
+    """지난 날은 그날의 연결로 판단한다 — 연결을 바꾼 뒤에도 그날 있던 연결은 늦게 체크할 수 있고, 그날 없던 연결은 안 된다."""
+    goal = _goal(store, processes=["old.exe"])
+    first_day = clock.today.isoformat()
+    clock.next_day()
+    _update(store, goal, processes=["new.exe"])
+
+    store.set_link_check(goal.id, day=first_day, kind="process", name="old.exe", checked=True)
+    with pytest.raises(GoalValidationError):
+        store.set_link_check(goal.id, day=first_day, kind="process", name="new.exe", checked=True)
+
+
+# --- 그날의 줄 목록(goals.tasks.day_items) ---
+
+
+def test_day_items_put_link_rows_first_and_judge_auto_and_manual_completion(store, clock) -> None:
+    goal = _goal(
+        store,
+        processes=["Code.exe", "notepad.exe"],
+        sites=[("chrome.exe", "github.com")],
+        link_minutes=[{"kind": "process", "name": "Code.exe", "minutes": 30}, {"kind": "site", "name": "chrome.exe/github.com", "minutes": 10}],
+    )
+    task = store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="할 일")
+    store.set_task_done(task.id, True)
+    (applied,) = goals_for_day(store, clock.today, store.list_goals())
+
+    items = day_items(
+        applied,
+        store.tasks_on(clock.today),
+        checks={("process", "notepad.exe"), ("process", "Code.exe")},  # 하루 분이 있는 연결의 손 체크는 보지 않는다
+        by_process={"code.exe": 20 * 60, "CODE.EXE": 10 * 60},  # 대소문자가 다르게 기록된 이름도 한 연결로 센다
+        by_site={("chrome.exe", "github.com"): 5 * 60},
+    )
+    assert [(item.kind, item.name, item.done, item.done_reason) for item in items] == [
+        ("process", "Code.exe", True, DONE_AUTO),
+        ("process", "notepad.exe", True, DONE_MANUAL),
+        ("site", "chrome.exe/github.com", False, None),
+        ("task", "할 일", True, DONE_MANUAL),
+    ]
+    assert items[0].seconds == 30 * 60 and items[0].daily_minutes == 30 and items[3].task.id == task.id
+    assert task_counts(items) == (3, 4)
+
+
+def test_a_day_the_goal_does_not_apply_has_only_its_tasks_and_moved_rows_are_not_counted(store, clock) -> None:
+    task = store.create_task(goal_id=None, day=clock.today.isoformat(), title="옮길 것")
+    kept = store.create_task(goal_id=None, day=clock.today.isoformat(), title="남은 것")
+    store.move_task(task.id, (clock.today + timedelta(days=1)).isoformat())
+
+    items = day_items(None, store.tasks_on(clock.today))
+    assert [(item.kind, item.name, item.task.moved) for item in items] == [("task", "옮길 것", True), ("task", "남은 것", False)]
+    assert task_counts(items) == (0, 1)
+    assert kept.id in {item.task.id for item in items}
+
+
+# --- 스키마 9 ---
+
+
+def test_a_schema_8_file_gets_link_minutes_and_task_tables_and_keeps_its_counters(tmp_path) -> None:
+    """8 → 9: 연결에 하루 분 칸이 생기고(기존 연결은 없음), 번호 표가 할 일까지 받게 다시 만들어지며 지금까지 준 번호는 그대로다."""
+    path = tmp_path / "goals.db"
+    raw = sqlite3.connect(path)
+    raw.executescript(
+        """
+        CREATE TABLE goals (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+            daily_target_minutes INTEGER NOT NULL, weekdays INTEGER NOT NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, start_date TEXT, end_date TEXT,
+            remote_id TEXT, remote_revision INTEGER, sync_state TEXT NOT NULL DEFAULT 'ask', dirty INTEGER NOT NULL DEFAULT 0,
+            revision INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE goal_targets (
+            goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL,
+            name_key TEXT NOT NULL, PRIMARY KEY (goal_id, kind, name_key), UNIQUE (kind, name_key)
+        );
+        CREATE TABLE goal_day_links (day TEXT NOT NULL, goal_id INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+            PRIMARY KEY (day, goal_id, kind, name));
+        CREATE TABLE id_counters (
+            name TEXT PRIMARY KEY CHECK (name IN ('goals', 'goal_alerts')),
+            last_id INTEGER NOT NULL CHECK (typeof(last_id) = 'integer' AND last_id >= 0)
+        );
+        INSERT INTO goals (id, name, name_key, daily_target_minutes, weekdays, created_at, updated_at)
+            VALUES (3, '공부', '공부', 60, 127, '2026-11-01T00:00:00+00:00', '2026-11-01T00:00:00+00:00');
+        INSERT INTO goal_targets VALUES (3, 'process', 'Code.exe', 'code.exe');
+        INSERT INTO goal_day_links VALUES ('2026-11-01', 3, 'process', 'Code.exe');
+        INSERT INTO id_counters VALUES ('goals', 5);
+        PRAGMA user_version = 8;
+        """
+    )
+    raw.close()
+
+    clock = Clock()
+    with GoalStore(path, now=clock) as store:
+        (goal,) = store.list_goals()
+        assert goal.processes == ("Code.exe",) and goal.link_minutes == ()
+        assert store.create_task(goal_id=goal.id, day=clock.today.isoformat(), title="첫 할 일").id == 1
+        new_goal = _goal(store, name="새 목표", processes=[])
+        assert new_goal.id == 6  # 지금까지 준 번호(5)는 다시 주지 않는다
+    reopened = sqlite3.connect(path)
+    assert reopened.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (9,)
+    assert reopened.execute("SELECT daily_minutes FROM goal_day_links WHERE day = '2026-11-01'").fetchone() == (None,)

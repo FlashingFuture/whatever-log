@@ -212,7 +212,7 @@ def test_a_version_1_database_is_migrated_and_keeps_its_links(tmp_path) -> None:
         "kind TEXT NOT NULL CHECK (kind IN ('process')), name TEXT NOT NULL, name_key TEXT NOT NULL, "
         "PRIMARY KEY (goal_id, kind, name_key), UNIQUE (kind, name_key))"
     )
-    raw.execute("INSERT INTO goal_targets SELECT * FROM t")
+    raw.execute("INSERT INTO goal_targets SELECT goal_id, kind, name, name_key FROM t")
     raw.execute("DROP TABLE t")
     raw.execute("PRAGMA user_version = 1")
     raw.close()
@@ -223,7 +223,7 @@ def test_a_version_1_database_is_migrated_and_keeps_its_links(tmp_path) -> None:
         updated = store.update(goal.id, **_fields(name="A", processes=["Code.exe"], sites=[_site()]))
         assert updated.sites == (SiteTarget("chrome.exe", "youtube.com"),)
     (version,) = sqlite3.connect(path).execute("PRAGMA user_version").fetchone()
-    assert version == SCHEMA_VERSION == 8
+    assert version == SCHEMA_VERSION == 9
 
 
 # --- 수행 시간 ---

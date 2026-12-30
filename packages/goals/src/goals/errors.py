@@ -41,3 +41,7 @@ class StaleSyncError(RuntimeError):
 
     에이전트는 이것을 받으면 이번 주기를 버리고 다음 주기에 새 세대로 다시 시작한다.
     """
+
+
+class TaskNotFoundError(LookupError):
+    """그 id의 할 일이 없다."""

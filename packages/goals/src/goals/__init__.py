@@ -11,11 +11,20 @@ goals.db에만 저장되고, 그중 어떤 프로세스가 어느 목표에 속�
 - store: goals.db(SQLite) 저장소 — CRUD, 하루 스냅샷, 서버 연결 칸(docs/account-and-sync.md)
 - progress: 목표별 수행 시간(연결 프로세스의 활성 시간 합)의 정의
 - targets: 구간의 목표량(분)과 달성률의 정의 — 달성률의 분모
+- tasks: 목표 할 일의 규칙 — 제목·날짜 검사와 그날의 줄 목록(연결 줄·그날 할 일, 완료 판단). 저장은 task_store(GoalStore가 물려받는다)
 - errors: 검증·조회 실패
 """
 
-from goals.errors import FieldError, GoalNotFoundError, GoalValidationError, SchemaVersionError, StaleRevisionError, StaleSyncError
-from goals.models import SYNC_STATES, Goal, GoalSnapshot, SiteTarget, SyncLink
+from goals.errors import (
+    FieldError,
+    GoalNotFoundError,
+    GoalValidationError,
+    SchemaVersionError,
+    StaleRevisionError,
+    StaleSyncError,
+    TaskNotFoundError,
+)
+from goals.models import SYNC_STATES, Goal, GoalSnapshot, GoalTask, LinkMinutes, SiteTarget, SyncLink
 from goals.alerts import (
     ALERT_MET,
     ALERT_MISSED,
@@ -61,6 +70,19 @@ from goals.progress import (
 )
 from goals import sync_status
 from goals.store import META_ACCOUNT_EMAIL, META_DEVICE_ID, META_GENERATION, META_SYNC_ENABLED, GoalStore
+from goals.tasks import (
+    DONE_AUTO,
+    DONE_MANUAL,
+    ITEM_PROCESS,
+    ITEM_SITE,
+    ITEM_TASK,
+    MAX_TASKS_PER_DAY,
+    TASK_DAYS_AHEAD,
+    TITLE_MAX_CHARS,
+    DayItem,
+    day_items,
+    task_counts,
+)
 from goals.targets import (
     counting_segments,
     days_between,
@@ -136,6 +158,20 @@ __all__ = [
     "SiteTime",
     "SyncLink",
     "TopTarget",
+    "DONE_AUTO",
+    "DONE_MANUAL",
+    "ITEM_PROCESS",
+    "ITEM_SITE",
+    "ITEM_TASK",
+    "MAX_TASKS_PER_DAY",
+    "TASK_DAYS_AHEAD",
+    "TITLE_MAX_CHARS",
+    "DayItem",
+    "GoalTask",
+    "LinkMinutes",
+    "TaskNotFoundError",
+    "day_items",
+    "task_counts",
     "process_key",
     "sync_status",
     "compute_progress",
