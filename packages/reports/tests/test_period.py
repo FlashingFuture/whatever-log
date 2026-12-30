@@ -102,7 +102,7 @@ def test_a_week_adds_up_the_daily_reports(store, recorder_db) -> None:
     assert card.streak == 0  # 일요일까지 이어진 달성이 없다
     assert card.links == (("Code.exe", 17), ("Notion.exe", 13))
     # 없던 날은 지금 작성해 남긴다(하루 보고서는 한 번만 쓴다).
-    assert store.daily_report(SUNDAY) is not None
+    assert store.reports.get(SUNDAY) is not None
 
 
 def test_existing_daily_reports_are_used_as_written(store, recorder_db) -> None:
@@ -205,7 +205,7 @@ def test_a_new_goal_with_a_reused_id_is_not_mixed_with_the_deleted_one(store, re
     clock.now = datetime(2026, 11, 3, 10, 0, tzinfo=KST)
     store.delete(old.id)
     # 지금은 번호를 다시 쓰지 않는다(goals.db의 id_counters). 그 전의 앱은 가장 큰 번호를 지우면 그 번호를 다시 줬다 — 그 기록을 흉내 낸다.
-    monkeypatch.setattr(store, "_next_id", lambda table: old.id)
+    monkeypatch.setattr(store._db, "next_id", lambda table: old.id)
     new = _goal(store, name="독서", processes=("Code.exe",))
     assert new.id == old.id
 

@@ -1,13 +1,13 @@
-"""goals.db의 할 일 부분 — 그날 할 일(goal_tasks)과 연결 줄의 손 체크(goal_link_checks)를 쓰고 읽는다(docs/goals.md "할 일").
+"""그날 할 일(goal_tasks)과 연결 줄의 손 체크(goal_link_checks) 저장(docs/goals.md "할 일"). GoalStore가 `store.tasks`로 만들어 갖는다.
 
-GoalStore가 `store.tasks`로 하나 만들어 갖는다(상속이 아니라 조합). 이 클래스가 GoalStore에서 받는 것은 `TaskDb` 하나뿐이다 —
-연결·쓰기 트랜잭션·번호·시계·목표 조회. 그래서 GoalStore의 안쪽 이름이 바뀌어도 이 파일은 그대로이고, 이 계약만 갖춘 것이면 무엇으로든 만들 수 있다.
-목표가 바뀌는 일(이 PC에만 두기로 함, 지우기 직전)은 GoalStore가 갈고리(`goal_became_local_only`·`goal_deleting`)로 알려 준다 — 목표 코드는 할 일을 모른다.
-규칙(제목·날짜·개수, 그날의 줄)의 원본은 goals.tasks, 그날 적용된 목표 설정은 goals.targets.goals_for_day(TaskDb.goal_on)다.
+받는 것은 TaskDb(연결·쓰기·번호·시계·목표 확인) 계약과 그날 적용된 목표 설정을 주는 함수(goal_on — goals.targets.goals_for_day)뿐이라
+목표 저장소의 안쪽을 모른다. 목표가 바뀌는 일(이 PC에만 두기로 함, 지우기 직전)은 GoalStore가 갈고리(GoalListener)로 알려 준다.
+규칙(제목·날짜·개수, 그날의 줄)의 원본은 goals.tasks다.
 """
 
 import sqlite3
 import uuid
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import date
 from typing import Any, Protocol
@@ -71,44 +71,25 @@ _TASK_SELECT = (
 
 
 class TaskDb(Protocol):
-    """TaskStore가 저장소에서 받는 것 전부. GoalStore가 갖춰 넘긴다(store.py의 `_StoreTaskDb`)."""
+    """TaskStore가 저장소에서 받는 것 전부(GoalsDb가 그대로 갖췄다)."""
 
     @property
-    def conn(self) -> sqlite3.Connection:
-        """goals.db 연결(쓰기는 write() 안에서만)."""
-        ...
+    def conn(self) -> sqlite3.Connection: ...
 
-    def write(self) -> AbstractContextManager[None]:
-        """쓰기 트랜잭션. 실패하면 전부 되돌린다."""
-        ...
+    def write(self) -> AbstractContextManager[None]: ...
 
-    def next_id(self, name: str) -> int:
-        """(트랜잭션 안) 다시 쓰지 않는 새 번호."""
-        ...
+    def next_id(self, name: str) -> int: ...
 
-    def timestamp(self) -> str:
-        """지금 시각(UTC ISO 8601)."""
-        ...
+    def timestamp(self) -> str: ...
 
-    def local_today(self) -> date:
-        """이 PC의 오늘(로컬 날짜)."""
-        ...
+    def local_today(self) -> date: ...
 
-    def require_goal(self, goal_id: int) -> None:
-        """목표가 없으면 GoalNotFoundError."""
-        ...
+    def require_goal(self, goal_id: int) -> None: ...
 
-    def goal_is_local_only(self, goal_id: int) -> bool:
-        """이 PC에만 두기로 한 목표인가."""
-        ...
-
-    def goal_on(self, goal_id: int, day: date) -> Goal | None:
-        """그날 적용된 그 목표의 설정(그날의 연결·하루 분). 그날 적용되지 않았으면 None."""
-        ...
+    def goal_is_local_only(self, goal_id: int) -> bool: ...
 
 
 def _task_from_row(row: tuple[Any, ...]) -> GoalTask:
-    """할 일 한 줄(_TASK_SELECT의 칸 순서)을 값 객체로."""
     task_id, uid, goal_id, day, title, done_at, moved_to, moved_to_day, local_only, created_at, updated_at, revision = row
     return GoalTask(
         id=task_id,
@@ -133,11 +114,11 @@ def _refuse_moved(task: GoalTask) -> None:
 
 
 class TaskStore:
-    """그날 할 일과 연결 줄 체크의 쓰기·읽기. GoalStore가 `store.tasks`로 만들어 준다."""
 
-    def __init__(self, db: TaskDb) -> None:
-        """db는 연결·트랜잭션·번호·시계·목표 조회를 주는 저장소 쪽 계약이다."""
+    def __init__(self, db: TaskDb, goal_on: Callable[[int, date], Goal | None]) -> None:
+        """goal_on은 그날 적용된 그 목표의 설정(적용되지 않았으면 None)이다 — 목표량·연결 줄과 같은 규칙(goals.targets.goals_for_day)."""
         self._db = db
+        self._goal_on = goal_on
 
     # --- 목표 쪽 갈고리(GoalStore가 부른다, 쓰기 트랜잭션 안) ---
 
@@ -155,17 +136,15 @@ class TaskStore:
     # --- 읽기 ---
 
     def get(self, task_id: int) -> GoalTask | None:
-        """id로 할 일 하나. 없으면 None."""
         row = self._db.conn.execute(f"{_TASK_SELECT} WHERE t.id = ?", (task_id,)).fetchone()
         return None if row is None else _task_from_row(row)
 
     def on_day(self, day: date) -> list[GoalTask]:
-        """그날의 모든 할 일(모든 목표와 기타, 옮겨 간 줄 포함, 만든 순서). 화면은 목표마다 나눠 goals.tasks.day_items에 넣는다."""
+        """모든 목표와 기타, 옮겨 간 줄 포함, 만든 순서."""
         rows = self._db.conn.execute(f"{_TASK_SELECT} WHERE t.day = ? ORDER BY t.id", (day.isoformat(),)).fetchall()
         return [_task_from_row(row) for row in rows]
 
     def link_checks(self, day: date) -> dict[int, set[tuple[str, str]]]:
-        """그날 목표마다 손 체크한 연결 (종류, 이름)들. goals.tasks.day_items의 checks로 넣는다."""
         checks: dict[int, set[tuple[str, str]]] = {}
         for goal_id, kind, name in self._db.conn.execute(
             "SELECT goal_id, kind, name FROM goal_link_checks WHERE day = ?", (day.isoformat(),)
@@ -176,7 +155,6 @@ class TaskStore:
     # --- 그날 할 일 ---
 
     def _require(self, task_id: int) -> GoalTask:
-        """(트랜잭션 안) 할 일을 읽는다. 없으면 TaskNotFoundError."""
         task = self.get(task_id)
         if task is None:
             raise TaskNotFoundError(task_id)
@@ -191,7 +169,7 @@ class TaskStore:
         return self._require(task_id)
 
     def _check_room(self, goal_id: int | None, day: date, errors: list[FieldError]) -> None:
-        """그 목표(기타)의 그날에 할 일을 하나 더 둘 수 있는지. 옮겨 간 줄은 세지 않는다."""
+        """옮겨 간 줄은 세지 않는다."""
         (count,) = self._db.conn.execute(
             f"SELECT COUNT(*) FROM goal_tasks t WHERE t.goal_id IS ? AND t.day = ? AND NOT (t.moved_to IS NOT NULL AND {_LIVE_MOVE})",
             (goal_id, day.isoformat()),
@@ -200,7 +178,6 @@ class TaskStore:
             errors.append(FieldError("tasks", "too_many", f"한 목표에는 하루에 할 일을 {MAX_TASKS_PER_DAY}개까지 둘 수 있어요."))
 
     def _insert(self, goal_id: int | None, day: date, title: str, local_only: bool) -> int:
-        """(트랜잭션 안) 할 일 한 줄을 새 번호·새 uid로 넣고 번호를 돌려준다."""
         task_id = self._db.next_id("goal_tasks")
         now = self._db.timestamp()
         self._db.conn.execute(
@@ -340,7 +317,7 @@ class TaskStore:
             check_link_ref(kind, name, errors, field="name")
             if errors or checked_day is None:
                 raise GoalValidationError(errors)
-            applied = self._db.goal_on(goal_id, checked_day)
+            applied = self._goal_on(goal_id, checked_day)
             if applied is None:
                 raise GoalValidationError([FieldError("day", "not_applied", "그날은 이 목표가 적용되는 날이 아니라 연결 줄이 없어요.")])
             key = link_name_key(kind, name)

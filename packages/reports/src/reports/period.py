@@ -78,7 +78,7 @@ def period_report(
     # 오래된 날부터 쓴다 — 연속 달성은 앞날의 보고서를 이어 받으므로 날마다 멀리 거슬러 재지 않는다.
     while day <= last:
         days += 1
-        report = store.daily_report(day)
+        report = store.reports.get(day)
         if report is None and first_writable <= day:
             try:
                 report = write_report(store, recorder_db, day, now=now, tz=tz)

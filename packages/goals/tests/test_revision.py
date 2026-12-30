@@ -55,24 +55,24 @@ def test_an_edit_based_on_an_old_revision_is_refused_and_changes_nothing(store) 
 def test_changes_from_the_server_raise_the_revision_but_sync_bookkeeping_does_not(store) -> None:
     """동기화 에이전트가 서버의 값을 내려받으면 내용이 바뀌므로 판이 오른다. 서버와의 연결 칸만 바꾸는 것은 내용이 아니라 그대로다."""
     goal = _new_goal(store)
-    store.link_remote(goal.id, "remote-1", 1)
+    store.sync.link_remote(goal.id, "remote-1", 1)
     assert store.get(goal.id).revision == 1
 
-    assert store.apply_remote(goal.id, name="공부2", daily_target_minutes=30, weekdays=[0], revision=2)
+    assert store.sync.apply_remote(goal.id, name="공부2", daily_target_minutes=30, weekdays=[0], revision=2)
     assert store.get(goal.id).revision == 2
 
 
 def test_alert_rules_have_their_own_revision(store) -> None:
     """알림 규칙도 목표와 따로 판을 가진다 — 오래된 폼의 저장이 다른 창에서 끈 규칙을 다시 켜지 못하게 한다."""
     goal = _new_goal(store)
-    alert = store.create_alert(goal.id, target_process=None, deadline="21:00", min_minutes=30, weekdays=[0, 1], enabled=True)
+    alert = store.alerts.create(goal.id, target_process=None, deadline="21:00", min_minutes=30, weekdays=[0, 1], enabled=True)
     assert alert.revision == 1
     rule = {"target_process": None, "deadline": "22:00", "min_minutes": 30, "weekdays": [0, 1]}
 
-    assert store.update_alert(alert.id, **rule, enabled=False, base_revision=1).revision == 2
+    assert store.alerts.update(alert.id, **rule, enabled=False, base_revision=1).revision == 2
     with pytest.raises(StaleRevisionError):
-        store.update_alert(alert.id, **rule, enabled=True, base_revision=1)  # 다른 창이 끈 것을 모르고 켜려 한다
-    assert store.get_alert(alert.id).enabled is False
+        store.alerts.update(alert.id, **rule, enabled=True, base_revision=1)  # 다른 창이 끈 것을 모르고 켜려 한다
+    assert store.alerts.get(alert.id).enabled is False
 
 
 def test_a_schema_7_file_gets_revision_one_for_every_goal_and_rule(tmp_path) -> None:
@@ -102,5 +102,5 @@ def test_a_schema_7_file_gets_revision_one_for_every_goal_and_rule(tmp_path) -> 
 
     with GoalStore(path) as reopened:
         assert reopened.get(1).revision == 1
-        assert reopened.get_alert(1).revision == 1
+        assert reopened.alerts.get(1).revision == 1
     assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)

@@ -43,7 +43,7 @@ def test_a_skipped_cycle_is_not_a_success(store) -> None:
 
 @pytest.mark.parametrize("raw", ["not json", "[]", "{}", '{"at": "x"}', '{"at": "t", "result": "ok", "problems": "n", "interval": 1}'])
 def test_a_corrupted_status_reads_as_missing_not_as_a_crash(store, raw) -> None:
-    store.set_meta(st.META_STATUS, raw)
+    store.sync.set_meta(st.META_STATUS, raw)
 
     assert read_record(store) is None
 
@@ -128,7 +128,7 @@ def test_a_stale_agent_that_last_failed_is_stale_not_an_error(store) -> None:
 
 
 def test_a_record_with_an_unreadable_time_is_stale(store) -> None:
-    store.set_meta(st.META_STATUS, '{"at": "garbage", "result": "ok", "last_success_at": null, "problems": 0, "interval": 300}')
+    store.sync.set_meta(st.META_STATUS, '{"at": "garbage", "result": "ok", "last_success_at": null, "problems": 0, "interval": 300}')
 
     assert describe(read_record(store), enabled=True, now=NOW)["state"] == "stale"
 
@@ -136,7 +136,7 @@ def test_a_record_with_an_unreadable_time_is_stale(store) -> None:
 def test_the_account_change_reset_clears_the_status(store) -> None:
     record(store, result=st.RESULT_OK, problems=0, interval=300, now=NOW)
 
-    store.reset_sync()
+    store.sync.reset()
 
     assert read_record(store) is None
 
@@ -155,17 +155,17 @@ def test_the_account_change_reset_clears_the_status(store) -> None:
     ],
 )
 def test_values_that_break_the_conversion_or_the_judgement_read_as_missing(store, raw) -> None:
-    store.set_meta(st.META_STATUS, raw)
+    store.sync.set_meta(st.META_STATUS, raw)
 
     assert read_record(store) is None
 
 
 def test_a_record_from_before_an_account_reset_is_refused(store) -> None:
-    generation = store.generation()
-    store.reset_sync()  # 계정이 정리되었다(세대가 올라간다)
+    generation = store.sync.generation()
+    store.sync.reset()  # 계정이 정리되었다(세대가 올라간다)
 
     with pytest.raises(StaleSyncError):
         record(store, result=st.RESULT_OK, problems=0, interval=300, now=NOW, expect_generation=generation)
 
     assert read_record(store) is None  # 낡은 주기의 성공이 새 계정의 상태로 남지 않았다
-    record(store, result=st.RESULT_OK, problems=0, interval=300, now=NOW, expect_generation=store.generation())  # 새 세대는 적는다
+    record(store, result=st.RESULT_OK, problems=0, interval=300, now=NOW, expect_generation=store.sync.generation())  # 새 세대는 적는다

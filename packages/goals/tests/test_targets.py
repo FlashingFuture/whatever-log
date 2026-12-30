@@ -123,7 +123,7 @@ def test_a_day_with_a_snapshot_uses_the_snapshot_even_if_the_goal_changed_later(
     """지난 날의 목표량이 목표를 고친 뒤에 바뀌면 지난 주 달성률이 소급해서 달라진다."""
     goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
     clock.now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
-    store.snapshot_today(MONDAY)  # 월요일의 목표량은 60으로 굳는다(다음 날 바꾸면)
+    store.days.record_today(MONDAY)  # 월요일의 목표량은 60으로 굳는다(다음 날 바꾸면)
     clock.now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
     store.update(goal.id, name="공부", daily_target_minutes=120, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
 
@@ -135,7 +135,7 @@ def test_a_day_with_a_snapshot_uses_the_snapshot_even_if_the_goal_changed_later(
 def test_a_snapshot_of_a_weekday_the_goal_no_longer_uses_still_counts_for_that_day(store, clock) -> None:
     goal = _make(store, "월요일만", 60, [0], "Code.exe")
     clock.now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
-    store.snapshot_today(MONDAY)
+    store.days.record_today(MONDAY)
     clock.now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
     store.update(goal.id, name="월요일만", daily_target_minutes=60, weekdays=[4], processes=["Code.exe"], sites=[])  # 이제 금요일만
 
@@ -146,7 +146,7 @@ def test_a_deleted_goals_old_snapshot_is_not_counted(store, clock) -> None:
     kept = _make(store, "남김", 30, [0], "Code.exe")
     gone = _make(store, "지움", 90, [0], "Zoom.exe")
     clock.now = datetime(2026, 11, 9, 12, 0, tzinfo=UTC)
-    store.snapshot_today(MONDAY)
+    store.days.record_today(MONDAY)
     store.delete(gone.id)
 
     targets = period_target_minutes(store, [MONDAY])
@@ -222,8 +222,8 @@ def test_data_from_before_snapshots_existed_is_frozen_from_the_first_goal_on_the
     """이 기능 전의 goals.db(스냅샷 없음): 처음 바꿀 때 가장 먼저 만든 목표의 날부터 어제까지를 바꾸기 전 설정으로 굳힌다."""
     _at(clock, MONDAY)
     goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
-    store._conn.execute("DELETE FROM goal_snapshots")  # 옛 데이터 흉내(스냅샷도, 기록한 날도 없다)
-    store._conn.execute("DELETE FROM goal_snapshot_days")
+    store._db.conn.execute("DELETE FROM goal_snapshots")  # 옛 데이터 흉내(스냅샷도, 기록한 날도 없다)
+    store._db.conn.execute("DELETE FROM goal_snapshot_days")
     _at(clock, MONDAY + timedelta(days=3))
     store.update(goal.id, name="공부", daily_target_minutes=5, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
 
@@ -244,10 +244,10 @@ def test_a_clock_that_went_back_does_not_block_saving_or_overwrite_a_later_day(s
 
 def test_changes_from_the_server_also_keep_past_days(store, clock) -> None:
     _at(clock, MONDAY)
-    goal = store.create_from_remote(remote_id="r-1", name="공부", daily_target_minutes=60, weekdays=list(range(7)), revision=1)
+    goal = store.sync.create_from_remote(remote_id="r-1", name="공부", daily_target_minutes=60, weekdays=list(range(7)), revision=1)
     thursday = MONDAY + timedelta(days=3)
     _at(clock, thursday)  # 동기화 에이전트가 사흘 뒤에 서버의 변경을 적용했다
-    assert store.apply_remote(goal.id, name="공부", daily_target_minutes=90, weekdays=list(range(7)), revision=2)
+    assert store.sync.apply_remote(goal.id, name="공부", daily_target_minutes=90, weekdays=list(range(7)), revision=2)
 
     assert period_target_minutes(store, _week(MONDAY)[:3]) == {goal.id: 60 * 3}  # 월·화·수는 그때의 설정
     assert period_target_minutes(store, [thursday]) == {goal.id: 90}
@@ -258,8 +258,8 @@ def test_a_rejected_change_records_nothing(store, clock) -> None:
 
     _at(clock, MONDAY)
     goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
-    store._conn.execute("DELETE FROM goal_snapshots")
-    store._conn.execute("DELETE FROM goal_snapshot_days")
+    store._db.conn.execute("DELETE FROM goal_snapshots")
+    store._db.conn.execute("DELETE FROM goal_snapshot_days")
     _at(clock, MONDAY + timedelta(days=2))
     with pytest.raises(GoalValidationError):
         store.update(goal.id, name="", daily_target_minutes=60, weekdays=[0], processes=["Code.exe"], sites=[])
@@ -368,7 +368,7 @@ def test_snapshot_today_fills_the_gap_before_recording_today(store, clock) -> No
     goal = _make(store, "공부", 60, [0, 1, 2, 3, 4, 5, 6], "Code.exe")
     saturday = MONDAY + timedelta(days=5)
     _at(clock, saturday)
-    store.snapshot_today(saturday)
+    store.days.record_today(saturday)
     store.update(goal.id, name="공부", daily_target_minutes=10, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=["Code.exe"], sites=[])
 
     assert all(store.snapshot_recorded(day) for day in _week(MONDAY)[:6])
