@@ -14,16 +14,30 @@
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
+from typing import Protocol
 
 from goals.daily_report import DAY_OFF, DAY_OUTSIDE, DAY_TARGET, ReportDay
-from goals.models import Goal
-from goals.store import GoalStore
+from goals.models import Goal, GoalSnapshot, SiteTarget
 
 
-def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[Goal]:
+class DayRecords(Protocol):
+    """이 모듈이 읽는 하루 스냅샷(GoalStore가 갖췄다). 저장소 클래스를 가져오지 않아 저장소 안쪽(할 일 저장)도 이 규칙을 그대로 쓸 수 있다."""
+
+    def list_goals(self) -> list[Goal]: ...
+
+    def snapshot_recorded(self, day: date) -> bool: ...
+
+    def snapshots(self, day: date) -> list[GoalSnapshot]: ...
+
+    def day_links(self, day: date) -> dict[int, tuple[tuple[str, ...], tuple[SiteTarget, ...]]] | None: ...
+
+
+def goals_for_day(store: DayRecords, day: date, current: Sequence[Goal]) -> list[Goal]:
     """그날 적용된 목표 설정. 스냅샷을 기록한 날이면 스냅샷(비어 있으면 그날은 목표가 없었다), 아니면 지금 목표 중 그 요일에 적용되는 것.
 
     기록하지 않은 날은 마지막으로 목표를 바꾼 뒤의 날이다 — 그 뒤로 바뀐 적이 없으니 지금 설정이 곧 그날의 설정이다(GoalStore의 하루 스냅샷).
+
+    연결의 하루 분도 그날의 것이다(goals.tasks의 연결 줄이 지난 날을 그날의 값으로 판단한다).
 
     기간도 그날의 것이다: 기록은 그날 기간 안이던 목표만 담으므로, 기록한 날을 **지금 기간으로 다시 거르지 않는다** — 시작일을 오늘 이후로 옮겨도
     지난 날의 목표량은 그대로다(시작일을 오늘 이후로만 정하게 한 것과 같은 원칙). 기록하지 않은 날만 지금 목표의 요일·기간으로 정한다.
@@ -41,13 +55,14 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
                 created_at="",
                 updated_at="",
                 sites=snap.sites,
+                link_minutes=snap.link_minutes,
             )
             for snap in snapshots
         ]
     return [goal for goal in current if goal.applies_on(day)]
 
 
-def goals_counting_on(store: GoalStore, day: date, current: Sequence[Goal]) -> list[Goal]:
+def goals_counting_on(store: DayRecords, day: date, current: Sequence[Goal]) -> list[Goal]:
     """그날 수행 시간을 세는 목표와 **그날의 연결**(goals.progress의 분자). 요일과는 무관하다(쉬는 날의 시간도 센다).
     그날을 기록했으면 그날 기간 안이던 목표와 그날의 연결로(지금 기간으로 다시 거르지 않는다 — goals_for_day와 같다), 아니면(마지막으로 바꾼 뒤의 날)
     지금 목표 중 그날 기간 안인 것과 지금 연결로 센다.
@@ -66,7 +81,7 @@ def goals_counting_on(store: GoalStore, day: date, current: Sequence[Goal]) -> l
     return counting
 
 
-def counting_segments(store: GoalStore, days: Sequence[date], current: Sequence[Goal]) -> list[tuple[list[date], list[Goal]]]:
+def counting_segments(store: DayRecords, days: Sequence[date], current: Sequence[Goal]) -> list[tuple[list[date], list[Goal]]]:
     """연속된 날 중 세는 목표·연결이 같은 날끼리 묶는다(그날의 연결, goals_counting_on). 조각마다 활동 시간을 한 번만 재면 된다 —
     연결을 바꾼 적이 없는 구간은 한 조각이다."""
     segments: list[tuple[list[date], list[Goal]]] = []
@@ -102,7 +117,7 @@ def days_between(start: datetime, end: datetime, tz: tzinfo | None = None) -> li
     return [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
 
 
-def period_target_minutes(store: GoalStore, days: Sequence[date]) -> dict[int, int]:
+def period_target_minutes(store: DayRecords, days: Sequence[date]) -> dict[int, int]:
     """지금 있는 목표마다의 구간 목표량(분). 구간에 한 번도 적용되지 않은 목표는 0이다.
 
     지금 없는 목표(지운 목표)의 지난 스냅샷은 세지 않는다 — 화면이 보여 주는 목표는 지금 있는 것뿐이다.
@@ -116,7 +131,7 @@ def period_target_minutes(store: GoalStore, days: Sequence[date]) -> dict[int, i
     return totals
 
 
-def report_day(store: GoalStore, goal_id: int, day: date, current: Sequence[Goal], *, tz: tzinfo | None = None) -> ReportDay:
+def report_day(store: DayRecords, goal_id: int, day: date, current: Sequence[Goal], *, tz: tzinfo | None = None) -> ReportDay:
     """그날이 이 목표에 어떤 날이었는가(하루 스냅샷 기준).
 
     - 목표를 만들기 전(만든 시각을 tz의 날짜로 — None이면 이 PC의 시간대)이거나 기간 밖이면 DAY_OUTSIDE.

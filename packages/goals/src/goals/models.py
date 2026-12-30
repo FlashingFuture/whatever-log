@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import date
 
+from goals.links import KIND_PROCESS, KIND_SITE, link_name_key, site_link_name
+
 
 @dataclass(frozen=True)
 class SiteTarget:
@@ -13,6 +15,18 @@ class SiteTarget:
 
     browser: str
     domain: str
+
+
+@dataclass(frozen=True)
+class LinkMinutes:
+    """연결 하나의 "하루 N분"(선택 값). 정해 두면 그날 그 대상의 시간이 N분이 될 때 그 연결 줄이 저절로 완료된다(goals.tasks).
+
+    kind는 `process`나 `site`, name은 프로세스 이름이나 사이트의 저장 모양 `브라우저/도메인`이다(연결 줄의 체크와 같은 이름).
+    """
+
+    kind: str
+    name: str
+    minutes: int
 
 
 @dataclass(frozen=True)
@@ -39,6 +53,22 @@ class Goal:
     # 이 PC 안의 판 번호. 내용(이름·목표 시간·요일·기간·연결)이 바뀔 때마다 1씩 오른다 — 고치는 쪽이 읽은 판을 함께 보내 그사이의 변경을 덮지 않게 한다.
     # 서버와 맞추는 판(remote_revision)과는 다르다.
     revision: int = 1
+    # 연결마다 정한 하루 분(정한 것만, 종류·이름 순). 목표 설정의 일부라 목표 수정으로 바꾸고 판 번호가 오른다.
+    link_minutes: tuple[LinkMinutes, ...] = ()
+
+    def links(self) -> tuple[tuple[str, str], ...]:
+        """연결 전부를 (종류, 이름)으로 — 프로세스, 사이트(`브라우저/도메인`) 순. 연결 줄·스냅샷처럼 종류와 상관없이 연결마다 하는 일이 한 줄로 돈다."""
+        return tuple((KIND_PROCESS, process) for process in self.processes) + tuple(
+            (KIND_SITE, site_link_name(site.browser, site.domain)) for site in self.sites
+        )
+
+    def minutes_for(self, kind: str, name: str) -> int | None:
+        """연결 하나의 하루 분(정하지 않았으면 None). 이름은 대소문자를 무시하는 비교 키로 맞춘다. 연결 줄이 저절로 완료되는지 정한다."""
+        key = link_name_key(kind, name)
+        for item in self.link_minutes:
+            if item.kind == kind and link_name_key(item.kind, item.name) == key:
+                return item.minutes
+        return None
 
     def covers(self, day: date) -> bool:
         """그날이 목표의 기간 안인가. 기간이 없으면 항상 True."""
@@ -87,3 +117,39 @@ class GoalSnapshot:
     daily_target_minutes: int
     processes: tuple[str, ...]
     sites: tuple[SiteTarget, ...] = ()
+    # 그날 연결의 하루 분(정한 것만) — 지난 날의 연결 줄은 그날의 값으로 저절로 완료를 판단한다.
+    link_minutes: tuple[LinkMinutes, ...] = ()
+
+
+@dataclass(frozen=True)
+class GoalTask:
+    """그날 할 일 하나(docs/goals.md "할 일"). 사용자가 날을 정해 적고 손으로 완료를 체크한다.
+
+    goal_id가 None이면 어느 목표에도 속하지 않는 "기타" 할 일이다. uid는 서버·다른 PC와 같은 할 일을 알아보는 무작위 값이고, id는 이 PC 안의 번호다
+    (다시 쓰지 않는다). 다른 날로 옮기면 이 줄은 남고(그날 하려던 것) moved_to·moved_to_day에 옮겨 간 할 일과 날이 적힌다 — 옮긴 줄은 다시 옮기거나 체크하지 않는다.
+    local_only는 공유하지 않는 할 일이다(이 PC에만 두기로 한 목표의 할 일 — 목표를 지워 기타로 와도 그대로).
+    revision은 제목의 판이다(제목을 고칠 때마다 1씩, 고치는 쪽이 읽은 판을 함께 보낸다). 완료 체크는 켜고 끄기라 판을 올리지 않는다.
+    """
+
+    id: int
+    uid: str
+    goal_id: int | None
+    day: date
+    title: str
+    done_at: str | None
+    moved_to: int | None
+    moved_to_day: date | None
+    local_only: bool
+    created_at: str
+    updated_at: str
+    revision: int
+
+    @property
+    def done(self) -> bool:
+        """완료했는가."""
+        return self.done_at is not None
+
+    @property
+    def moved(self) -> bool:
+        """다른 날로 옮긴 줄인가."""
+        return self.moved_to is not None
