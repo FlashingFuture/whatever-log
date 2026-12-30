@@ -170,6 +170,18 @@ test("findLoopingOpacity: infinite로 쓰는 keyframes의 opacity만 잡는다",
     ".a { animation: pulse 2s ease-in-out infinite alternate; }",
   ].join("\n");
   assert.deepEqual(findLoopingOpacity(looping), ["pulse"]);
+  // 단축 속성의 순서는 자유롭다 — 시간이 이름보다 먼저 와도 잡는다.
+  const timeFirst = looping.replace(
+    "animation: pulse 2s ease-in-out infinite alternate;",
+    "animation: var(--motion-breathe) pulse ease-in-out infinite alternate;",
+  );
+  assert.deepEqual(findLoopingOpacity(timeFirst), ["pulse"]);
+  // 낱개 속성으로 나눠 써도 잡는다.
+  const longhand = looping.replace(
+    "animation: pulse 2s ease-in-out infinite alternate;",
+    "animation-name: pulse; animation-duration: 2s; animation-iteration-count: infinite;",
+  );
+  assert.deepEqual(findLoopingOpacity(longhand), ["pulse"]);
   const once = looping.replace(" infinite alternate", "");
   assert.deepEqual(findLoopingOpacity(once), []);
   const color = looping
