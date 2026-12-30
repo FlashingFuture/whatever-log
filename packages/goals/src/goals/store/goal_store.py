@@ -19,7 +19,6 @@ from goals.models import Goal, GoalSnapshot, SiteTarget
 from goals.store import schema
 from goals.store.alerts import AlertStore
 from goals.store.db import META_SYNC_ENABLED, GoalsDb
-from goals.store.legacy_names import LegacyNames
 from goals.store.reports import ReportStore
 from goals.store.rows import iso, read_goal, read_goals, site_name, weekday_mask
 from goals.store.snapshots import SnapshotStore
@@ -39,7 +38,7 @@ class GoalListener(Protocol):
         ...
 
 
-class GoalStore(LegacyNames):
+class GoalStore:
     """쓰고 나면 close()(또는 with)로 닫는다. now는 시각을 만드는 함수다(테스트가 시계를 고정한다)."""
 
     def __init__(self, path: Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:

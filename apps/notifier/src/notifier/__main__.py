@@ -18,25 +18,23 @@ hub·창과 별개의 프로세스다(창이 닫혀 있어도 알림이 가야 �
 import argparse
 import logging
 import math
-import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta, tzinfo
-from datetime import time as clock_time
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from aggregation.range import active_seconds_by_target
-from common.app_links import HOME_URL, goal_url, report_url
+from common.app_links import HOME_URL, report_url
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from common.memory import keep_trimmed
 from common.paths import data_path, goals_db_path, recorder_db_path
-from goals import DueAlert, GoalStore, ReportSettings, SchemaVersionError, compute_progress, due_alerts, local_midnight, local_time
-from reports import earliest_write_at, write_report
+from goals import SchemaVersionError
 from supervision.heartbeat import beat
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 
+from notifier.alert_check import Notify, check_once
+from notifier.report_check import check_report_once, report_notice
 from notifier.toast import show_toast
 
 DEFAULT_INTERVAL_SECONDS = 60.0
@@ -51,10 +49,6 @@ DEFAULT_GOALS_DB = goals_db_path()
 
 logger = logging.getLogger("notifier")
 
-# (제목, 본문, 누르면 열 주소) → 띄웠는지. 시험은 가짜로 바꾼다.
-Notify = Callable[[str, str, str | None], bool]
-
-
 def _interval_type(value: str) -> float:
     try:
         parsed = float(value)
@@ -63,127 +57,6 @@ def _interval_type(value: str) -> float:
     if not math.isfinite(parsed) or parsed < MIN_INTERVAL_SECONDS:
         raise argparse.ArgumentTypeError(f"주기는 {MIN_INTERVAL_SECONDS}초 이상의 유한한 숫자여야 해요.")
     return parsed
-
-
-def describe(due: DueAlert) -> tuple[str, str]:
-    """알림의 제목과 본문. 목표 이름·프로세스 이름은 이 PC 안에서만 쓰인다(서버로 가지 않는다)."""
-    alert = due.alert
-    subject = f"'{due.goal_name}'" if alert.target_process is None else alert.target_process
-    return (
-        "whatever.log",
-        f"{subject}: 오늘 {alert.deadline}까지 {alert.min_minutes}분을 채우지 못했어요 (지금 {due.active_minutes}분).",
-    )
-
-
-def measure_today(
-    recorder_db: Path, goals: list, *, now: datetime, tz: tzinfo | None = None
-) -> tuple[dict[str, float], dict[int, float]]:
-    """오늘(그날 0시부터 지금까지)의 프로세스별 활성 시간(초)과 목표별 수행 시간(초). 수행 시간의 정의는 `goals.compute_progress`다.
-
-    now는 tz로 나타낸 지금이고, tz가 None이면 이 PC의 시간대다 — 그때는 그날 자정의 오프셋을 다시 구해(local_midnight) 서머타임이 바뀌는 날에도 0시가 맞다.
-    """
-    start, end = local_midnight(now.date(), tz).astimezone(UTC), now.astimezone(UTC)
-    conn = sqlite3.connect(f"{recorder_db.resolve().as_uri()}?mode=ro", uri=True)
-    try:
-        by_process, by_site = active_seconds_by_target(
-            conn, start, end, (site.browser for goal in goals for site in goal.sites)
-        )
-    finally:
-        conn.close()
-    progress, _ = compute_progress(goals, by_process, by_site)
-    return by_process, {item.goal_id: item.active_seconds for item in progress}
-
-
-def check_once(
-    goals_db: Path, recorder_db: Path, *, now: datetime, notify: Notify = show_toast, tz: tzinfo | None = None
-) -> int:
-    """알림 규칙을 한 번 확인하고 알린 개수를 돌려준다. 켜진 규칙이 없으면 기록 DB를 열지 않는다.
-
-    now는 이 PC의 시간대가 붙은 지금이다(시험이 시계를 고정할 수 있게 주입한다). 시험이 다른 시간대의 시각을 주면 그 시간대를 tz로 함께 준다
-    (None = 이 PC의 시간대 — "오늘 0시"를 그 시간대로 정한다).
-    """
-    with GoalStore(goals_db) as store:
-        alerts = [alert for alert in store.list_alerts() if alert.enabled]
-        if not alerts:
-            return 0
-        day: date = now.date()
-        fired = store.fired_alert_ids(day)
-        if all(alert.id in fired for alert in alerts):
-            return 0
-        goals = store.list_goals()
-        try:
-            by_process, goal_seconds = measure_today(recorder_db, goals, now=now, tz=tz)
-        except sqlite3.Error:
-            logger.warning("기록 DB를 읽지 못해 이번 확인은 건너뜁니다.", exc_info=True)
-            return 0
-        sent = 0
-        for due in due_alerts(
-            alerts,
-            goals,
-            now=now,
-            seconds_by_process=by_process,
-            goal_seconds=goal_seconds,
-            already_fired=fired,
-        ):
-            if not store.mark_alert_fired(due.alert.id, day, due.alert):
-                continue  # 다른 곳에서 먼저 알렸거나, 그새 규칙이 지워지거나 바뀌었다(다음 확인에서 바뀐 규칙으로 다시 평가한다)
-            title, body = describe(due)
-            if notify(title, body, goal_url(due.alert.goal_id)):
-                sent += 1
-                logger.info("알림을 띄웠습니다(규칙 %d).", due.alert.id)
-            else:
-                logger.warning("알림을 띄우지 못했습니다(규칙 %d). 오늘은 다시 알리지 않습니다.", due.alert.id)
-        return sent
-
-
-def report_notice(goal_count: int) -> tuple[str, str]:
-    """"준비됐다" 알림의 제목과 본문. 목표 수만 싣는다 — 목표 이름·시간은 잠금 화면에 보이지 않게 알림에 싣지 않는다."""
-    return "어제 보고서가 준비됐어요", f"목표 {goal_count}개의 하루를 정리했어요. 눌러서 보고, 회고도 남겨 보세요."
-
-
-def report_send_at(settings: ReportSettings, today: date, tz: tzinfo | None = None) -> datetime:
-    """오늘 어제 보고서를 알릴 시각: 받을 시각과 작성할 수 있는 가장 이른 시각(오늘 00:05) 중 늦은 쪽."""
-    chosen = local_time(today, clock_time.fromisoformat(settings.send_time), tz)
-    return max(chosen, earliest_write_at(today - timedelta(days=1), tz))
-
-
-def check_report_once(
-    goals_db: Path, recorder_db: Path, *, now: datetime, notify: Notify = show_toast, tz: tzinfo | None = None
-) -> bool:
-    """받을 시각이 지났으면 어제 보고서를 작성하고(이미 있으면 그대로) "준비됐다" 알림을 띄운다. 띄웠으면 True.
-
-    알리지 않는 경우: 알림이 꺼짐 / 오늘의 받을 시각 전 / 그 시각이 지난 뒤에 설정을 바꿈(바꾸자마자 뜨지 않게) / 이미 알림 / 보고서에 목표가 없음.
-    날이 바뀌면 그 전날 몫은 알리지 않는다(어제만 본다 — 보고서는 앱에서 열 때 작성된다). 알림 규칙(`check_once`)과 따로 부른다.
-    """
-    today = now.date()
-    yesterday = today - timedelta(days=1)
-    with GoalStore(goals_db) as store:
-        settings = store.report_settings()
-        if not settings.enabled:
-            return False
-        send_at = report_send_at(settings, today, tz)
-        if now < send_at:
-            return False
-        if settings.updated_at is not None and datetime.fromisoformat(settings.updated_at) > send_at:
-            return False
-        existing = store.daily_report(yesterday)
-        if existing is not None and existing.notified_at is not None:
-            return False
-        try:
-            report = write_report(store, recorder_db, yesterday, now=now, tz=tz)
-        except sqlite3.Error:
-            logger.warning("기록 DB를 읽지 못해 어제 보고서를 이번에는 작성하지 않습니다.", exc_info=True)
-            return False
-        if report is None or not report.goals:
-            return False
-        if not store.mark_report_notified(yesterday, settings):
-            return False  # 다른 곳에서 먼저 알렸거나, 작성하는 사이에 설정이 바뀌었다(다음 확인에서 바뀐 설정으로 다시 본다)
-        title, body = report_notice(len(report.goals))
-        if notify(title, body, report_url(yesterday)):
-            logger.info("어제(%s) 보고서 알림을 띄웠습니다.", yesterday.isoformat())
-            return True
-        logger.warning("어제(%s) 보고서 알림을 띄우지 못했습니다. 오늘은 다시 알리지 않습니다.", yesterday.isoformat())
-        return False
 
 
 def main(

@@ -142,7 +142,7 @@ def test_days_outside_the_window_are_not_written(server, day) -> None:
     body = _report(server, day)
     assert body["status"] == "out_of_range" and body["report"] is None
     with GoalStore(server["goals_db"]) as store:
-        assert store.daily_report(day) is None
+        assert store.reports.get(day) is None
 
 
 def test_a_written_report_stays_visible_after_the_window_moves(server) -> None:
@@ -162,7 +162,7 @@ def test_an_unreadable_recorder_db_is_unavailable_and_writes_nothing(server, mon
     status, _ = _get(server, f"/api/daily-reports/{YESTERDAY.isoformat()}")
     assert status == 503
     with GoalStore(server["goals_db"]) as store:
-        assert store.daily_report(YESTERDAY) is None
+        assert store.reports.get(YESTERDAY) is None
 
 
 # --- 회고 ---
@@ -268,7 +268,7 @@ def test_a_period_report_adds_up_the_days_and_writes_missing_ones(server) -> Non
         "links": [{"name": "Code.exe", "minutes": 10}],
     }
     with GoalStore(server["goals_db"]) as store:
-        assert store.daily_report(start) is not None  # 작성해 남겼다
+        assert store.reports.get(start) is not None  # 작성해 남겼다
 
 
 def test_the_current_period_stops_at_yesterday(server) -> None:

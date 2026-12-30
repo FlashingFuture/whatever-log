@@ -50,7 +50,7 @@ class ReportRoutes(HandlerBase):
         """GET /api/daily-report/settings — 하루 보고서 알림 설정(앱 전체에 하나, 정한 적이 없으면 기본 — 보고서 설정 화면)."""
         try:
             with GoalStore(self.goals_db_path) as store:
-                settings = store.report_settings()
+                settings = store.reports.settings()
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -66,7 +66,7 @@ class ReportRoutes(HandlerBase):
             return
         try:
             with GoalStore(self.goals_db_path) as store:
-                saved = store.set_report_settings(**fields)
+                saved = store.reports.set_settings(**fields)
         except GoalValidationError as error:
             self._send_json(400, validation_error_body(error))
             return
@@ -88,7 +88,7 @@ class ReportRoutes(HandlerBase):
         first, last = writable_window(today)
         try:
             with GoalStore(self.goals_db_path) as store:
-                report = store.daily_report(day)
+                report = store.reports.get(day)
                 status = REPORT_READY
                 if report is None and not first <= day <= last:
                     status = REPORT_OUT_OF_RANGE
@@ -130,7 +130,7 @@ class ReportRoutes(HandlerBase):
             return
         try:
             with GoalStore(self.goals_db_path) as store:
-                saved = store.set_reflection(day, value)
+                saved = store.reports.set_reflection(day, value)
         except GoalValidationError as error:
             self._send_json(400, validation_error_body(error))
             return

@@ -89,7 +89,7 @@ class GoalRoutes(HandlerBase):
                 if store.get(goal_id) is None:
                     self._not_found(GOAL_NOT_FOUND)
                     return
-                alerts = store.list_alerts(goal_id)
+                alerts = store.alerts.list(goal_id)
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -107,7 +107,7 @@ class GoalRoutes(HandlerBase):
         """
         try:
             with GoalStore(self.goals_db_path) as store:
-                alerts = store.list_alerts()
+                alerts = store.alerts.list()
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -124,9 +124,9 @@ class GoalRoutes(HandlerBase):
         now = self.local_now()
         try:
             with GoalStore(self.goals_db_path) as store:
-                alerts = store.list_alerts()
+                alerts = store.alerts.list()
                 goals = store.list_goals()
-                fired = store.fired_alert_ids(now.date())
+                fired = store.alerts.fired_ids(now.date())
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -168,13 +168,13 @@ class GoalRoutes(HandlerBase):
         try:
             with GoalStore(self.goals_db_path) as store:
                 if alert_id is not None:
-                    current = store.get_alert(alert_id)
+                    current = store.alerts.get(alert_id)
                     if current is None or current.goal_id != goal_id:
                         self._not_found(ALERT_NOT_FOUND)
                         return
-                    alert = store.update_alert(alert_id, **fields, base_revision=revision)
+                    alert = store.alerts.update(alert_id, **fields, base_revision=revision)
                 else:
-                    alert = store.create_alert(goal_id, **fields)
+                    alert = store.alerts.create(goal_id, **fields)
         except StaleRevisionError:
             self._send_error(409, api_error.CONFLICT, "다른 창에서 이 알림을 먼저 고쳤어요. 창을 닫고 다시 열어 바뀐 내용을 확인해 주세요.")
             return
@@ -199,11 +199,11 @@ class GoalRoutes(HandlerBase):
             return
         try:
             with GoalStore(self.goals_db_path) as store:
-                current = store.get_alert(alert_id)
+                current = store.alerts.get(alert_id)
                 if current is None or current.goal_id != goal_id:
                     self._not_found(ALERT_NOT_FOUND)
                     return
-                store.delete_alert(alert_id)
+                store.alerts.delete(alert_id)
         except GoalNotFoundError:
             self._not_found(ALERT_NOT_FOUND)
             return
@@ -219,7 +219,7 @@ class GoalRoutes(HandlerBase):
                 if store.get(goal_id) is None:
                     self._not_found(GOAL_NOT_FOUND)
                     return
-                schedule = store.report_schedule(goal_id)
+                schedule = store.reports.schedule(goal_id)
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)
             return
@@ -235,7 +235,7 @@ class GoalRoutes(HandlerBase):
             return
         try:
             with GoalStore(self.goals_db_path) as store:
-                schedule = store.set_report_schedule(goal_id, **fields)
+                schedule = store.reports.set_schedule(goal_id, **fields)
         except GoalValidationError as error:
             self._send_json(400, validation_error_body(error))
             return
@@ -257,7 +257,7 @@ class GoalRoutes(HandlerBase):
             return
         try:
             with GoalStore(self.goals_db_path) as store:
-                store.delete_report_schedule(goal_id)
+                store.reports.delete_schedule(goal_id)
         except GoalNotFoundError:
             # 지울 일정이 없다(이미 지웠거나 목표가 없다) — 목표가 남아 있어도 두 번 지우면 여기로 온다.
             self._not_found("보고서 일정이 없어요.")

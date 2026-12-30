@@ -12,7 +12,7 @@
 - 타입까지 `CHECK`로 지킨다. 더 새 프로그램이 만든 DB를 열면 `SchemaVersionError`.
 - 구조(`goals.store`): 연결 하나(`GoalsDb` — 쓰기 트랜잭션·시계·번호)를 부분들이 나눠 받는다. `GoalStore`는 목표 CRUD를 맡고, 딸린 부분을
   `store.days`(하루 스냅샷)·`store.alerts`(알림 규칙)·`store.reports`(하루 보고서·옛 메일 일정)·`store.sync`(서버 연결 칸)·`store.tasks`(할 일)로 갖는다.
-  표와 마이그레이션은 `goals.store.schema` 한 곳이다. (옛 메서드 이름 `store.list_alerts(...)` 등은 다른 폴더의 호출부를 옮기는 동안 `legacy_names`에 남아 있다.)
+  표와 마이그레이션은 `goals.store.schema` 한 곳이다.
 - 목표·알림 규칙·할 일의 번호는 **다시 쓰지 않는다**(`id_counters` — 마지막으로 준 번호). 지운 목표를 가리키던 요청(다른 탭의 수정·삭제)이 새 목표에 닿거나,
   지운 목표의 지난 기록(스냅샷·보고서)이 새 목표와 섞이지 않게 한다. 카운터가 없던 파일은 처음 받을 때 남은 번호·기록 중 가장 큰 것 다음부터 준다.
   번호를 받는 이름과 찾을 칸은 `schema.ID_SOURCES` 한 표다(할 일은 `store.tasks.ID_SOURCES`를 내준다) — 새 표가 번호를 받으면 한 줄만 더한다(카운터 표에 이름 CHECK를 두지 않는다).
