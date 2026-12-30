@@ -33,7 +33,6 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
     """
     if store.snapshot_recorded(day):
         snapshots = store.snapshots(day)
-        minutes = store.day_link_minutes(day) or {}
         return [
             Goal(
                 id=snap.goal_id,
@@ -44,7 +43,7 @@ def goals_for_day(store: GoalStore, day: date, current: Sequence[Goal]) -> list[
                 created_at="",
                 updated_at="",
                 sites=snap.sites,
-                link_minutes=minutes.get(snap.goal_id, ()),
+                link_minutes=snap.link_minutes,
             )
             for snap in snapshots
         ]

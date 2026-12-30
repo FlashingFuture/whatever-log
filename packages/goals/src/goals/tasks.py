@@ -17,7 +17,7 @@ from typing import Any
 
 from goals.errors import FieldError
 from goals.models import Goal, GoalTask
-from goals.validation import check_date, check_text, process_key, site_key
+from goals.validation import check_date, check_text, link_name_key, process_key, site_key
 
 TITLE_MAX_CHARS = 100
 # 목표(기타 포함)마다 하루에 둘 수 있는 할 일 수. 옮겨 간 줄(지난 날에 남은 기록)은 세지 않는다.
@@ -109,7 +109,8 @@ def day_items(
     items: list[DayItem] = []
     if applied is not None:
         processes, sites = _seconds_by_key(by_process or {}, by_site or {})
-        checked = set(checks)
+        # 체크는 대소문자를 무시하는 연결 키로 맞춘다 — 같은 날 연결 이름의 표기만 바꿔 저장해도 체크가 남는다.
+        checked = {(kind, link_name_key(kind, name)) for kind, name in checks}
         for process in applied.processes:
             items.append(
                 _link_item(
@@ -117,7 +118,7 @@ def day_items(
                     process,
                     processes.get(process_key(process), 0.0),
                     applied.minutes_for(ITEM_PROCESS, process),
-                    (ITEM_PROCESS, process) in checked,
+                    (ITEM_PROCESS, process_key(process)) in checked,
                 )
             )
         for site in applied.sites:
@@ -128,7 +129,7 @@ def day_items(
                     name,
                     sites.get(site_key(site.browser, site.domain), 0.0),
                     applied.minutes_for(ITEM_SITE, name),
-                    (ITEM_SITE, name) in checked,
+                    (ITEM_SITE, site_key(site.browser, site.domain)) in checked,
                 )
             )
     items.extend(_task_item(task) for task in sorted(tasks, key=lambda task: task.id))

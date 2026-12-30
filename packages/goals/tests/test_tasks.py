@@ -130,6 +130,8 @@ def test_a_past_day_keeps_the_link_minutes_it_had(store, clock) -> None:
 
     (that_day,) = goals_for_day(store, first_day, store.list_goals())
     assert that_day.minutes_for("process", "Code.exe") == 30
+    # 하루 분은 스냅샷과 같은 문장으로 읽는다(연결과 하루 분이 서로 다른 설정에서 오지 않게).
+    assert store.snapshots(first_day)[0].link_minutes == (LinkMinutes("process", "Code.exe", 30),)
     (today,) = goals_for_day(store, clock.today, store.list_goals())
     assert today.minutes_for("process", "Code.exe") == 90
 
@@ -345,6 +347,38 @@ def test_a_past_link_check_follows_that_days_links(store, clock) -> None:
     store.set_link_check(goal.id, day=first_day, kind="process", name="old.exe", checked=True)
     with pytest.raises(GoalValidationError):
         store.set_link_check(goal.id, day=first_day, kind="process", name="new.exe", checked=True)
+
+
+def test_a_link_check_is_refused_on_a_day_the_goal_does_not_apply(store, clock) -> None:
+    """연결 줄은 목표가 적용되는 날에만 있다 — 쉬는 요일의 체크는 받지 않는다(기록한 날은 그날의 스냅샷, 아니면 지금 요일로)."""
+    off_today = [day for day in range(7) if day != clock.today.weekday()]
+    goal = _goal(store, weekdays=off_today)  # 만들면 오늘이 기록된다 — 오늘은 적용되지 않는 날
+    with pytest.raises(GoalValidationError) as caught:
+        store.set_link_check(goal.id, day=clock.today.isoformat(), kind="process", name="Code.exe", checked=True)
+    assert _codes(caught.value) == {("day", "not_applied")}
+
+    later = _goal(store, name="나중", processes=["later.exe"])
+    clock.next_day(7)  # 기록하지 않은 날 — 지금 목표의 요일로 판단한다
+    store.set_link_check(later.id, day=clock.today.isoformat(), kind="process", name="later.exe", checked=True)
+    with pytest.raises(GoalValidationError) as caught:
+        store.set_link_check(goal.id, day=clock.today.isoformat(), kind="process", name="Code.exe", checked=True)
+    assert _codes(caught.value) == {("day", "not_applied")}
+
+
+def test_a_link_check_survives_a_case_only_rename_and_unchecks_under_either_spelling(store, clock) -> None:
+    """같은 날 연결 이름의 대소문자만 바꿔 저장해도 같은 연결이다 — 체크가 남고, 지금 표기로 풀면 옛 표기의 체크도 지워진다."""
+    goal = _goal(store, processes=["Code.exe"])
+    day = clock.today.isoformat()
+    store.set_link_check(goal.id, day=day, kind="process", name="code.EXE", checked=True)
+    assert store.link_checks(clock.today) == {goal.id: {("process", "Code.exe")}}  # 그날의 이름으로 남긴다
+    _update(store, store.get(goal.id), processes=["CODE.EXE"])
+
+    (applied,) = goals_for_day(store, clock.today, store.list_goals())
+    (item,) = day_items(applied, [], checks=store.link_checks(clock.today).get(goal.id, ()))
+    assert (item.name, item.done, item.done_reason) == ("CODE.EXE", True, DONE_MANUAL)
+
+    store.set_link_check(goal.id, day=day, kind="process", name="CODE.EXE", checked=False)
+    assert store.link_checks(clock.today) == {}
 
 
 # --- 그날의 줄 목록(goals.tasks.day_items) ---

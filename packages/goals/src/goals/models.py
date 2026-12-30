@@ -108,6 +108,8 @@ class GoalSnapshot:
     daily_target_minutes: int
     processes: tuple[str, ...]
     sites: tuple[SiteTarget, ...] = ()
+    # 그날 연결의 하루 분(정한 것만) — 지난 날의 연결 줄은 그날의 값으로 저절로 완료를 판단한다.
+    link_minutes: tuple[LinkMinutes, ...] = ()
 
 
 @dataclass(frozen=True)

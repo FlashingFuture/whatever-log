@@ -1592,37 +1592,28 @@ class GoalStore(TaskRecords):
             for goal_id, (processes, sites) in grouped.items()
         }
 
-    def day_link_minutes(self, day: date) -> dict[int, tuple[LinkMinutes, ...]] | None:
-        """그날 목표마다 연결의 하루 분(정한 것만). 그날을 기록하지 않았으면 None — 지금 목표의 하루 분이 곧 그날의 것이다(day_links와 같다).
-
-        연결 줄의 저절로 완료를 그날의 값으로 판단하게 한다(하루 분을 나중에 바꿔도 지난 날의 완료가 바뀌지 않는다).
-        """
-        if not self.snapshot_recorded(day):
-            return None
-        grouped: dict[int, list[LinkMinutes]] = {}
-        for goal_id, kind, name, minutes in self._conn.execute(
-            "SELECT goal_id, kind, name, daily_minutes FROM goal_day_links WHERE day = ? AND daily_minutes IS NOT NULL",
-            (day.isoformat(),),
-        ):
-            grouped.setdefault(goal_id, []).append(LinkMinutes(kind, name, minutes))
-        return {goal_id: _sorted_link_minutes(items) for goal_id, items in grouped.items()}
-
     def snapshots(self, day: date) -> list[GoalSnapshot]:
-        """그날의 스냅샷들(목표 id 순). 기록이 없거나 그날 적용된 목표가 없었으면 빈 목록 — 둘은 snapshot_recorded로 가린다."""
+        """그날의 스냅샷들(목표 id 순). 기록이 없거나 그날 적용된 목표가 없었으면 빈 목록 — 둘은 snapshot_recorded로 가린다.
+
+        연결의 하루 분도 같은 문장으로 읽는다 — 오늘의 기록을 다시 쓰는 중에 읽어도 연결과 하루 분이 서로 다른 설정에서 오지 않는다.
+        """
         rows = self._conn.execute(
-            "SELECT s.goal_id, s.name, s.daily_target_minutes, t.kind, t.name "
+            "SELECT s.goal_id, s.name, s.daily_target_minutes, t.kind, t.name, l.daily_minutes "
             "FROM goal_snapshots s "
             "LEFT JOIN goal_snapshot_targets t ON t.day = s.day AND t.goal_id = s.goal_id "
+            "LEFT JOIN goal_day_links l ON l.day = t.day AND l.goal_id = t.goal_id AND l.kind = t.kind AND l.name = t.name "
             "WHERE s.day = ? ORDER BY s.goal_id",
             (day.isoformat(),),
         ).fetchall()
-        grouped: dict[int, tuple[str, int, list[str], list[str]]] = {}
-        for goal_id, name, minutes, kind, target in rows:
-            _, _, processes, sites = grouped.setdefault(goal_id, (name, minutes, [], []))
+        grouped: dict[int, tuple[str, int, list[str], list[str], list[LinkMinutes]]] = {}
+        for goal_id, name, minutes, kind, target, link_minutes in rows:
+            _, _, processes, sites, per_link = grouped.setdefault(goal_id, (name, minutes, [], [], []))
             if kind == _KIND_PROCESS:
                 processes.append(target)
             elif kind == _KIND_SITE:
                 sites.append(target)
+            if kind is not None and link_minutes is not None:
+                per_link.append(LinkMinutes(kind, target, link_minutes))
         return [
             GoalSnapshot(
                 day=day,
@@ -1631,6 +1622,7 @@ class GoalStore(TaskRecords):
                 daily_target_minutes=minutes,
                 processes=_sorted_by_key(processes),
                 sites=_sites_from_names(sites),
+                link_minutes=_sorted_link_minutes(per_link),
             )
-            for goal_id, (name, minutes, processes, sites) in grouped.items()
+            for goal_id, (name, minutes, processes, sites, per_link) in grouped.items()
         ]

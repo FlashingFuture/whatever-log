@@ -12,9 +12,9 @@ from datetime import date
 from typing import Any
 
 from goals.errors import FieldError, GoalValidationError, StaleRevisionError, TaskNotFoundError
-from goals.models import GoalTask
+from goals.models import Goal, GoalTask
 from goals.tasks import ITEM_PROCESS, ITEM_SITE, MAX_TASKS_PER_DAY, check_task_day, check_title
-from goals.validation import check_date
+from goals.validation import check_date, link_name_key
 
 _TASK_COLUMNS = "id, uid, goal_id, day, title, done_at, moved_to, moved_to_day, local_only, created_at, updated_at, revision"
 
@@ -47,6 +47,7 @@ class TaskRecords:
     _timestamp: Callable[[], str]
     _local_today: Callable[[], date]
     _require_goal: Callable[[int], None]
+    get: Callable[[int], Goal | None]
 
     # --- 읽기 ---
 
@@ -222,25 +223,36 @@ class TaskRecords:
 
     # --- 연결 줄의 손 체크 ---
 
-    def _links_on(self, goal_id: int, day: date) -> dict[tuple[str, str], int | None]:
-        """(트랜잭션 안) 그날 그 목표의 연결과 하루 분. 그날을 기록했으면 그날의 것, 아니면 지금 연결이다(day_links와 같은 원칙)."""
+    def _links_on(self, goal_id: int, day: date) -> dict[tuple[str, str], tuple[str, int | None]] | None:
+        """(트랜잭션 안) 그날 그 목표의 연결 줄: (종류, 비교 키) → (그날의 이름, 하루 분). 그날 목표가 적용되지 않았으면 None — 연결 줄이 없는 날이다.
+
+        그날을 기록했으면 그날의 스냅샷(적용 여부는 goal_snapshots, 연결·하루 분은 goal_day_links), 아니면 지금 목표의 요일·기간과 연결이다
+        (goals.targets.goals_for_day와 같은 원칙).
+        """
         key = day.isoformat()
         recorded = self._conn.execute(
             "SELECT EXISTS(SELECT 1 FROM goal_snapshot_days WHERE day = ?) OR EXISTS(SELECT 1 FROM goal_snapshots WHERE day = ?)",
             (key, key),
         ).fetchone()[0]
         if recorded:
+            if self._conn.execute("SELECT 1 FROM goal_snapshots WHERE day = ? AND goal_id = ?", (key, goal_id)).fetchone() is None:
+                return None
             rows: Iterator[tuple[str, str, int | None]] = self._conn.execute(
                 "SELECT kind, name, daily_minutes FROM goal_day_links WHERE goal_id = ? AND day = ?", (goal_id, key)
             )
         else:
+            goal = self.get(goal_id)
+            if goal is None or not goal.applies_on(day):
+                return None
             rows = self._conn.execute("SELECT kind, name, daily_minutes FROM goal_targets WHERE goal_id = ?", (goal_id,))
-        return {(kind, name): minutes for kind, name, minutes in rows}
+        return {(kind, link_name_key(kind, name)): (name, minutes) for kind, name, minutes in rows}
 
     def set_link_check(self, goal_id: int, *, day: Any, kind: Any, name: Any, checked: bool) -> None:
         """하루 분을 정하지 않은 연결 줄을 손으로 체크하거나 푼다(`YYYY-MM-DD`의 그날). 켜고 끄기라 같은 요청을 두 번 받아도 같다.
 
-        오늘과 지난 날만 체크한다. 없는 목표면 GoalNotFoundError, 그날 그 목표의 연결이 아니거나 하루 분을 정한 연결(저절로 완료)이면 GoalValidationError.
+        오늘과 지난 날, 그날 목표가 적용된 날만 체크한다. 이름은 대소문자를 무시하고 그날의 연결과 맞추며 체크는 그날의 이름으로 남긴다 —
+        풀 때는 표기가 달라도 같은 연결의 체크를 모두 지운다. 없는 목표면 GoalNotFoundError, 그날 적용되지 않았거나 그날 그 목표의 연결이 아니거나
+        하루 분을 정한 연결(저절로 완료)이면 GoalValidationError.
         """
         if not isinstance(checked, bool):
             raise ValueError("checked는 True나 False여야 해요.")
@@ -255,17 +267,25 @@ class TaskRecords:
             if errors or checked_day is None:
                 raise GoalValidationError(errors)
             links = self._links_on(goal_id, checked_day)
-            if (kind, name) not in links:
+            if links is None:
+                raise GoalValidationError([FieldError("day", "not_applied", "그날은 이 목표가 적용되는 날이 아니라 연결 줄이 없어요.")])
+            link_key = link_name_key(kind, name)
+            if (kind, link_key) not in links:
                 raise GoalValidationError([FieldError("name", "not_linked", f"`{name}`는 그날 이 목표에 연결된 대상이 아니에요.")])
-            if links[(kind, name)] is not None:
+            link_name, minutes = links[(kind, link_key)]
+            if minutes is not None:
                 raise GoalValidationError([FieldError("name", "auto", f"`{name}`는 하루 분을 정한 연결이라 시간이 차면 저절로 완료돼요.")])
+            day_key = checked_day.isoformat()
+            # 같은 연결의 체크를 표기와 상관없이 지운다(연결 이름의 대소문자만 바꿔 저장한 뒤에도 한 줄로 남게).
+            for (stored,) in self._conn.execute(
+                "SELECT name FROM goal_link_checks WHERE goal_id = ? AND day = ? AND kind = ?", (goal_id, day_key, kind)
+            ).fetchall():
+                if link_name_key(kind, stored) == link_key and (not checked or stored != link_name):
+                    self._conn.execute(
+                        "DELETE FROM goal_link_checks WHERE goal_id = ? AND day = ? AND kind = ? AND name = ?", (goal_id, day_key, kind, stored)
+                    )
             if checked:
                 self._conn.execute(
                     "INSERT OR IGNORE INTO goal_link_checks (goal_id, day, kind, name, checked_at) VALUES (?, ?, ?, ?, ?)",
-                    (goal_id, checked_day.isoformat(), kind, name, self._timestamp()),
-                )
-            else:
-                self._conn.execute(
-                    "DELETE FROM goal_link_checks WHERE goal_id = ? AND day = ? AND kind = ? AND name = ?",
-                    (goal_id, checked_day.isoformat(), kind, name),
+                    (goal_id, day_key, kind, link_name, self._timestamp()),
                 )
