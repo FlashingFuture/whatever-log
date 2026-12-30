@@ -196,14 +196,14 @@ class _CommitFails:
 
 
 def test_a_failed_commit_leaves_no_open_transaction(store) -> None:
-    real = store._conn
-    store._conn = _CommitFails(real)
+    real = store._db.conn
+    store._db.conn = _CommitFails(real)
 
     with pytest.raises(sqlite3.OperationalError):
         store.create(**_fields())
 
     assert not real.in_transaction  # 열린 채 남으면 다음 쓰기가 "이미 트랜잭션 안"으로 깨진다
-    store._conn = real
+    store._db.conn = real
     assert store.list_goals() == []
     assert store.create(**_fields())  # 이후의 쓰기는 정상이다
 
@@ -283,7 +283,7 @@ def test_a_deleted_goals_id_is_never_given_again(store) -> None:
     store.delete(last.id)
 
     made = store.create(**_fields(name="셋", processes=["c.exe"]))
-    remote = store.create_from_remote(remote_id="r-1", name="넷", daily_target_minutes=30, weekdays=[0], revision=1)
+    remote = store.sync.create_from_remote(remote_id="r-1", name="넷", daily_target_minutes=30, weekdays=[0], revision=1)
 
     assert made.id > last.id > first.id
     assert remote.id > made.id
@@ -336,7 +336,7 @@ SATURDAY = date(2026, 11, 7)
 def _snap(store, clock, day: date):
     """시계를 그날로 맞춘 뒤 스냅샷을 기록한다(오늘 날짜는 시계와 하루 안쪽이어야 한다)."""
     clock.now = datetime.combine(day, time(12, 0), tzinfo=UTC)
-    return store.snapshot_today(day)
+    return store.days.record_today(day)
 
 
 def test_snapshot_records_only_goals_scheduled_for_that_weekday(store, clock) -> None:
@@ -402,7 +402,7 @@ def test_an_earlier_day_than_the_latest_snapshot_cannot_overwrite_a_frozen_day(s
 
     clock.now = datetime.combine(MONDAY, time(12, 0), tzinfo=UTC)  # 시계는 월요일이지만 이미 토요일까지 기록됨
     with pytest.raises(ValueError, match="더 이른 날"):
-        store.snapshot_today(MONDAY)
+        store.days.record_today(MONDAY)
 
     assert store.snapshots(MONDAY) == monday
 
@@ -414,19 +414,19 @@ def test_a_day_far_from_the_clock_is_rejected(store, clock) -> None:
 
     for wrong in (date(2020, 1, 1), date(2099, 1, 1), date(2026, 11, 8), date(2026, 11, 3)):
         with pytest.raises(ValueError, match="하루를 넘게"):
-            store.snapshot_today(wrong)
+            store.days.record_today(wrong)
     # 시간대에 따라 "오늘"은 UTC 날짜의 앞뒤 하루까지 가능하다.
     for ok in (date(2026, 11, 4), date(2026, 11, 5), date(2026, 11, 6)):
         clock.now = datetime(2026, 11, 5, 12, 0, tzinfo=UTC)
-        store.snapshot_today(ok)
+        store.days.record_today(ok)
         assert store.snapshots(ok)
 
 
 def test_snapshot_requires_a_plain_date(store) -> None:
     with pytest.raises(ValueError):
-        store.snapshot_today(datetime(2026, 11, 2, 9, 0))  # type: ignore[arg-type]
+        store.days.record_today(datetime(2026, 11, 2, 9, 0))  # type: ignore[arg-type]
     with pytest.raises(ValueError):
-        store.snapshot_today("2026-11-02")  # type: ignore[arg-type]
+        store.days.record_today("2026-11-02")  # type: ignore[arg-type]
 
 
 def test_snapshots_of_an_unrecorded_day_are_empty(store) -> None:

@@ -69,13 +69,13 @@ def record(
     previous = read_record(store)
     success = stamp if result == RESULT_OK else (previous.last_success_at if previous else None)
     current = StatusRecord(at=stamp, result=result, last_success_at=success, problems=problems, interval=interval)
-    store.set_meta(META_STATUS, json.dumps(asdict(current)), expect_generation=expect_generation)
+    store.sync.set_meta(META_STATUS, json.dumps(asdict(current)), expect_generation=expect_generation)
     return current
 
 
 def read_record(store: GoalStore) -> StatusRecord | None:
     """적혀 있는 상태. 없거나 형식이 깨졌으면 None(읽는 쪽이 "아직 한 번도 안 돎"으로 본다)."""
-    raw = store.get_meta(META_STATUS)
+    raw = store.sync.get_meta(META_STATUS)
     if raw is None:
         return None
     try:

@@ -82,7 +82,7 @@ def write_report(
     """
     if not can_write(day, now, tz):
         raise ReportNotReadyError(f"{day.isoformat()}의 보고서는 {earliest_write_at(day, tz).isoformat()} 뒤에 쓸 수 있어요.")
-    existing = store.daily_report(day)
+    existing = store.reports.get(day)
     if existing is not None:
         return existing
     current = store.list_goals()
@@ -96,7 +96,7 @@ def write_report(
         cards = [_card(store, activity, current, goal, kind, day, tz) for goal, kind in included]
     finally:
         conn.close()
-    return store.write_daily_report(day, cards)
+    return store.reports.write(day, cards)
 
 
 def _card(
@@ -151,7 +151,7 @@ def _card(
 
 
 def _stored_streak(store: GoalStore, day: date, goal_id: int) -> int | None:
-    report = store.daily_report(day)
+    report = store.reports.get(day)
     if report is None:
         return None
     return next((card.streak for card in report.goals if card.goal_id == goal_id), None)

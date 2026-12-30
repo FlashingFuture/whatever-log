@@ -221,7 +221,7 @@ def test_goals_for_day_skips_goals_outside_their_period(store) -> None:
 def test_snapshot_today_records_only_goals_inside_their_period(store) -> None:
     _make(store, "진행 중", start_date="2026-11-05", end_date="2026-11-30")
     _make(store, "예정", start_date="2026-11-20", end_date="2026-11-30")
-    assert [snapshot.name for snapshot in store.snapshot_today(TODAY)] == ["진행 중"]
+    assert [snapshot.name for snapshot in store.days.record_today(TODAY)] == ["진행 중"]
 
 
 # --- 알림 ---
@@ -234,12 +234,12 @@ def test_alerts_are_not_evaluated_outside_the_goals_period(tmp_path) -> None:
         goal = alert_store.create(
             name="끝남", daily_target_minutes=30, weekdays=ALL_DAYS, processes=[], start_date="2026-11-05", end_date="2026-11-05", today=date(2026, 11, 4)
         )
-        alert_store.create_alert(goal.id, target_process=None, deadline="23:00", min_minutes=10, weekdays=ALL_DAYS, enabled=True)
+        alert_store.alerts.create(goal.id, target_process=None, deadline="23:00", min_minutes=10, weekdays=ALL_DAYS, enabled=True)
 
         def due(day: int):
             now = datetime(2026, 11, day, 23, 30, tzinfo=LOCAL)
             return due_alerts(
-                alert_store.list_alerts(), alert_store.list_goals(), now=now, seconds_by_process={}, goal_seconds={}, already_fired=()
+                alert_store.alerts.list(), alert_store.list_goals(), now=now, seconds_by_process={}, goal_seconds={}, already_fired=()
             )
 
         assert due(4) == []  # 아직 시작하지 않았다
@@ -290,7 +290,7 @@ def test_a_snapshot_day_outside_the_current_period_is_not_that_goals_day(tmp_pat
     with GoalStore(tmp_path / "goals.db", now=lambda: clock) as store:
         kept = store.create(name="계속", daily_target_minutes=30, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=[])
         moved = store.create(name="옮김", daily_target_minutes=60, weekdays=[0, 1, 2, 3, 4, 5, 6], processes=[])
-        store.snapshot_today(day)
+        store.days.record_today(day)
         store.update(
             moved.id,
             name="옮김",

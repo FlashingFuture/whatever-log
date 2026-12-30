@@ -94,7 +94,7 @@ def test_writing_too_early_is_refused_and_writes_nothing(store, recorder_db) -> 
     _goal(store)
     with pytest.raises(ReportNotReadyError):
         _write(store, recorder_db, now=datetime(2026, 11, 6, 0, 1, tzinfo=KST))
-    assert store.daily_report(DAY) is None
+    assert store.reports.get(DAY) is None
 
 
 # --- 분과 달성 ---
@@ -143,7 +143,7 @@ def test_only_goals_inside_their_period_are_included(store, recorder_db, clock) 
 def test_a_day_without_any_goal_is_not_written(store, recorder_db) -> None:
     _goal(store, processes=())
     assert _write(store, recorder_db) is None
-    assert store.daily_report(DAY) is None
+    assert store.reports.get(DAY) is None
 
 
 # --- 연속 달성 ---
@@ -191,7 +191,7 @@ def test_a_report_of_a_deleted_goal_with_the_same_id_is_not_carried(store, recor
     clock.now = datetime(2026, 11, 5, 8, 0, tzinfo=KST)
     store.delete(old.id)
     # 지금은 번호를 다시 쓰지 않는다(goals.db의 id_counters). 그 전의 앱은 가장 큰 번호를 지우면 그 번호를 다시 줬다 — 그 기록을 흉내 낸다.
-    monkeypatch.setattr(store, "_next_id", lambda table: old.id)
+    monkeypatch.setattr(store._db, "next_id", lambda table: old.id)
     new = _goal(store, name="독서", processes=("Code.exe",))
     assert new.id == old.id
     assert _write(store, recorder_db).goals[0].streak == 1  # 새 목표의 첫날 — 옛 목표의 "4일"을 이어 받지 않는다
@@ -230,7 +230,7 @@ def test_an_unreadable_recorder_db_writes_nothing(store, tmp_path) -> None:
     _goal(store)
     with pytest.raises(sqlite3.Error):
         write_report(store, tmp_path / "없는.db", DAY, now=NEXT_MORNING, tz=KST)
-    assert store.daily_report(DAY) is None
+    assert store.reports.get(DAY) is None
 
 
 def test_site_time_is_measured_with_the_days_links_even_after_the_browser_is_unlinked(store, recorder_db, clock) -> None:

@@ -75,30 +75,30 @@ def _card(goal_id=1, name="공부", minutes=45, **kw):
 
 
 def _raw(store):
-    return store._conn  # 트리거(마지막 방어선)를 코드 밖에서 시험한다
+    return store._db.conn  # 트리거(마지막 방어선)를 코드 밖에서 시험한다
 
 
 # --- 알림 설정(앱 전체) ---
 
 
 def test_without_any_setting_the_notice_is_on_at_nine(store) -> None:
-    assert store.report_settings() == DEFAULT_SETTINGS == ReportSettings(True, "09:00", None)
+    assert store.reports.settings() == DEFAULT_SETTINGS == ReportSettings(True, "09:00", None)
 
 
 def test_settings_can_be_any_time_and_turned_off(store, clock) -> None:
-    saved = store.set_report_settings(enabled=False, send_time="00:00")
+    saved = store.reports.set_settings(enabled=False, send_time="00:00")
     assert (saved.enabled, saved.send_time, saved.updated_at) == (False, "00:00", clock.now.isoformat())
     clock.now += timedelta(hours=1)
-    again = store.set_report_settings(enabled=True, send_time="23:59")
+    again = store.reports.set_settings(enabled=True, send_time="23:59")
     assert (again.enabled, again.send_time, again.updated_at) == (True, "23:59", clock.now.isoformat())
 
 
 def test_saving_the_same_settings_again_changes_nothing(store, clock) -> None:
     # 바꾼 시각(updated_at)이 움직이면 받을 시각이 지난 날의 알림이 건너뛰어진다 — 같은 값이면 그대로 둔다(처음 저장이 기본값과 같을 때도).
-    assert store.set_report_settings(enabled=True, send_time="09:00") == DEFAULT_SETTINGS
-    first = store.set_report_settings(enabled=True, send_time="21:00")
+    assert store.reports.set_settings(enabled=True, send_time="09:00") == DEFAULT_SETTINGS
+    first = store.reports.set_settings(enabled=True, send_time="21:00")
     clock.now += timedelta(hours=1)
-    assert store.set_report_settings(enabled=True, send_time="21:00") == first
+    assert store.reports.set_settings(enabled=True, send_time="21:00") == first
 
 
 @pytest.mark.parametrize(
@@ -112,8 +112,8 @@ def test_saving_the_same_settings_again_changes_nothing(store, clock) -> None:
     ],
 )
 def test_bad_settings_are_refused_all_at_once(store, enabled, send_time, expected) -> None:
-    assert _field_errors(lambda: store.set_report_settings(enabled=enabled, send_time=send_time)) == expected
-    assert store.report_settings() == DEFAULT_SETTINGS
+    assert _field_errors(lambda: store.reports.set_settings(enabled=enabled, send_time=send_time)) == expected
+    assert store.reports.settings() == DEFAULT_SETTINGS
 
 
 # --- 작성 ---
@@ -121,41 +121,41 @@ def test_bad_settings_are_refused_all_at_once(store, enabled, send_time, expecte
 
 def test_a_report_is_written_with_its_cards_in_order(store, clock) -> None:
     cards = [_card(2, "운동", target_minutes=0, links=()), _card(1, "공부")]
-    report = store.write_daily_report(DAY, cards)
+    report = store.reports.write(DAY, cards)
     assert report.day == DAY and report.written_at == clock.now.isoformat()
     assert report.notified_at is None and report.reflection is None
     assert report.goals == tuple(cards)
-    assert store.daily_report(DAY) == report
-    assert store.daily_report(DAY + timedelta(days=1)) is None
+    assert store.reports.get(DAY) == report
+    assert store.reports.get(DAY + timedelta(days=1)) is None
 
 
 def test_a_day_without_goals_is_written_as_an_empty_report(store) -> None:
-    assert store.write_daily_report(DAY, []).goals == ()
+    assert store.reports.write(DAY, []).goals == ()
 
 
 def test_the_first_writer_wins(store, clock) -> None:
-    first = store.write_daily_report(DAY, [_card(minutes=45)])
+    first = store.reports.write(DAY, [_card(minutes=45)])
     clock.now += timedelta(hours=1)
-    second = store.write_daily_report(DAY, [_card(minutes=99)])
+    second = store.reports.write(DAY, [_card(minutes=99)])
     assert second == first
 
 
 def test_a_goal_appears_once_per_report(store) -> None:
     with pytest.raises(ValueError):
-        store.write_daily_report(DAY, [_card(1), _card(1)])
-    assert store.daily_report(DAY) is None
+        store.reports.write(DAY, [_card(1), _card(1)])
+    assert store.reports.get(DAY) is None
 
 
 def test_deleting_or_renaming_the_goal_keeps_the_report(store) -> None:
     goal = _goal(store)
-    store.write_daily_report(DAY, [_card(goal.id, "공부")])
+    store.reports.write(DAY, [_card(goal.id, "공부")])
     store.update(goal.id, name="독서", daily_target_minutes=30, weekdays=ALL_DAYS, processes=["Code.exe"], known_processes=["Code.exe"])
     store.delete(goal.id)
-    assert store.daily_report(DAY).goals[0].goal_name == "공부"
+    assert store.reports.get(DAY).goals[0].goal_name == "공부"
 
 
 def test_the_database_refuses_to_change_a_written_report(store) -> None:
-    store.write_daily_report(DAY, [_card()])
+    store.reports.write(DAY, [_card()])
     conn = _raw(store)
     for statement in (
         "UPDATE daily_report_goals SET minutes = 60",
@@ -166,30 +166,30 @@ def test_the_database_refuses_to_change_a_written_report(store) -> None:
     ):
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(statement)
-    assert store.daily_report(DAY).goals[0].minutes == 45
+    assert store.reports.get(DAY).goals[0].minutes == 45
 
 
 def test_a_report_is_notified_once(store, clock) -> None:
-    settings = store.report_settings()
-    assert store.mark_report_notified(DAY, settings) is False  # 아직 작성하지 않았다
-    store.write_daily_report(DAY, [_card()])
-    assert store.mark_report_notified(DAY, settings) is True
-    assert store.daily_report(DAY).notified_at == clock.now.isoformat()
-    assert store.mark_report_notified(DAY, settings) is False
+    settings = store.reports.settings()
+    assert store.reports.mark_notified(DAY, settings) is False  # 아직 작성하지 않았다
+    store.reports.write(DAY, [_card()])
+    assert store.reports.mark_notified(DAY, settings) is True
+    assert store.reports.get(DAY).notified_at == clock.now.isoformat()
+    assert store.reports.mark_notified(DAY, settings) is False
 
 
 def test_a_report_is_not_marked_when_the_settings_changed_meanwhile(store) -> None:
-    judged = store.report_settings()  # 알릴지 판단한 설정
-    store.write_daily_report(DAY, [_card()])
-    store.set_report_settings(enabled=False, send_time="09:00")  # 작성하는 사이에 사용자가 껐다
-    assert store.mark_report_notified(DAY, judged) is False
-    assert store.daily_report(DAY).notified_at is None
-    assert store.mark_report_notified(DAY, store.report_settings()) is True
+    judged = store.reports.settings()  # 알릴지 판단한 설정
+    store.reports.write(DAY, [_card()])
+    store.reports.set_settings(enabled=False, send_time="09:00")  # 작성하는 사이에 사용자가 껐다
+    assert store.reports.mark_notified(DAY, judged) is False
+    assert store.reports.get(DAY).notified_at is None
+    assert store.reports.mark_notified(DAY, store.reports.settings()) is True
 
 
 def test_the_database_sets_notified_at_only_once(store) -> None:
-    store.write_daily_report(DAY, [])
-    store.mark_report_notified(DAY, store.report_settings())
+    store.reports.write(DAY, [])
+    store.reports.mark_notified(DAY, store.reports.settings())
     with pytest.raises(sqlite3.IntegrityError):
         _raw(store).execute("UPDATE daily_reports SET notified_at = 'x'")
 
@@ -198,9 +198,9 @@ def test_the_database_sets_notified_at_only_once(store) -> None:
 
 
 def test_the_reflection_is_the_only_thing_that_changes(store, clock) -> None:
-    written = store.write_daily_report(DAY, [_card()])
+    written = store.reports.write(DAY, [_card()])
     clock.now += timedelta(hours=2)
-    saved = store.set_reflection(DAY, "오전에 집중이 잘 됐다.\n오후엔 회의가 많았다.")
+    saved = store.reports.set_reflection(DAY, "오전에 집중이 잘 됐다.\n오후엔 회의가 많았다.")
     assert saved.reflection == "오전에 집중이 잘 됐다.\n오후엔 회의가 많았다."
     assert saved.reflection_updated_at == clock.now.isoformat()
     assert (saved.written_at, saved.goals) == (written.written_at, written.goals)
@@ -208,9 +208,9 @@ def test_the_reflection_is_the_only_thing_that_changes(store, clock) -> None:
 
 @pytest.mark.parametrize("empty", [None, "", "  \n"])
 def test_an_empty_reflection_clears_it(store, empty) -> None:
-    store.write_daily_report(DAY, [])
-    store.set_reflection(DAY, "남길 말")
-    assert store.set_reflection(DAY, empty).reflection is None
+    store.reports.write(DAY, [])
+    store.reports.set_reflection(DAY, "남길 말")
+    assert store.reports.set_reflection(DAY, empty).reflection is None
 
 
 @pytest.mark.parametrize(
@@ -218,19 +218,19 @@ def test_an_empty_reflection_clears_it(store, empty) -> None:
     [(123, "type"), ("가" * (MAX_REFLECTION_LENGTH + 1), "too_long"), ("벨\x07", "control"), ("널\x00", "control")],
 )
 def test_a_bad_reflection_is_refused(store, value, code) -> None:
-    store.write_daily_report(DAY, [])
-    assert _field_errors(lambda: store.set_reflection(DAY, value)) == {("reflection", code)}
+    store.reports.write(DAY, [])
+    assert _field_errors(lambda: store.reports.set_reflection(DAY, value)) == {("reflection", code)}
 
 
 def test_the_longest_reflection_and_tabs_are_kept(store) -> None:
-    store.write_daily_report(DAY, [])
-    assert store.set_reflection(DAY, "가" * MAX_REFLECTION_LENGTH).reflection == "가" * MAX_REFLECTION_LENGTH
-    assert store.set_reflection(DAY, "할 일\t끝\r\n").reflection == "할 일\t끝\r\n"
+    store.reports.write(DAY, [])
+    assert store.reports.set_reflection(DAY, "가" * MAX_REFLECTION_LENGTH).reflection == "가" * MAX_REFLECTION_LENGTH
+    assert store.reports.set_reflection(DAY, "할 일\t끝\r\n").reflection == "할 일\t끝\r\n"
 
 
 def test_a_reflection_needs_a_written_report(store) -> None:
     with pytest.raises(LookupError):
-        store.set_reflection(DAY, "아직 없는 보고서")
+        store.reports.set_reflection(DAY, "아직 없는 보고서")
 
 
 # --- 스키마 ---
@@ -251,8 +251,8 @@ def test_a_version_5_database_gets_the_new_tables(tmp_path, clock) -> None:
     raw.close()
 
     with GoalStore(path, now=clock) as reopened:
-        assert reopened.report_settings() == DEFAULT_SETTINGS
-        reopened.write_daily_report(DAY, [_card()])
+        assert reopened.reports.settings() == DEFAULT_SETTINGS
+        reopened.reports.write(DAY, [_card()])
         with pytest.raises(sqlite3.IntegrityError):
             _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")
     assert sqlite3.connect(path).execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,) == (9,)
@@ -282,7 +282,7 @@ def test_a_schema_6_file_loses_the_sentence_columns_and_keeps_its_reports(tmp_pa
     raw.close()
 
     with GoalStore(path, now=clock) as reopened:
-        (card,) = reopened.daily_report(DAY).goals
+        (card,) = reopened.reports.get(DAY).goals
         assert card == ReportGoal(1, "공부", 45, 60, 2, (("Code.exe", 45),))
         with pytest.raises(sqlite3.IntegrityError):  # 바꾸지 않기 트리거는 그대로다
             _raw(reopened).execute("UPDATE daily_report_goals SET minutes = 1")

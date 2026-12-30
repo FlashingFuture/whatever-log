@@ -22,7 +22,7 @@ from goals import (
     goals_for_day,
     task_counts,
 )
-from goals import task_store
+from goals.store import tasks as task_store
 from goals.store import SCHEMA_VERSION
 
 
@@ -313,7 +313,7 @@ def test_deleting_a_goal_sends_its_tasks_to_other_and_drops_its_link_checks(stor
 def test_tasks_of_a_local_only_goal_stay_marked_after_leaving_it(store, clock) -> None:
     """이 PC에만 두기로 한 목표의 할 일은 기타로 가도(목표 삭제) 공유하지 않는 할 일로 남는다. 그런 목표로 연결해 들어온 할 일도 표시된다."""
     goal = _goal(store)
-    store.set_sync_state(goal.id, "local_only")
+    store.sync.set_state(goal.id, "local_only")
     task = store.tasks.create(goal_id=goal.id, day=clock.today.isoformat(), title="비밀")
     other = store.tasks.create(goal_id=None, day=clock.today.isoformat(), title="기타였던 것")
     assert task.local_only and not other.local_only
@@ -327,9 +327,9 @@ def test_choosing_local_only_or_unlinking_marks_the_goals_existing_tasks(store, 
     chosen, unlinked = _goal(store, name="고른 것", processes=["a.exe"]), _goal(store, name="끊은 것", processes=["b.exe"])
     first = store.tasks.create(goal_id=chosen.id, day=clock.today.isoformat(), title="먼저 적은 것")
     second = store.tasks.create(goal_id=unlinked.id, day=clock.today.isoformat(), title="연결 끊기 전")
-    store.set_sync_state(chosen.id, "local_only")
-    store.link_remote(unlinked.id, "remote-1", 1)
-    store.unlink(unlinked.id)  # 연결을 끊으면 이 PC에만 두는 목표가 된다
+    store.sync.set_state(chosen.id, "local_only")
+    store.sync.link_remote(unlinked.id, "remote-1", 1)
+    store.sync.unlink(unlinked.id)  # 연결을 끊으면 이 PC에만 두는 목표가 된다
     assert store.tasks.get(first.id).local_only and store.tasks.get(second.id).local_only
 
 
@@ -548,13 +548,11 @@ class _BareTaskDb:
     def goal_is_local_only(self, goal_id):
         return False
 
-    def goal_on(self, goal_id, day):
-        return None
 
 
 def test_the_task_store_works_on_any_task_db(tmp_path, clock) -> None:
     db = _BareTaskDb(tmp_path / "bare.db", clock.today)
-    tasks = TaskStore(db)
+    tasks = TaskStore(db, lambda goal_id, day: None)
     task = tasks.create(goal_id=None, day=clock.today.isoformat(), title="계약만으로")
     moved = tasks.move(task.id, (clock.today + timedelta(days=1)).isoformat())
     assert [item.id for item in tasks.on_day(clock.today)] == [task.id] and tasks.get(task.id).moved_to == moved.id
