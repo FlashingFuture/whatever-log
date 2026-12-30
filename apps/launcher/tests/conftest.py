@@ -12,7 +12,8 @@ def protocol_registry(monkeypatch):
     fake = MagicMock()
     fake.registered_command.return_value = None
     fake.protocol_command.side_effect = lambda base: f'{base} "%1"'
-    monkeypatch.setattr("launcher.commands.url_protocol", fake)
+    for module in ("commands", "removal", "status"):
+        monkeypatch.setattr(f"launcher.{module}.url_protocol", fake)
     return fake
 
 
@@ -21,7 +22,7 @@ def notification_name(monkeypatch):
     """알림 앱 이름 등록(notifier.toast)을 가짜로 바꾼다 — uninstall 시험이 이 PC의 실제 레지스트리(HKCU)를 건드리지 않게. 처음에는 등록이 있는 상태다."""
     fake = MagicMock()
     fake.unregister_app_id.return_value = True
-    monkeypatch.setattr("launcher.commands.toast", fake)
+    monkeypatch.setattr("launcher.removal.toast", fake)
     return fake
 
 
