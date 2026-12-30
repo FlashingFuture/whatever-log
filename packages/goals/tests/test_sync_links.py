@@ -360,6 +360,27 @@ def test_writes_with_the_current_generation_go_through(store) -> None:
     assert _link(store, goal.id).remote_id == "r-new"
 
 
+def test_a_store_bound_to_a_generation_checks_every_sync_write(store) -> None:
+    """동기화 한 주기에 넘기는 보기(at_generation) — 쓰기마다 세대를 넘기지 않아도 확인된다. 새 쓰기 메서드도 따로 등록할 필요가 없다."""
+    from goals import StaleSyncError
+
+    goal = store.create(**_fields(processes=["Code.exe"]))
+    bound = store.at_generation(store.sync.generation())
+    bound.sync.link_remote(goal.id, "r-1", 1)
+    store.sync.reset()
+
+    for write in (
+        lambda: bound.sync.link_remote(goal.id, "r-old", 1),
+        lambda: bound.sync.unlink(goal.id),
+        lambda: bound.sync.set_meta("account_email", "old@example.com"),
+        lambda: bound.sync.create_from_remote(remote_id="r-2", name="서버", daily_target_minutes=5, weekdays=[0], revision=1),
+    ):
+        with pytest.raises(StaleSyncError):
+            write()
+    assert _link(store, goal.id) == SyncLink(goal.id, "ask", None, None, False)
+    assert bound.get(goal.id) == store.get(goal.id)  # 읽기는 같은 연결이다
+
+
 def test_apply_remote_does_not_overwrite_a_local_edit_not_yet_pushed(store) -> None:
     goal = store.create(**_fields(processes=["Code.exe"]))
     store.sync.link_remote(goal.id, "r-1", 1)

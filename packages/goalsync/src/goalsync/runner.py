@@ -26,30 +26,10 @@ REMOVABLE_DAYS = 400  # 서버가 지우기 요청에서 받는 날짜 범위(�
 DEVICE_KIND = "windows"
 
 
-class _GenerationGuard:
-    """GoalStore를 감싸서, 연결·상태를 바꾸는 쓰기마다 주기 시작 때의 동기화 세대를 확인시킨다. 읽기와 나머지는 그대로 넘긴다.
-
-    주기가 도는 사이에 계정이 정리되면(예: 화면에서 계정을 삭제) 그 뒤의 쓰기는 `StaleSyncError`로 거절된다 — 이전 계정에서 받은
-    연결이나 상태가 정리된 DB에 되살아나지 않게 한다.
-    """
-
-    _GUARDED = frozenset({"link_remote", "mark_pushed", "unlink", "apply_remote", "clear_deletion", "set_sync_state", "set_meta", "create_from_remote"})
-
-    def __init__(self, store: GoalStore, generation: int) -> None:
-        self._store = store
-        self._generation = generation
-
-    def __getattr__(self, name: str):
-        attribute = getattr(self._store, name)
-        if name in self._GUARDED:
-            return lambda *args, **kwargs: attribute(*args, expect_generation=self._generation, **kwargs)
-        return attribute
-
-
 def guarded_store(store: GoalStore) -> GoalStore:
-    """지금의 동기화 세대로 쓰기를 확인하는 store. 서버를 부르기 **전에** 만들어야 한다 — 그 사이 계정이 정리되면 이후의 쓰기가
-    `StaleSyncError`로 거절된다(화면의 "동기화 적용"이 이전 계정의 응답으로 새 계정의 DB를 쓰지 못하게)."""
-    return _GenerationGuard(store, store.generation())  # type: ignore[return-value]
+    """지금의 동기화 세대로 `sync` 쓰기를 확인하는 보기(GoalStore.at_generation). 서버를 부르기 **전에** 만들어야 한다 —
+    그 사이 계정이 정리되면 이후의 쓰기가 StaleSyncError로 거절된다(화면의 "동기화 적용"이 이전 계정의 응답으로 새 계정의 DB를 쓰지 못하게)."""
+    return store.at_generation(store.sync.generation())
 
 
 @dataclass
@@ -75,7 +55,7 @@ class SyncReport:
 def sync_once(
     store: GoalStore,
     state: SyncState,
-    server,  # cloud.ServerApi 또는 같은 메서드를 가진 가짜
+    server: ServerPort,
     recorder_db: Path,
     *,
     email: str | None,
@@ -88,15 +68,15 @@ def sync_once(
         state.forget_all()
         report.skipped = "account_changed"
         return report
-    if store.get_meta(META_SYNC_ENABLED) != "1":
+    if store.sync.get_meta(META_SYNC_ENABLED) != "1":
         report.skipped = "not_enabled"
         return report
 
-    report.generation = store.generation()
-    guarded = _GenerationGuard(store, report.generation)
+    report.generation = store.sync.generation()
+    guarded = store.at_generation(report.generation)
     try:
-        if email and store.get_meta(META_ACCOUNT_EMAIL) is None:
-            guarded.set_meta(META_ACCOUNT_EMAIL, email)
+        if email and store.sync.get_meta(META_ACCOUNT_EMAIL) is None:
+            guarded.sync.set_meta(META_ACCOUNT_EMAIL, email)
         _delete_on_server(guarded, server, report)
         _upload_new_goals(guarded, server, report, new_id)
         _push_edits(guarded, server, report)
@@ -114,15 +94,15 @@ def sync_once(
 
 def _delete_on_server(store: GoalStore, server: ServerPort, report: SyncReport) -> None:
     """이 PC에서 지운 연결 목표를 서버에서도 지운다(이미 없어도 성공)."""
-    for remote_id in store.pending_deletions():
+    for remote_id in store.sync.pending_deletions():
         server.delete_goal(remote_id)
-        store.clear_deletion(remote_id)
+        store.sync.clear_deletion(remote_id)
         report.deleted += 1
 
 
 def _upload_new_goals(store: GoalStore, server: ServerPort, report: SyncReport, new_id: Callable[[], str]) -> None:
     """올리기로 정했지만 아직 서버에 없는 목표를 올린다."""
-    for link in store.sync_links():
+    for link in store.sync.links():
         if link.state != "sync" or link.remote_id is not None:
             continue
         goal = store.get(link.goal_id)
@@ -142,18 +122,18 @@ def _upload_new_goals(store: GoalStore, server: ServerPort, report: SyncReport, 
         except GoalConflict as conflict:
             if conflict.code == "duplicate_name":
                 # 서버에 같은 이름이 이미 있다(다른 기기에서 만든 목표). 조용히 합치지 않고 올리지 않는다.
-                store.set_sync_state(link.goal_id, "local_only")
+                store.sync.set_state(link.goal_id, "local_only")
                 report.problems.append(f"'{goal.name}': 서버에 같은 이름의 목표가 있어 올리지 않았어요.")
             else:
                 report.problems.append(f"'{goal.name}': {conflict.message}")
             continue
-        store.link_remote(link.goal_id, created.id, created.revision)
+        store.sync.link_remote(link.goal_id, created.id, created.revision)
         report.created += 1
 
 
 def _push_edits(store: GoalStore, server: ServerPort, report: SyncReport) -> None:
     """이 PC에서 고친(dirty) 연결 목표를 서버에 보낸다. 다른 기기가 먼저 고쳤다면 서버의 최신 revision 위에 이 PC의 값을 다시 보낸다."""
-    for link in store.sync_links():
+    for link in store.sync.links():
         if not (link.dirty and link.remote_id and link.remote_revision is not None):
             continue
         goal = store.get(link.goal_id)
@@ -174,7 +154,7 @@ def _push_edits(store: GoalStore, server: ServerPort, report: SyncReport) -> Non
                 )
             except GoalConflict as conflict:
                 if conflict.code == "goal_deleted":
-                    store.unlink(link.goal_id)  # 다른 기기에서 지운 목표 — 이 PC에는 남기고 연결만 끊는다
+                    store.sync.unlink(link.goal_id)  # 다른 기기에서 지운 목표 — 이 PC에는 남기고 연결만 끊는다
                     report.unlinked += 1
                 elif conflict.code == "conflict" and conflict.current is not None and attempt == 0:
                     revision = conflict.current.revision  # 이 PC의 값을 서버의 최신 위에 다시 보낸다
@@ -184,12 +164,12 @@ def _push_edits(store: GoalStore, server: ServerPort, report: SyncReport) -> Non
                 break
             except ServerError as error:
                 if error.status == 404:
-                    store.unlink(link.goal_id)
+                    store.sync.unlink(link.goal_id)
                     report.unlinked += 1
                 else:
                     report.problems.append(f"'{goal.name}': {error.message}")
                 break
-            store.mark_pushed(link.goal_id, pushed.revision, sent=goal)
+            store.sync.mark_pushed(link.goal_id, pushed.revision, sent=goal)
             report.pushed += 1
             break
 
@@ -197,17 +177,17 @@ def _push_edits(store: GoalStore, server: ServerPort, report: SyncReport) -> Non
 def _pull(store: GoalStore, state: SyncState, server: ServerPort, report: SyncReport) -> None:
     """서버의 변경을 이 PC에 반영한다(서버에서 지워진 목표는 지우지 않고 연결만 끊는다)."""
     remote = {goal.id: goal for goal in server.list_goals()}
-    for link in store.sync_links():
+    for link in store.sync.links():
         if link.remote_id is None or link.dirty:
             continue
         theirs = remote.get(link.remote_id)
         if theirs is None or theirs.deleted:
-            store.unlink(link.goal_id)
+            store.sync.unlink(link.goal_id)
             state.forget(link.remote_id)
             report.unlinked += 1
         elif theirs.revision != link.remote_revision:
             try:
-                applied = store.apply_remote(
+                applied = store.sync.apply_remote(
                     link.goal_id,
                     name=theirs.name or "",
                     daily_target_minutes=theirs.daily_target_minutes or 0,
@@ -227,7 +207,7 @@ def _pull(store: GoalStore, state: SyncState, server: ServerPort, report: SyncRe
 def _push_progress(
     store: GoalStore,
     state: SyncState,
-    server,
+    server: ServerPort,
     recorder_db: Path,
     today: date,
     report: SyncReport,
@@ -237,7 +217,7 @@ def _push_progress(
     전에 보냈지만 이제 줄이 만들어지지 않는 날(기간 밖이 됐거나 적용 요일에서 빠졌고 시간도 없다)은 서버에서 그 줄을 지운다 — 그대로 두면
     서버의 합계에 옛 달성 분과 목표량이 남는다. 지우는 것은 이 기기가 보낸 줄뿐이다(다른 기기의 줄은 그 기기가 정리한다).
     """
-    links = {link.goal_id: link for link in store.sync_links() if link.remote_id and link.state == "sync"}
+    links = {link.goal_id: link for link in store.sync.links() if link.remote_id and link.state == "sync"}
     if not links or not recorder_db.exists():
         return
     fresh = [goal_id for goal_id, link in links.items() if not state.has_pushed_any(link.remote_id or "")]

@@ -4,6 +4,7 @@
 계정 정리(reset) 전에 시작한 에이전트 주기의 쓰기를 거절할 수 있다.
 """
 
+import copy
 import sqlite3
 from collections.abc import Callable, Collection
 from typing import Any
@@ -46,11 +47,25 @@ def _integrity_errors(error: sqlite3.IntegrityError) -> list[FieldError]:
 
 
 class SyncStore:
-    def __init__(self, db: GoalsDb, snapshots: SnapshotStore, became_local_only: Callable[[int], None]) -> None:
-        """became_local_only는 목표가 이 PC에만 두는 목표가 됐을 때 목표에 딸린 부분(할 일)에 알리는 갈고리다(쓰기 트랜잭션 안)."""
+    def __init__(
+        self, db: GoalsDb, snapshots: SnapshotStore, became_local_only: Callable[[int], None], *, generation: int | None = None
+    ) -> None:
+        """became_local_only는 목표가 이 PC에만 두는 목표가 됐을 때 목표에 딸린 부분(할 일)에 알리는 갈고리다(쓰기 트랜잭션 안).
+        generation을 주면 쓰기마다 그 세대인지 확인한다(at)."""
         self._db = db
         self._snapshots = snapshots
         self._became_local_only = became_local_only
+        self._generation = generation
+
+    def at(self, generation: int) -> "SyncStore":
+        """쓰기마다 이 세대인지 확인하는 SyncStore. 서버를 부르기 **전에** 만든다 — 응답을 기다리는 사이 계정이 정리되면 이후의 쓰기가
+        StaleSyncError로 거절된다(이전 계정의 응답이 정리된 DB에 되살아나지 않게)."""
+        view = copy.copy(self)
+        view._generation = generation
+        return view
+
+    def _write(self, expect_generation: int | None):
+        return self._db.write(self._generation if expect_generation is None else expect_generation)
 
     # --- 동기화 보조 값(sync_meta) ---
 
@@ -62,7 +77,7 @@ class SyncStore:
         return self._db.meta(key)
 
     def set_meta(self, key: str, value: str, *, expect_generation: int | None = None) -> None:
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.conn.execute(
                 "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value)
             )
@@ -77,14 +92,14 @@ class SyncStore:
         """아직 연결되지 않은 목표의 선택(`sync` 올리기, `local_only` 올리지 않기, `ask` 다시 묻기). 이미 연결된 목표는 바꾸지 않는다(끊으려면 unlink)."""
         if state not in SYNC_STATES:
             raise ValueError(f"알 수 없는 동기화 상태예요: {state!r}")
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.require_goal(goal_id)
             changed = self._db.conn.execute("UPDATE goals SET sync_state = ? WHERE id = ? AND remote_id IS NULL", (state, goal_id)).rowcount
             if changed and state == "local_only":
                 self._became_local_only(goal_id)
 
     def link_remote(self, goal_id: int, remote_id: str, revision: int, *, expect_generation: int | None = None) -> None:
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.require_goal(goal_id)
             self._db.conn.execute(
                 "UPDATE goals SET remote_id = ?, remote_revision = ?, sync_state = 'sync', dirty = 0 WHERE id = ?", (remote_id, revision, goal_id)
@@ -93,7 +108,7 @@ class SyncStore:
     def mark_pushed(self, goal_id: int, revision: int, *, sent: Goal | None = None, expect_generation: int | None = None) -> None:
         """서버가 돌려준 revision을 적고 밀린 수정 표시를 지운다. sent(보낸 값)를 주면 **지금 값이 보낸 값과 같을 때만** 지운다 —
         응답을 기다리는 사이 이 PC에서 다시 고쳤다면 그 수정은 아직 서버에 가지 않았으니 표시를 남겨 다음 주기에 보낸다."""
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             if sent is None:
                 self._db.conn.execute("UPDATE goals SET remote_revision = ?, dirty = 0 WHERE id = ?", (revision, goal_id))
                 return
@@ -113,7 +128,7 @@ class SyncStore:
 
     def unlink(self, goal_id: int, *, expect_generation: int | None = None) -> None:
         """이 PC에만 두는 목표로 만든다."""
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.conn.execute(
                 "UPDATE goals SET remote_id = NULL, remote_revision = NULL, sync_state = 'local_only', dirty = 0 WHERE id = ?", (goal_id,)
             )
@@ -137,7 +152,7 @@ class SyncStore:
         start, end = _remote_period(start_date, end_date, errors)
         if errors:
             raise GoalValidationError(errors)
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.require_goal(goal_id)
             (dirty,) = self._db.conn.execute("SELECT dirty FROM goals WHERE id = ?", (goal_id,)).fetchone()
             if dirty:
@@ -171,7 +186,7 @@ class SyncStore:
         start, end = _remote_period(start_date, end_date, errors)
         if errors:
             raise GoalValidationError(errors)
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             (count,) = self._db.conn.execute("SELECT COUNT(*) FROM goals").fetchone()
             if count >= MAX_GOALS:
                 raise GoalValidationError([FieldError("goals", "too_many", f"목표는 {MAX_GOALS}개까지 만들 수 있어요.")])
@@ -197,7 +212,7 @@ class SyncStore:
         return [row[0] for row in self._db.conn.execute("SELECT remote_id FROM sync_deletions ORDER BY remote_id")]
 
     def clear_deletion(self, remote_id: str, *, expect_generation: int | None = None) -> None:
-        with self._db.write(expect_generation):
+        with self._write(expect_generation):
             self._db.conn.execute("DELETE FROM sync_deletions WHERE remote_id = ?", (remote_id,))
 
     def reset(self) -> None:

@@ -6,6 +6,7 @@ recorder.db와 파일을 나눈다: recorder.db는 recorder만 쓰고 hub는 읽
 목표의 변화는 갈고리(GoalListener)로 딸린 부분에 알린다 — 목표 코드는 그 부분의 표를 모른다.
 """
 
+import copy
 from collections.abc import Callable, Collection
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -57,6 +58,13 @@ class GoalStore(LegacyNames):
 
     def close(self) -> None:
         self._db.close()
+
+    def at_generation(self, generation: int) -> "GoalStore":
+        """같은 연결을 쓰되 `sync`의 쓰기가 이 세대를 확인하는 보기(SyncStore.at). 동기화 한 주기 동안 이것을 넘긴다.
+        연결을 원래 저장소와 함께 쓰므로 보기를 `with`로 쓰거나 닫지 않는다(원래 저장소의 연결이 닫힌다)."""
+        view = copy.copy(self)
+        view.sync = self.sync.at(generation)
+        return view
 
     def __enter__(self) -> "GoalStore":
         return self

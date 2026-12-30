@@ -152,7 +152,7 @@ def current_generation(goals_db: Path) -> int | None:
     """주기를 시작하기 전의 동기화 세대. 읽지 못하면 None(그러면 이번 주기의 상태는 적지 않는다 — 계정이 정리됐는지 확인할 수 없다)."""
     try:
         with GoalStore(goals_db) as store:
-            return store.generation()
+            return store.sync.generation()
     except Exception:
         return None
 
@@ -163,8 +163,8 @@ def publish_device_id(goals_db: Path, state_db: Path) -> None:
     try:
         with SyncState(state_db) as state, GoalStore(goals_db) as store:
             device_id = state.device_id()
-            if store.get_meta(META_DEVICE_ID) != device_id:
-                store.set_meta(META_DEVICE_ID, device_id)
+            if store.sync.get_meta(META_DEVICE_ID) != device_id:
+                store.sync.set_meta(META_DEVICE_ID, device_id)
     except Exception:
         logger.warning("기기 ID를 알리지 못했습니다.")
 
