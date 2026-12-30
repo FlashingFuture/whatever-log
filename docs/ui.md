@@ -170,7 +170,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 ## 컴포넌트 모음 화면 (`apps/ui/catalog.html`, `src/catalog`)
 
 - 개발용 페이지다. `pnpm --filter ui dev` 뒤 `http://localhost:5173/catalog.html`로 연다. `vite build`는 `index.html`만 묶으므로 릴리스 빌드에는 들어가지 않는다.
-- 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 있다.
+- 컴포넌트마다 여러 모습(기본·비어 있음·오류·긴 이름 등)을 가짜 자료(`src/catalog/fixtures.ts`, 날짜는 2026-12-08 14:00 고정)로 늘어놓는다. 항목은 `src/catalog/entries/`에 영역마다 한 파일(대개 `components/`의 폴더 하나)로 있다.
 - 새 컴포넌트는 모음에 모습을 더한다. hub를 부르는 컴포넌트는 부를 함수를 옵션(`api`, 동기화 칩은 `fetchStatus`)으로 받고 지정하지 않으면 `api/`의 것을 쓴다 — 모음 화면은 가짜 함수를 넣어 그린다. 목표 목록을 쓰는 컴포넌트는 목표 저장소(`goals`)를 꼭 받는다(기본값이 없다 — 앱은 `main.ts`의 저장소를, 모음은 가짜 api로 만든 저장소를 넣는다). 회고 편집도 같은 까닭으로 저장 대기열(`saves`)을 꼭 받는다. 그래도 따로 그릴 수 없으면 `tests/catalog/coverage.test.ts`의 표에 이유를 적는다(시험이 빠진 것을 잡는다).
 - 화면 시험(`e2e/catalog.spec.ts`)이 항목을 하나씩 따로 띄워(`catalog.html?only=<id>` — 다른 항목의 높이가 바뀌어도 위치가 같다) 기준 스크린샷과 견주고, 접근성 검사(axe)를 돌린다. axe는 움직임 줄이기 상태에서 재고, 모음이라 생기는 "같은 이름 영역" 규칙만 끈다. 눌러서 여는 창(`dialogs` 항목의 여는 단추를 화면에서 찾는다)은 하나씩 열어 찍고 연 창에 axe를 돌린다.
   픽셀 색 허용 차이는 0.02(`playwright.config.ts`) — 흐린 글자·테두리 색을 한 단계만 바꿔도 잡는다.
@@ -184,7 +184,7 @@ lib · api  <  router  <  state  <  components  <  layouts · pages  <  main.ts
 ## 화면 시험 (`apps/ui/e2e`)
 
 - Playwright + Chromium(앱 창의 WebView2와 같은 엔진)으로 두 가지를 띄운다.
-  - `app`: **빌드한 화면**(`vite preview`). hub는 **가짜**(`e2e/fakeHub.ts`)가 답한다 — 화면이 `127.0.0.1:8787`로 보내는 요청을 가로채 정해 둔 응답(진짜 hub처럼 허용된 origin에만
+  - `app`: **빌드한 화면**(`vite preview`). hub는 **가짜**(`e2e/fakeHub.ts` — 상태·읽기·쓰기는 `e2e/fakeHub/`)가 답한다 — 화면이 `127.0.0.1:8787`로 보내는 요청을 가로채 정해 둔 응답(진짜 hub처럼 허용된 origin에만
     CORS)을 준다. hub 자체는 파이썬 시험이 따로 본다. 가짜라서 hub가 꺼진 상태를 만들 수 있고, 받은 요청을 기록해 "상세로 가지 않고 실행만 요청했다" 같은 것도 확인한다.
   - `catalog`: 컴포넌트 모음 화면(개발 서버). 위 "컴포넌트 모음 화면".
 - 15초 갱신은 Playwright의 시계를 앞당겨 부른다. 시간대는 `Asia/Seoul`, 언어는 `ko-KR`로 고정한다.
