@@ -63,7 +63,7 @@ def _today(server) -> dict:
 def _add_alert(server, **fields) -> int:
     spec = {"target_process": None, "deadline": "23:00", "min_minutes": 1, "weekdays": ALL_DAYS, "enabled": True, **fields}
     with GoalStore(server["goals_db"]) as store:
-        return store.create_alert(server["goal_id"], **spec).id
+        return store.alerts.create(server["goal_id"], **spec).id
 
 
 def test_without_rules_the_list_is_empty(server) -> None:
@@ -101,7 +101,7 @@ def test_each_rule_gets_todays_state_in_deadline_order(server) -> None:
 def test_a_rule_already_notified_today_says_so(server) -> None:
     alert_id = _add_alert(server, deadline="12:00", min_minutes=5)
     with GoalStore(server["goals_db"]) as store:
-        store.mark_alert_fired(alert_id, NOW.date())
+        store.alerts.mark_fired(alert_id, NOW.date())
 
     [item] = _today(server)["alerts"]
 
@@ -138,7 +138,7 @@ def test_all_rules_lists_every_goals_rules_including_disabled_ones(server) -> No
     first = _add_alert(server, deadline="09:00", weekdays=[5])  # 2030-01-02(수)에는 적용되지 않는다
     off = _add_alert(server, enabled=False)
     with GoalStore(server["goals_db"]) as store:
-        theirs = store.create_alert(
+        theirs = store.alerts.create(
             other.id, target_process=None, deadline="20:00", min_minutes=10, weekdays=ALL_DAYS, enabled=True
         ).id
 

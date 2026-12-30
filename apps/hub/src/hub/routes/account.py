@@ -96,7 +96,7 @@ class AccountRoutes(HandlerBase):
         """사용자가 확인 창에서 동기화를 켰는지(이 PC의 goals.db 값 — 서버와 통신하지 않는다). 읽지 못하면 꺼진 것으로 본다."""
         try:
             with GoalStore(self.goals_db_path) as store:
-                return store.get_meta(META_SYNC_ENABLED) == "1"
+                return store.sync.get_meta(META_SYNC_ENABLED) == "1"
         except (sqlite3.Error, SchemaVersionError):
             return False
 
@@ -109,7 +109,7 @@ class AccountRoutes(HandlerBase):
             return False
         try:
             with GoalStore(self.goals_db_path) as store:
-                return store.get_meta("deletion_uncertain") == session
+                return store.sync.get_meta("deletion_uncertain") == session
         except (sqlite3.Error, SchemaVersionError):
             return False
 
@@ -227,7 +227,7 @@ class AccountRoutes(HandlerBase):
         서버를 부르지 않는다."""
         try:
             with GoalStore(self.goals_db_path) as store:
-                enabled = store.get_meta(META_SYNC_ENABLED) == "1"
+                enabled = store.sync.get_meta(META_SYNC_ENABLED) == "1"
                 record = sync_status.read_record(store)
         except (sqlite3.Error, SchemaVersionError) as error:
             self._send_unavailable("목표 DB", error)

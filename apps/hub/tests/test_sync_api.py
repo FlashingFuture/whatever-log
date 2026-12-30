@@ -11,6 +11,8 @@ import keyring.errors
 import pytest
 from cloud import GoalConflict, MailRefused, MailSubscription, ProgressResult, RemoteGoal, ServerUnreachable
 from goals import META_SYNC_ENABLED, GoalStore
+from goals.store.reports import ReportStore
+from goals.store.sync import SyncStore
 
 from hub.__main__ import _Handler
 from hub.account_service import AccountService, AccountUnavailable, SyncProblem
@@ -276,9 +278,9 @@ def test_applying_only_what_the_user_checked(sync_server) -> None:
     assert (result["uploaded"], result["kept_local"], result["errors"]) == (1, 1, [])
     assert [name for _, name in FakeApi.created] == ["공부"]  # 체크하지 않은 목표는 올라가지 않았다
     with GoalStore(goals_db) as store:
-        links = {link.goal_id: link for link in store.sync_links()}
+        links = {link.goal_id: link for link in store.sync.links()}
         assert links[keep.id].remote_id is not None and links[other.id].state == "local_only"
-        assert store.get_meta(META_SYNC_ENABLED) == "1"
+        assert store.sync.get_meta(META_SYNC_ENABLED) == "1"
         assert store.get(keep.id).processes == ("Code.exe",)  # 프로세스 연결은 그대로
 
 
@@ -454,7 +456,7 @@ def test_a_plan_confirmed_for_one_account_is_never_applied_to_another(sync_serve
     assert status == 503 and "계정이 바뀌었어요" in body["error"]["message"]
     assert FakeApi.created == [] and FakeApi.calls == ["list_goals"]  # 계획 때의 한 번뿐 — 적용 때는 서버를 부르지 않았다
     with GoalStore(goals_db) as store:
-        assert store.get_meta(META_SYNC_ENABLED) is None  # 아무것도 켜지지 않았다
+        assert store.sync.get_meta(META_SYNC_ENABLED) is None  # 아무것도 켜지지 않았다
 
 
 def test_a_token_the_server_rejects_is_forgotten_so_the_login_button_shows(sync_server) -> None:
@@ -503,7 +505,7 @@ def test_the_sync_status_reports_waiting_ok_error_and_a_silent_agent(sync_server
 
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
     assert call(port, "GET", "/api/sync/status")[1]["state"] == "waiting"
 
     now = datetime.now(UTC)
@@ -525,7 +527,7 @@ def test_a_missing_login_recorded_before_hub_knew_of_the_login_is_pending(sync_s
 
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
 
     _record(goals_db, result="signed_out", problems=0, interval=300, now=datetime.now(UTC) - timedelta(minutes=2))
     assert call(port, "GET", "/api/sync/status")[1]["state"] == "pending"
@@ -545,7 +547,7 @@ def test_the_sync_status_needs_no_login_and_never_calls_the_server(sync_server) 
 def test_the_sync_status_has_only_counts_kinds_and_times(sync_server) -> None:
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
     _record(goals_db, result="ok", problems=2, interval=300)
 
     body = call(port, "GET", "/api/sync/status")[1]
@@ -708,9 +710,9 @@ def test_deleting_the_account_removes_the_server_data_then_cleans_this_pc(sync_s
     port, goals_db, backend = sync_server
     goal = _local_goal(goals_db)
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, "r-1", 2)
-        store.set_meta(META_SYNC_ENABLED, "1")
-        store.set_meta("account_email", EMAIL)
+        store.sync.link_remote(goal.id, "r-1", 2)
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_meta("account_email", EMAIL)
 
     status, body = _delete_account(port)
 
@@ -718,17 +720,17 @@ def test_deleting_the_account_removes_the_server_data_then_cleans_this_pc(sync_s
     assert (body["deleted_on_server"], body["signed_out"], body["connections_cleared"]) == (True, True, True)
     assert body["signed_in"] is False and backend.items == {}  # 로그인 정보가 지워졌다
     with GoalStore(goals_db) as store:
-        link = store.sync_links()[0]
+        link = store.sync.links()[0]
         assert (link.remote_id, link.state) == (None, "ask")  # 서버 연결은 끊겼지만
         assert store.get(goal.id).processes == ("Code.exe",)  # 목표와 프로세스 연결은 이 PC에 그대로 있다
-        assert store.get_meta(META_SYNC_ENABLED) is None
+        assert store.sync.get_meta(META_SYNC_ENABLED) is None
 
 
 def _linked_and_enabled(goals_db):
     goal = _local_goal(goals_db)
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, "r-1", 2)
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.link_remote(goal.id, "r-1", 2)
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
 
 
 def test_when_the_server_refuses_to_delete_this_pc_is_left_exactly_as_it_was(sync_server) -> None:
@@ -741,7 +743,7 @@ def test_when_the_server_refuses_to_delete_this_pc_is_left_exactly_as_it_was(syn
     assert status == 503 and body["error"]["message"]  # 서버가 거부했다 — 지워지지 않았다고 말할 수 있다
     assert backend.items != {}  # 계정은 남아 있으니 로그인 정보도 그대로다(지울 방법을 잃지 않는다)
     with GoalStore(goals_db) as store:
-        assert store.sync_links()[0].remote_id == "r-1" and store.get_meta(META_SYNC_ENABLED) == "1"
+        assert store.sync.links()[0].remote_id == "r-1" and store.sync.get_meta(META_SYNC_ENABLED) == "1"
 
 
 def test_when_the_answer_is_lost_the_outcome_is_reported_as_unknown_and_this_pc_is_left_alone(sync_server) -> None:
@@ -758,7 +760,7 @@ def test_when_the_answer_is_lost_the_outcome_is_reported_as_unknown_and_this_pc_
     assert "지워진 거예요" not in message and "지워졌다고 볼 수 없어요" in message
     assert backend.items != {}  # 단정할 수 없으니 이 PC는 그대로 둔다
     with GoalStore(goals_db) as store:
-        assert store.sync_links()[0].remote_id == "r-1"
+        assert store.sync.links()[0].remote_id == "r-1"
 
 
 def test_after_a_lost_answer_the_next_server_call_notices_the_deleted_account(sync_server) -> None:
@@ -912,7 +914,7 @@ def test_the_device_delete_needs_exactly_one_email_and_session(sync_server, quer
 def test_this_pc_is_recognized_through_the_shared_goals_db_even_if_the_sync_db_path_differs(sync_server) -> None:
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta("device_id", DEVICE_B)  # 에이전트가 goals.db에 알린 이 PC의 기기 ID(sync.db는 hub가 보는 위치에 없다)
+        store.sync.set_meta("device_id", DEVICE_B)  # 에이전트가 goals.db에 알린 이 PC의 기기 ID(sync.db는 hub가 보는 위치에 없다)
     FakeApi.devices = [_device(DEVICE_B), _device(DEVICE_A)]
 
     devices = call(port, "GET", "/api/devices")[1]["devices"]
@@ -926,7 +928,7 @@ def test_this_pc_is_recognized_through_the_shared_goals_db_even_if_the_sync_db_p
 def test_when_sync_is_on_but_this_pc_cannot_be_identified_nothing_is_deleted(sync_server) -> None:
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta(META_SYNC_ENABLED, "1")  # 켰는데 에이전트가 기기 ID를 아직 알리지 않았다
+        store.sync.set_meta(META_SYNC_ENABLED, "1")  # 켰는데 에이전트가 기기 ID를 아직 알리지 않았다
 
     status, body = call(port, "DELETE", f"/api/devices/{DEVICE_A}?email={EMAIL}&session={_session(port)}")
 
@@ -978,12 +980,12 @@ def test_logging_in_is_refused_while_the_account_is_being_deleted(sync_server) -
 def test_the_account_reset_after_deletion_raises_the_sync_generation(sync_server) -> None:
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        before = store.generation()
+        before = store.sync.generation()
 
     assert _delete_account(port)[0] == 200
 
     with GoalStore(goals_db) as store:
-        assert store.generation() == before + 1  # 진행 중이던 에이전트 주기의 낡은 쓰기는 이제 거절된다
+        assert store.sync.generation() == before + 1  # 진행 중이던 에이전트 주기의 낡은 쓰기는 이제 거절된다
 
 
 # --- 리뷰 3: 세션 키, 불확실한 삭제 추적, 토큰이 맞는 세션만 지우기, 이 기기 후보들, 삭제와 로그인 ---
@@ -1086,7 +1088,7 @@ def test_an_uncertain_deletion_is_remembered_and_shown_for_that_login(sync_serve
     account = call(port, "GET", "/api/account")[1]
     assert account["deletion_uncertain"] is True and account["signed_in"] is True  # 로그인은 그대로이고, 결과가 불확실하다는 표시가 남는다
     with GoalStore(goals_db) as store:
-        assert store.get_meta("deletion_uncertain") == account["session"]
+        assert store.sync.get_meta("deletion_uncertain") == account["session"]
 
 
 def test_the_uncertain_mark_belongs_to_that_login_only(sync_server) -> None:
@@ -1103,9 +1105,9 @@ def test_after_an_uncertain_deletion_a_rejected_token_also_clears_the_sync_links
     port, goals_db, backend = sync_server
     goal = _local_goal(goals_db)
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, "r-1", 2)
-        store.set_meta(META_SYNC_ENABLED, "1")
-        store.set_meta("account_email", EMAIL)
+        store.sync.link_remote(goal.id, "r-1", 2)
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.set_meta("account_email", EMAIL)
     FakeApi.fail = ServerUnreachable()
     _delete_account(port)  # 결과를 알 수 없다 — 서버는 실제로 지웠을 수 있다
 
@@ -1115,9 +1117,9 @@ def test_after_an_uncertain_deletion_a_rejected_token_also_clears_the_sync_links
     assert status == 409 and "결과를 확인하지 못한 상태" in body["error"]["message"]
     assert backend.items == {}
     with GoalStore(goals_db) as store:
-        link = store.sync_links()[0]
+        link = store.sync.links()[0]
         assert (link.remote_id, link.state) == (None, "ask")  # 같은 이메일로 다시 가입해도 목표가 확인 창에서 빠지지 않는다
-        assert store.get_meta("deletion_uncertain") is None and store.get_meta(META_SYNC_ENABLED) is None
+        assert store.sync.get_meta("deletion_uncertain") is None and store.sync.get_meta(META_SYNC_ENABLED) is None
         assert store.get(goal.id).name == "공부"  # 목표 자체는 이 PC에 그대로 있다
 
 
@@ -1126,14 +1128,14 @@ def test_a_rejected_token_without_an_uncertain_deletion_keeps_the_sync_links(syn
     port, goals_db, _ = sync_server
     goal = _local_goal(goals_db)
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, "r-1", 2)
+        store.sync.link_remote(goal.id, "r-1", 2)
     FakeApi.fail = cloud.NotAuthorized()
 
     status, body = call(port, "GET", "/api/devices")
 
     assert status == 409 and "결과를 확인하지 못한" not in body["error"]["message"]
     with GoalStore(goals_db) as store:
-        assert store.sync_links()[0].remote_id == "r-1"
+        assert store.sync.links()[0].remote_id == "r-1"
 
 
 def test_a_successful_retry_clears_the_uncertain_mark(sync_server) -> None:
@@ -1145,7 +1147,7 @@ def test_a_successful_retry_clears_the_uncertain_mark(sync_server) -> None:
     assert _delete_account(port)[0] == 200
 
     with GoalStore(goals_db) as store:
-        assert store.get_meta("deletion_uncertain") is None
+        assert store.sync.get_meta("deletion_uncertain") is None
 
 
 def test_a_definite_failure_does_not_leave_an_uncertain_mark(sync_server) -> None:
@@ -1155,7 +1157,7 @@ def test_a_definite_failure_does_not_leave_an_uncertain_mark(sync_server) -> Non
     assert _delete_account(port)[0] == 503
 
     with GoalStore(goals_db) as store:
-        assert store.get_meta("deletion_uncertain") is None  # 서버가 명시적으로 거부했다 — 지워지지 않았다
+        assert store.sync.get_meta("deletion_uncertain") is None  # 서버가 명시적으로 거부했다 — 지워지지 않았다
 
 
 def test_both_known_device_ids_are_treated_as_this_pc(sync_server, tmp_path) -> None:
@@ -1164,7 +1166,7 @@ def test_both_known_device_ids_are_treated_as_this_pc(sync_server, tmp_path) -> 
 
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta("device_id", DEVICE_A)  # goals.db에 남은 옛 ID
+        store.sync.set_meta("device_id", DEVICE_A)  # goals.db에 남은 옛 ID
     with SyncState(tmp_path / "sync.db") as state:
         current = state.device_id()  # 에이전트가 지금 쓰는 새 ID
     FakeApi.devices = [_device(DEVICE_A), _device(current), _device(DEVICE_B)]
@@ -1254,8 +1256,8 @@ def test_deleting_the_account_reports_the_real_sync_setting_not_a_guess(sync_ser
     """이 PC의 정리가 실패해 동기화 설정이 켜진 채 남았다면, 응답이 꺼졌다고 단정하지 않는다."""
     port, goals_db, _ = sync_server
     with GoalStore(goals_db) as store:
-        store.set_meta(META_SYNC_ENABLED, "1")
-    monkeypatch.setattr(GoalStore, "reset_sync", lambda self: (_ for _ in ()).throw(OSError("db locked")))
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
+    monkeypatch.setattr(SyncStore, "reset", lambda self: (_ for _ in ()).throw(OSError("db locked")))
 
     status, body = _delete_account(port)
 
@@ -1351,7 +1353,7 @@ def test_an_apply_that_outlives_an_account_reset_writes_nothing(sync_server, mon
     def reset_while_waiting(self, *args, **kwargs):
         created = original(self, *args, **kwargs)
         with GoalStore(goals_db) as store:
-            store.reset_sync()  # 응답을 기다리는 사이 다른 쪽에서 계정이 정리됐다
+            store.sync.reset()  # 응답을 기다리는 사이 다른 쪽에서 계정이 정리됐다
         return created
 
     monkeypatch.setattr(FakeApi, "put_goal", reset_while_waiting)
@@ -1360,7 +1362,7 @@ def test_an_apply_that_outlives_an_account_reset_writes_nothing(sync_server, mon
 
     assert status == 503 and "계정이 바뀌어서" in body["error"]["message"]
     with GoalStore(goals_db) as store:
-        link = store.sync_links()[0]
+        link = store.sync.links()[0]
         assert link.remote_id is None  # 늦게 돌아온 연결이 정리된 DB에 되살아나지 않았다
         assert store.get(goal.id).name == "공부"
 
@@ -1370,7 +1372,7 @@ def test_the_sync_reset_for_a_rejected_session_happens_before_the_session_is_cle
     port, goals_db, backend = sync_server
     order: list[str] = []
     original_delete = backend.delete_password
-    original_reset = GoalStore.reset_sync
+    original_reset = SyncStore.reset
 
     def traced_delete(*args, **kwargs):
         order.append("sign_out")
@@ -1381,14 +1383,14 @@ def test_the_sync_reset_for_a_rejected_session_happens_before_the_session_is_cle
         return original_reset(self)
 
     backend.delete_password = traced_delete
-    GoalStore.reset_sync = traced_reset
+    SyncStore.reset = traced_reset
     try:
         FakeApi.fail = ServerUnreachable()
         _delete_account(port)  # 불확실 표시
         FakeApi.fail = cloud.NotAuthorized()
         call(port, "GET", "/api/devices")
     finally:
-        GoalStore.reset_sync = original_reset
+        SyncStore.reset = original_reset
 
     assert order == ["reset", "sign_out"]
 
@@ -1404,9 +1406,9 @@ def _synced_goal(goals_db, name="공부", remote_id="r-1"):
     """서버에 연결된 목표 하나와, 켜 둔 동기화(목표마다 다른 프로세스를 연결한다 — 같은 프로세스는 한 목표에만 연결할 수 있다)."""
     goal = _local_goal(goals_db, name, processes=(f"{name}.exe",))
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, remote_id, 1)
-        store.set_sync_state(goal.id, "sync")
-        store.set_meta(META_SYNC_ENABLED, "1")
+        store.sync.link_remote(goal.id, remote_id, 1)
+        store.sync.set_state(goal.id, "sync")
+        store.sync.set_meta(META_SYNC_ENABLED, "1")
     return goal
 
 
@@ -1438,7 +1440,7 @@ def test_goals_that_are_not_synced_are_left_out_so_the_screen_uses_this_pcs_valu
     synced = _synced_goal(goals_db, "공부", "r-1")
     local_only = _local_goal(goals_db, "운동", processes=("chrome.exe",))
     with GoalStore(goals_db) as store:
-        store.set_sync_state(local_only.id, "local_only")
+        store.sync.set_state(local_only.id, "local_only")
     FakeApi.days = [_day("r-1", "2026-11-09", 10), _day("r-other", "2026-11-09", 99)]  # 모르는 서버 목표는 어느 목표에도 더하지 않는다
 
     body = call(port, "GET", TOTALS)[1]
@@ -1624,7 +1626,7 @@ def _login(port) -> dict:
 def _mail_goal(goals_db, name="공부", remote=MAIL_REMOTE):
     goal = _local_goal(goals_db, name)
     with GoalStore(goals_db) as store:
-        store.link_remote(goal.id, remote, 1)
+        store.sync.link_remote(goal.id, remote, 1)
     return goal
 
 
@@ -1656,7 +1658,7 @@ def test_subscribing_sends_the_server_goal_and_clears_only_that_goals_old_schedu
     other = _local_goal(goals_db, "운동", processes=("chrome.exe",))
     with GoalStore(goals_db) as store:
         for goal_id in (goal.id, other.id):
-            store.set_report_schedule(goal_id, enabled=True, frequency="weekly", weekday=0, day_of_month=None, send_time="09:00")
+            store.reports.set_schedule(goal_id, enabled=True, frequency="weekly", weekday=0, day_of_month=None, send_time="09:00")
 
     status, body = call(
         port, "PUT", "/api/mail/subscription", {"goal_id": goal.id, **MAIL_SCHEDULE, "replace": False, **_login(port)}
@@ -1666,8 +1668,8 @@ def test_subscribing_sends_the_server_goal_and_clears_only_that_goals_old_schedu
     assert body["subscription"]["goal_id"] == goal.id
     assert FakeApi.mail_puts == [{"goal_id": MAIL_REMOTE, **MAIL_SCHEDULE, "replace": False}]
     with GoalStore(goals_db) as store:
-        assert store.report_schedule(goal.id) is None  # 이제 이 목표의 일정 원본은 서버다
-        assert store.report_schedule(other.id) is not None  # 다른 목표의 옛 일정은 나중에 그 목표를 신청할 때 쓴다
+        assert store.reports.schedule(goal.id) is None  # 이제 이 목표의 일정 원본은 서버다
+        assert store.reports.schedule(other.id) is not None  # 다른 목표의 옛 일정은 나중에 그 목표를 신청할 때 쓴다
 
 
 def test_a_local_cleanup_failure_after_the_server_saved_still_answers_success(sync_server, monkeypatch) -> None:
@@ -1676,12 +1678,12 @@ def test_a_local_cleanup_failure_after_the_server_saved_still_answers_success(sy
     port, goals_db, _ = sync_server
     goal = _mail_goal(goals_db)
     with GoalStore(goals_db) as store:
-        store.set_report_schedule(goal.id, enabled=True, frequency="weekly", weekday=0, day_of_month=None, send_time="09:00")
+        store.reports.set_schedule(goal.id, enabled=True, frequency="weekly", weekday=0, day_of_month=None, send_time="09:00")
 
     def locked(self, goal_id):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(GoalStore, "delete_report_schedule", locked)
+    monkeypatch.setattr(ReportStore, "delete_schedule", locked)
     status, body = call(port, "PUT", "/api/mail/subscription", {"goal_id": goal.id, **MAIL_SCHEDULE, **_login(port)})
 
     assert status == 200 and body["subscription"]["goal_id"] == goal.id  # 서버에는 저장됐다

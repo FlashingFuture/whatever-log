@@ -3,8 +3,9 @@
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 
 import pytest
-from goals import GoalStore
+from goals import GoalStore, ReportSettings
 from notifier import __main__ as notifier
+from notifier import report_check
 from recorder.sampling import TickSample
 from recorder.storage import open_db, save_tick
 
@@ -68,12 +69,12 @@ def _check(env, now, notify, recorder_db=None):
 
 def _report(env, day=YESTERDAY):
     with GoalStore(env[0]) as store:
-        return store.daily_report(day)
+        return store.reports.get(day)
 
 
 def _settings(env, *, enabled=True, send_time="09:00", at=CREATED):
     with GoalStore(env[0], now=_Clock(at)) as store:
-        store.set_report_settings(enabled=enabled, send_time=send_time)
+        store.reports.set_settings(enabled=enabled, send_time=send_time)
 
 
 def test_nothing_happens_before_the_default_nine_oclock(env) -> None:
@@ -97,7 +98,7 @@ def test_at_nine_yesterdays_report_is_written_and_announced_once(env) -> None:
 
 def test_no_alert_rules_are_needed(env) -> None:
     with GoalStore(env[0]) as store:
-        assert store.list_alerts() == []
+        assert store.alerts.list() == []
     assert _check(env, _at(9), _Recorder()) is True
 
 
@@ -131,8 +132,8 @@ class _EasternWithDst(tzinfo):
 
 
 def test_the_send_time_follows_the_clock_on_a_daylight_saving_day() -> None:
-    settings = notifier.ReportSettings(True, "09:00", None)
-    send_at = notifier.report_send_at(settings, date(2026, 3, 8), _EasternWithDst())
+    settings = ReportSettings(True, "09:00", None)
+    send_at = report_check.report_send_at(settings, date(2026, 3, 8), _EasternWithDst())
     assert send_at.astimezone(UTC) == datetime(2026, 3, 8, 13, 0, tzinfo=UTC)  # 그날 벽시계 09:00(-4), 자정의 -5로 셈하면 10:00이 된다
 
 

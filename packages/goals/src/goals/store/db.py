@@ -12,11 +12,11 @@ from pathlib import Path
 
 from goals.errors import GoalNotFoundError, StaleSyncError
 
-# sync_meta의 키. 세대는 계정 정리(reset_sync)마다 올라가고 지워지지 않는다 — 에이전트가 주기 시작 때 읽어 두고 쓸 때마다 확인한다.
+# sync_meta의 키. 세대는 계정 정리(sync.reset)마다 올라가고 지워지지 않는다 — 에이전트가 주기 시작 때 읽어 두고 쓸 때마다 확인한다.
 META_SYNC_ENABLED = "sync_enabled"
 META_ACCOUNT_EMAIL = "account_email"
 META_GENERATION = "sync_generation"
-# 계정이 바뀌어도 같은 기기라 reset_sync가 지우지 않는다.
+# 계정이 바뀌어도 같은 기기라 sync.reset이 지우지 않는다.
 META_DEVICE_ID = "device_id"
 
 

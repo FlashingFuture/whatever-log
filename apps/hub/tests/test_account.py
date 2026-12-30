@@ -562,7 +562,7 @@ def test_the_account_state_tells_whether_goal_sync_was_turned_on(account_server,
     try:
         assert call(port, "GET", "/api/account")[1]["sync_enabled"] is False
         with GoalStore(_Handler.goals_db_path) as store:
-            store.set_meta(META_SYNC_ENABLED, "1")
+            store.sync.set_meta(META_SYNC_ENABLED, "1")
         assert call(port, "GET", "/api/account")[1]["sync_enabled"] is True
     finally:
         _Handler.goals_db_path = saved

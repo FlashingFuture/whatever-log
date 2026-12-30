@@ -4,6 +4,7 @@ import pytest
 from common.exit_codes import EXIT_ALREADY_RUNNING, EXIT_ARGUMENT_ERROR
 from goals import GoalStore
 from notifier import __main__ as notifier
+from notifier import alert_check
 from recorder.sampling import TickSample
 from recorder.storage import open_db, save_tick
 from supervision.lock import acquire_lock
@@ -63,7 +64,7 @@ def _alert(**overrides):
 
 def _add(goals_db, goal_id, **overrides):
     with GoalStore(goals_db, now=_Clock()) as store:
-        return store.create_alert(goal_id, **_alert(**overrides))
+        return store.alerts.create(goal_id, **_alert(**overrides))
 
 
 class _Recorder:
@@ -214,20 +215,20 @@ def test_a_rule_changed_while_being_evaluated_is_not_notified_with_the_old_value
     goals_db, _, goal_id = env
     alert = _add(goals_db, goal_id)
     notify = _Recorder()
-    real_due = notifier.due_alerts
+    real_due = alert_check.due_alerts
 
     def due_then_hub_edits(*args, **kwargs):
         result = real_due(*args, **kwargs)
         with GoalStore(goals_db, now=_Clock()) as store:  # 평가가 끝난 뒤, 알리기 전에 사용자가 규칙을 끈다
-            store.update_alert(alert.id, **_alert(enabled=False))
+            store.alerts.update(alert.id, **_alert(enabled=False))
         return result
 
-    monkeypatch.setattr(notifier, "due_alerts", due_then_hub_edits)
+    monkeypatch.setattr(alert_check, "due_alerts", due_then_hub_edits)
     assert _check(env, 23, 30, notify) == 0 and notify.calls == []
     with GoalStore(goals_db) as store:
-        assert store.fired_alert_ids(datetime(2026, 11, 5, tzinfo=KST).date()) == set()
-        store.update_alert(alert.id, **_alert(enabled=True))
-    monkeypatch.setattr(notifier, "due_alerts", real_due)
+        assert store.alerts.fired_ids(datetime(2026, 11, 5, tzinfo=KST).date()) == set()
+        store.alerts.update(alert.id, **_alert(enabled=True))
+    monkeypatch.setattr(alert_check, "due_alerts", real_due)
     assert _check(env, 23, 31, notify) == 1  # 새 조건으로는 오늘 알림이 막히지 않았다
 
 

@@ -181,7 +181,7 @@ class _CloudBackend:
                 raise SyncProblem(_LOGIN_CHANGED)
             with _open_goals(goals_db) as store:
                 goal = store.get(request["goal_id"])
-                link = next((item for item in store.sync_links() if item.goal_id == request["goal_id"]), None)
+                link = next((item for item in store.sync.links() if item.goal_id == request["goal_id"]), None)
             if goal is None:
                 raise MailProblem(404, "goal_not_found", "없는 목표예요.")
             if link is None or link.remote_id is None or link.state != "sync":
@@ -202,8 +202,8 @@ class _CloudBackend:
             # 서버에는 저장됐다 — 이 PC의 정리(그 목표의 옛 일정 지우기)가 실패해도 성공으로 답한다(다시 누르면 같은 값으로 저장될 뿐이다).
             try:
                 with _open_goals(goals_db) as store:
-                    if store.report_schedule(request["goal_id"]) is not None:
-                        store.delete_report_schedule(request["goal_id"])
+                    if store.reports.schedule(request["goal_id"]) is not None:
+                        store.reports.delete_schedule(request["goal_id"])
             except Exception as error:  # noqa: BLE001 — 로컬 정리의 어떤 실패도 서버 저장의 성공을 뒤집지 않는다
                 logger.warning("옛 보고서 일정을 지우지 못했습니다: %s", type(error).__name__)
             try:
@@ -290,8 +290,8 @@ class _CloudBackend:
             if goals_db is not None:
                 try:
                     with _open_goals(goals_db) as store:
-                        if store.get_meta(META_DELETION_UNCERTAIN) == session_key(token):
-                            store.reset_sync()  # 표시도 함께 지워진다(세대가 올라가 에이전트의 낡은 쓰기도 거절된다)
+                        if store.sync.get_meta(META_DELETION_UNCERTAIN) == session_key(token):
+                            store.sync.reset()  # 표시도 함께 지워진다(세대가 올라가 에이전트의 낡은 쓰기도 거절된다)
                             reset = True
                 except Exception:
                     pass
@@ -377,10 +377,10 @@ class _CloudBackend:
         if session is None:
             return {"state": "local", "goals": []}
         with _open_goals(goals_db) as store:
-            if store.get_meta(META_SYNC_ENABLED) != "1":
+            if store.sync.get_meta(META_SYNC_ENABLED) != "1":
                 return {"state": "local", "goals": []}
-            # 서버 id가 있는 목표 = 서버와 연결된 목표(연결된 목표의 동기화 상태는 바뀌지 않는다 — goals.GoalStore.set_sync_state)
-            links = {link.remote_id: link.goal_id for link in store.sync_links() if link.remote_id is not None}
+            # 서버 id가 있는 목표 = 서버와 연결된 목표(연결된 목표의 동기화 상태는 바뀌지 않는다 — store.sync.set_state)
+            links = {link.remote_id: link.goal_id for link in store.sync.links() if link.remote_id is not None}
         key = (session_key(session.token), start_day, end_day)
         totals = self._cached_totals(key)
         if totals is None:
@@ -438,7 +438,7 @@ class _CloudBackend:
         found: set[str] = set()
         try:
             with _open_goals(goals_db) as store:
-                published = store.get_meta("device_id")
+                published = store.sync.get_meta("device_id")
             if published:
                 found.add(published)
         except Exception:
@@ -521,7 +521,7 @@ class _CloudBackend:
         """동기화를 켰는지(이 PC의 설정). 읽지 못하면 켠 것으로 본다 — 확인할 수 없을 때는 지우지 않는 쪽이 안전하다."""
         try:
             with _open_goals(goals_db) as store:
-                return store.get_meta("sync_enabled") == "1"
+                return store.sync.get_meta("sync_enabled") == "1"
         except Exception:
             return True
 
@@ -565,7 +565,7 @@ class _CloudBackend:
         connections_cleared = True
         try:
             with _open_goals(goals_db) as store:
-                store.reset_sync()  # 동기화 세대가 올라가 진행 중이던 에이전트 주기의 낡은 쓰기는 거절된다(불확실 표시도 함께 지워진다)
+                store.sync.reset()  # 동기화 세대가 올라가 진행 중이던 에이전트 주기의 낡은 쓰기는 거절된다(불확실 표시도 함께 지워진다)
         except Exception:
             connections_cleared = False
         return {"deleted_on_server": True, "signed_out": signed_out, "connections_cleared": connections_cleared}
@@ -575,14 +575,14 @@ class _CloudBackend:
         """삭제 결과를 알 수 없다는 표시를 남긴다(남기지 못해도 삭제 안내는 그대로 나간다)."""
         try:
             with _open_goals(goals_db) as store:
-                store.set_meta(META_DELETION_UNCERTAIN, key)
+                store.sync.set_meta(META_DELETION_UNCERTAIN, key)
         except Exception:
             pass
 
 
 def _subscription_json(subscription, store) -> dict[str, Any]:
     """서버의 구독을 화면용으로: 서버 목표 id 대신 **이 PC의 목표 id·이름**(이 PC에 연결된 목표가 없으면 둘 다 null — 다른 PC에서 신청했다)."""
-    link = None if store is None else next((item for item in store.sync_links() if item.remote_id == subscription.goal_id), None)
+    link = None if store is None else next((item for item in store.sync.links() if item.remote_id == subscription.goal_id), None)
     goal = store.get(link.goal_id) if link is not None else None
     return {
         "goal_id": None if goal is None else goal.id,
