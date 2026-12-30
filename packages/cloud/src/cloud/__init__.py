@@ -8,7 +8,8 @@ from keyring.errors import KeyringError as StorageError
 
 from cloud.account import Account
 from cloud.config import CloudConfig, load_config
-from cloud.api import (
+from cloud.api import ServerApi
+from cloud.remote import (
     DayProgress,
     DeviceInfo,
     GoalConflict,
@@ -18,7 +19,6 @@ from cloud.api import (
     ProgressEntry,
     ProgressResult,
     RemoteGoal,
-    ServerApi,
     ServerError,
     ServerUnreachable,
 )
