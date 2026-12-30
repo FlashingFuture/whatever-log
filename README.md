@@ -21,6 +21,10 @@ Windows에서 어떤 프로그램·사이트를 얼마나 썼는지 기록하고
 로그인하지 않아도 동기화를 뺀 모든 기능이 동작합니다. 프로그램·사이트 이름과 기록은 서버로 보내지 않습니다 — 무엇이 어디로 가는지는
 [docs/data-handling.md](docs/data-handling.md)에 있습니다.
 
+> **다음 버전(1.1.0, 개발 중)**: 목표에 할 일을 두고, 동기화하는 사용자가 공유를 켜면(따로 묻습니다) 할 일과 **목표에 등록한 프로세스만** 서버와 공유합니다. 사용 기록은 보내지 않고,
+> 목표를 이어 가는 데 필요한 "이 목표는 어느 프로그램으로 하는가"만 나눠 여러 PC(그리고 계획 중인 [홈페이지](docs/versions/later/homepage.md))에서
+> 같은 목표를 효율적으로 이어 갑니다.
+
 ## 설치 (Windows)
 
 1. [Releases](https://github.com/FlashingFuture/whatever-log/releases)에서 `whatever-log-<버전>-setup.exe`를 받아 실행합니다. 관리자 권한과 파이썬은 필요 없습니다.
@@ -96,7 +100,7 @@ Windows에서 어떤 프로그램·사이트를 얼마나 썼는지 기록하고
 
 - [docs/README.md](docs/README.md)에 문서 지도와 규칙이 있습니다.
 - **최상위 문서**(`docs/*.md`)는 영역별(전체 구조, 기록, hub, 화면, 목표·알림, 로그인·동기화, 서버, 설치·실행, 개발 환경)로 **지금의 구조와 주요 이슈**만 담고, 코드를 바꿀 때 같은 PR에서 함께 고칩니다.
-- **버전 문서**(`docs/versions/<버전>.md`)는 그 버전의 목표와 개발 목록입니다. 마지막으로 출시한 버전은 [1.0.0](docs/versions/1.0.0.md)(정식 — 화면 개편)입니다. 다음 버전은 아직 정하지 않았고, 구상은 [docs/versions/later/](docs/versions/later/)에 있습니다.
+- **버전 문서**(`docs/versions/<버전>.md`)는 그 버전의 목표와 개발 목록입니다. 지금 개발 중인 버전은 [1.1.0](docs/versions/1.1.0.md)(로컬 AI·목표 할 일)이고, 마지막으로 출시한 버전은 [1.0.0](docs/versions/1.0.0.md)(정식 — 화면 개편)입니다. 아직 버전을 정하지 않은 구상은 [docs/versions/later/](docs/versions/later/)에 있습니다.
 - 베타 기간의 설계 문서 원본은 [docs/versions/1.0.0-beta/](docs/versions/1.0.0-beta/README.md)에 기록으로 남아 있습니다(지금 상태의 기준은 아닙니다).
 
 ## 라이선스
