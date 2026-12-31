@@ -16,15 +16,30 @@ from goals.store.sync import SyncStore
 
 from hub.__main__ import _Handler
 from hub.account_service import AccountService
-from hub.cloud_ports import CloudPorts, AccountUnavailable, SyncProblem
+from hub.cloud_ports import AccountPort, AccountUnavailable, CloudPorts, DevicePort, MailPort, SyncPort, SyncProblem
 from hub.cloud_adapter import create_cloud_ports
 
 UI_ORIGIN = "http://127.0.0.1:5173"
 EMAIL = "a@example.com"
 
+class _RoleView:
+    """test_account.py의 _RoleView와 같다(시험 파일끼리 import하지 않는다)."""
+
+    def __init__(self, fake, port: type) -> None:
+        self._fake = fake
+        self._names = {name for name in vars(port) if not name.startswith("_")}
+
+    def __getattr__(self, name: str):
+        if name not in self._names:
+            raise AttributeError(name)
+        return getattr(self._fake, name)
+
+
 def every_role(port) -> CloudPorts:
-    """가짜 포트 하나가 네 역할을 모두 맡는다(역할별 Protocol을 모두 만족한다)."""
-    return CloudPorts(account=port, sync=port, devices=port, mail=port)
+    """가짜 하나가 네 역할을 맡되, 칸마다 그 역할의 메서드만 보인다."""
+    return CloudPorts(
+        account=_RoleView(port, AccountPort), sync=_RoleView(port, SyncPort), devices=_RoleView(port, DevicePort), mail=_RoleView(port, MailPort)
+    )
 
 
 

@@ -16,7 +16,7 @@
 | `request_checks.py` | 요청 자체의 검사 — Host·출처(`check_write_origin`)·본문 형식(`read_json_object`·`reject_body`). 모든 영역의 쓰기가 거친다 |
 | `goals_service.py` | 목표·알림 규칙·옛 메일 일정의 본문 해석과 응답 모양 |
 | `cloud_ports.py` | 서버 쪽 기능의 포트(역할마다 하나: `AccountPort`·`SyncPort`·`DevicePort`·`MailPort`, 묶음 `CloudPorts`)와 결과·실패의 모양. 새 역할은 포트 하나와 `CloudPorts`의 칸 하나 |
-| `account_service.py` | 로그인 진행 상태와 잠금이 필요한 동작(로그인·로그아웃·계정 삭제·동기화 적용). 그 밖의 역할은 포트를 그대로 넘긴다(`account.mail()`·`account.devices()`) |
+| `account_service.py` | 로그인 진행 상태와 잠금이 필요한 동작(로그인·로그아웃·계정 삭제·동기화 적용). 메일·기기는 포트를 그대로 넘긴다(`account.mail()`·`account.devices()`). 동기화는 적용(`sync_apply`)에 잠금이 있어 세 동작 모두 서비스가 맡는다 — 포트를 넘기면 잠금 없는 적용이 열린다 |
 | `cloud_adapter/` | 포트의 구현: 함께 쓰는 로그인 세션(`session.py`)과 역할마다 파일 하나(`account`·`sync`·`devices`·`mail`) |
 | `mail_service.py` | 보고서 메일 요청 검사 |
 | `report_service.py` | 하루 보고서: 날짜 읽기, 새로 쓸 수 있는 날의 범위, 알림 설정·회고 본문, 응답 모양(지표만 — 분·%·연속 달성·연결별 분, 글로 옮기는 것은 화면) |

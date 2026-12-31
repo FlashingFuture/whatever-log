@@ -1,3 +1,4 @@
+import inspect
 from datetime import UTC, datetime, timedelta
 
 import cloud
@@ -7,10 +8,27 @@ import keyring.errors
 import pytest
 
 from hub.account_service import AccountService
-from hub.cloud_ports import LoginProblem, LogoutProblem
 from hub.cloud_adapter import create_cloud_ports
+from hub.cloud_adapter.account import AccountAdapter
+from hub.cloud_adapter.devices import DeviceAdapter
+from hub.cloud_adapter.mail import MailAdapter
+from hub.cloud_adapter.sync import SyncAdapter
+from hub.cloud_ports import AccountPort, DevicePort, LoginProblem, LogoutProblem, MailPort, SyncPort
 
 FUTURE = datetime.now(UTC) + timedelta(days=30)
+
+
+
+@pytest.mark.parametrize(
+    ("port", "adapter"),
+    [(AccountPort, AccountAdapter), (SyncPort, SyncAdapter), (DevicePort, DeviceAdapter), (MailPort, MailAdapter)],
+    ids=lambda item: item.__name__,
+)
+def test_each_adapter_has_its_ports_methods_with_the_same_parameters(port, adapter) -> None:
+    """CI에 파이썬 타입 검사기가 없어서, 포트와 구현의 메서드·인자 이름이 어긋나도(이름을 붙여 부르면 TypeError) 다른 시험은 잡지 못한다."""
+    for name in (name for name in vars(port) if not name.startswith("_")):
+        expected = list(inspect.signature(getattr(port, name)).parameters)
+        assert list(inspect.signature(getattr(adapter, name)).parameters) == expected, name
 
 
 class MemoryKeyring(keyring.backend.KeyringBackend):

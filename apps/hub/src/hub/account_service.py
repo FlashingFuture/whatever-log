@@ -164,14 +164,14 @@ class AccountService:
         return self._get_ports().sync.sync_plan(goals_db)
 
     def sync_apply(
-        self, goals_db: Path, accepted: Collection[str], email: str | None, session: str | None
+        self, goals_db: Path, accepted: Collection[str], confirmed_email: str | None, confirmed_session: str | None
     ) -> dict[str, Any]:
         """체크한 항목을 적용한다. 같은 시각에 두 번 적용되지 않게 막는다(진행 중이면 SyncBusy)."""
         port = self._get_ports()
         if not self._sync_lock.acquire(blocking=False):
             raise SyncBusy
         try:
-            return port.sync.sync_apply(goals_db, accepted, email, session)
+            return port.sync.sync_apply(goals_db, accepted, confirmed_email, confirmed_session)
         finally:
             self._sync_lock.release()
 
@@ -187,7 +187,7 @@ class AccountService:
         """기기 관리의 포트. 계정 기능이 없으면 AccountUnavailable."""
         return self._get_ports().devices
 
-    def delete_account(self, goals_db: Path, email: str | None, session: str | None) -> dict[str, Any]:
+    def delete_account(self, goals_db: Path, confirmed_email: str | None, confirmed_session: str | None) -> dict[str, Any]:
         """계정 삭제. 진행 중인 로그인은 먼저 취소하고 완전히 끝나기를 기다린 뒤에만 서버를 부른다(동기화 적용과는 동시에 하지 않는다).
 
         기다리는 이유: 서버에서 코드를 교환하는 중인 로그인이 삭제 뒤에 끝나면 서버가 그 이메일 계정을 다시 만든다(토큰을 폐기해도 계정은
@@ -202,7 +202,7 @@ class AccountService:
             self.cancel_login()
             if not self._wait_for_login_to_finish():
                 raise SyncBusy
-            return port.account.delete_account(goals_db, email, session)
+            return port.account.delete_account(goals_db, confirmed_email, confirmed_session)
         finally:
             # 로그인 상태 표시를 먼저 되돌리고 같은 잠금 안에서 삭제 가드를 푼다 — 가드가 풀린 직후 시작된 새 로그인의 "진행 중"을
             # 이 정리가 idle로 덮어쓰지 않게 한다.

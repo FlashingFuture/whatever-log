@@ -10,7 +10,11 @@ from hub.__main__ import _Handler
 from hub.external_links import LINK_OPENED, LINK_UNKNOWN
 from hub.account_service import AccountService
 from hub.cloud_ports import (
+    AccountPort,
     CloudPorts,
+    DevicePort,
+    MailPort,
+    SyncPort,
     AccountUnavailable,
     Identity,
     LoginInProgress,
@@ -23,9 +27,24 @@ from hub.cloud_ports import (
 UI_ORIGIN = "http://127.0.0.1:5173"
 SECRET_TOKEN = "super-secret-token-value"
 
+class _RoleView:
+    """가짜 포트를 한 역할의 메서드만 보이게 감싼다 — 경로가 다른 역할의 포트를 부르면(account.devices().mail_subscription …) 실제 어댑터처럼 AttributeError."""
+
+    def __init__(self, fake, port: type) -> None:
+        self._fake = fake
+        self._names = {name for name in vars(port) if not name.startswith("_")}
+
+    def __getattr__(self, name: str):
+        if name not in self._names:
+            raise AttributeError(name)
+        return getattr(self._fake, name)
+
+
 def every_role(port) -> CloudPorts:
-    """가짜 포트 하나가 네 역할을 모두 맡는다(역할별 Protocol을 모두 만족한다)."""
-    return CloudPorts(account=port, sync=port, devices=port, mail=port)
+    """가짜 하나가 네 역할을 맡되, 칸마다 그 역할의 메서드만 보인다."""
+    return CloudPorts(
+        account=_RoleView(port, AccountPort), sync=_RoleView(port, SyncPort), devices=_RoleView(port, DevicePort), mail=_RoleView(port, MailPort)
+    )
 
 
 

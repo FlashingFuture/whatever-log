@@ -106,8 +106,8 @@ class AccountPort(Protocol):
         """이 PC의 로그인 정보를 지우고, 서버의 토큰도 폐기를 시도한다(서버 폐기 성공 여부를 돌려준다). 지우지 못하면 LogoutProblem."""
         ...
 
-    def delete_account(self, goals_db: Path, email: str | None, session: str | None) -> dict[str, Any]:
-        """서버의 계정과 데이터를 지우고, 성공한 뒤에만 이 PC의 로그인·동기화 연결을 정리한다. email·session(확인한 로그인)이 지금
+    def delete_account(self, goals_db: Path, confirmed_email: str | None, confirmed_session: str | None) -> dict[str, Any]:
+        """서버의 계정과 데이터를 지우고, 성공한 뒤에만 이 PC의 로그인·동기화 연결을 정리한다. confirmed_email·confirmed_session(확인한 로그인)이 지금
         로그인과 다르면 아무것도 하지 않고 SyncProblem. 서버에서 지우지 못했다면 이 PC는 건드리지 않는다."""
         ...
 
@@ -120,9 +120,9 @@ class SyncPort(Protocol):
         ...
 
     def sync_apply(
-        self, goals_db: Path, accepted: Collection[str], email: str | None, session: str | None
+        self, goals_db: Path, accepted: Collection[str], confirmed_email: str | None, confirmed_session: str | None
     ) -> dict[str, Any]:
-        """사용자가 체크한 항목(key)을 적용한다. email·session은 확인 창을 열었을 때의 로그인이고, 지금 로그인과 다르면 적용하지
+        """사용자가 체크한 항목(key)을 적용한다. confirmed_email·confirmed_session은 확인 창을 열었을 때의 로그인이고, 지금 로그인과 다르면 적용하지
         않고 SyncProblem을 올린다. 서버·로그인 문제도 SyncProblem."""
         ...
 
@@ -139,16 +139,16 @@ class DevicePort(Protocol):
         ...
 
     def rename_device(
-        self, goals_db: Path, sync_db: Path, device_id: str, name: str | None, email: str | None, session: str | None
+        self, goals_db: Path, sync_db: Path, device_id: str, name: str | None, confirmed_email: str | None, confirmed_session: str | None
     ) -> dict[str, Any]:
-        """기기 이름을 서버에 저장한다(None이면 지운다). email·session(목록을 본 로그인)이 지금 로그인과 다르거나 저장할 때 지워져 있는
+        """기기 이름을 서버에 저장한다(None이면 지운다). confirmed_email·confirmed_session(목록을 본 로그인)이 지금 로그인과 다르거나 저장할 때 지워져 있는
         기기면 SyncProblem(지운 뒤 같은 ID로 다시 나타난 기기면 그 기기에 붙는다). 바뀐 기기(목록의 한 줄 모양)를 돌려준다."""
         ...
 
     def delete_device(
-        self, goals_db: Path, sync_db: Path, device_id: str, email: str | None, session: str | None
+        self, goals_db: Path, sync_db: Path, device_id: str, confirmed_email: str | None, confirmed_session: str | None
     ) -> None:
-        """기기가 보낸 달성 기록을 서버에서 지운다. email·session(목록을 본 로그인)이 지금 로그인과 다르면, 이 PC의 기기이거나 이 PC의
+        """기기가 보낸 달성 기록을 서버에서 지운다. confirmed_email·confirmed_session(목록을 본 로그인)이 지금 로그인과 다르면, 이 PC의 기기이거나 이 PC의
         기기인지 확인할 수 없으면 SyncProblem — 아무것도 지우지 않는다."""
         ...
 
@@ -168,8 +168,8 @@ class MailPort(Protocol):
         """켜고 끈다(request: status, 확인한 email·session). 로그인이 바뀌었으면 SyncProblem, 서버가 받지 않으면 MailProblem."""
         ...
 
-    def delete_mail_subscription(self, goals_db: Path, email: str | None, session: str | None) -> bool:
-        """그만둔다. email·session(구독을 본 로그인)이 지금 로그인과 다르면 SyncProblem — 아무것도 지우지 않는다. 신청한 것이 없었으면 False."""
+    def delete_mail_subscription(self, goals_db: Path, confirmed_email: str | None, confirmed_session: str | None) -> bool:
+        """그만둔다. confirmed_email·confirmed_session(구독을 본 로그인)이 지금 로그인과 다르면 SyncProblem — 아무것도 지우지 않는다. 신청한 것이 없었으면 False."""
         ...
 
     def send_test_mail(self, goals_db: Path) -> dict[str, str]:
