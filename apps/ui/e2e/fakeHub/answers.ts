@@ -193,6 +193,7 @@ export function goalList(state: HubState) {
       sites: goal.sites ?? [],
       start_date: goal.start_date ?? null,
       end_date: goal.end_date ?? null,
+      link_minutes: [],
       created_at: "2026-12-01T00:00:00+00:00",
       updated_at: "2026-12-01T00:00:00+00:00",
       revision: goal.revision ?? 1,

@@ -101,3 +101,17 @@ def day_bounds(query: dict[str, list[str]]) -> tuple[str, str]:
     if (end - start).days + 1 > MAX_TOTALS_DAYS:
         raise ValueError(f"구간은 {MAX_TOTALS_DAYS}일까지예요.")
     return start.isoformat(), end.isoformat()
+
+
+def one_day(query: dict[str, list[str]]) -> date:
+    """`day`(YYYY-MM-DD) 하나를 읽는다 — 할 일 목록의 날. 틀리면 ValueError(사용자용 문장)."""
+    found = query.get("day", [])
+    if set(query) - {"day"} or len(found) != 1:
+        raise ValueError("day(날짜) 하나만 보내야 해요.")
+    (text,) = found
+    if not _DAY.fullmatch(text):
+        raise ValueError("day는 YYYY-MM-DD 형식이어야 해요.")
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError("day가 없는 날짜예요.") from None

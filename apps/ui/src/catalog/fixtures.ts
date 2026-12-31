@@ -72,6 +72,7 @@ export function goal(overrides: Partial<Goal> = {}): Goal {
     sites: [{ browser: "chrome.exe", domain: "docs.python.org" }],
     start_date: null,
     end_date: null,
+    link_minutes: [],
     created_at: "2026-11-01T00:00:00+09:00",
     updated_at: "2026-11-01T00:00:00+09:00",
     revision: 1,
