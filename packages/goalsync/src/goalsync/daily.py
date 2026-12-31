@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
-from aggregation.range import active_seconds_by_target
+from aggregation import active_seconds_by_target
 from goals import GoalStore, compute_progress, goals_counting_on, goals_for_day
 
 MINUTES_PER_DAY = 24 * 60

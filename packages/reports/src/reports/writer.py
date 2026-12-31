@@ -16,7 +16,7 @@ from collections.abc import Iterator, Sequence
 from datetime import date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
-from aggregation.range import active_seconds_by_target
+from aggregation import active_seconds_by_target
 from goals import (
     DAY_OFF,
     DAY_OUTSIDE,

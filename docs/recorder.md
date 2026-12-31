@@ -38,6 +38,7 @@
 - `usage_by_range`(구간), `process_usage_by_bucket`(한 프로세스의 칸별, 최대 32칸), `site_usage_by_range`(한 브라우저의 사이트별),
   `active_seconds_by_target`(프로세스별·사이트별 활성 초 — 목표 수행 시간의 입력. hub·notifier·goalsync가 함께 쓴다).
 - 구간 경계는 부르는 쪽이 정한다(화면은 브라우저의 로컬 자정, 알림은 이 PC의 자정). 집계는 받은 경계를 UTC로 바꿔 비교한다.
+- 부르는 쪽은 `from aggregation import …`로만 쓴다. 안의 파일은 `ticks`(틱을 구간으로 푸는 공통 규칙)·`processes`·`sites`·`buckets`·`targets`(목표 측정)다.
 
 ## 브라우저 사이트 (`packages/chromium`)
 
