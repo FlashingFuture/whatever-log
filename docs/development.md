@@ -15,7 +15,7 @@
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `pnpm check` | 바뀐 파일에 해당하는 것만: Biome, 영향받는 파이썬 프로젝트의 pytest(의존하는 프로젝트까지), 화면·서버의 타입 검사·시험 (`scripts/check.py`) |
+| `pnpm check` | 바뀐 파일에 해당하는 것만: Biome, 바뀐 `.py`의 ruff 이름 검사(`F`), 영향받는 파이썬 프로젝트의 pytest(의존하는 프로젝트까지), 화면·서버의 타입 검사·시험 (`scripts/check.py`) |
 | `pnpm check:all` | 전부 |
 | `pnpm lint` / `pnpm format` | Biome 검사 / 고치기(ESLint·Prettier는 쓰지 않는다) |
 

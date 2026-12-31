@@ -106,19 +106,43 @@ def test_a_docs_only_change_runs_nothing(repo) -> None:
 def test_everything_ignores_what_changed(repo) -> None:
     planned = check.plan([], repo, everything=True)
 
-    assert planned.lint == [] and planned.pytest == ["."] and planned.node == list(check.NODE_CHECKS)
+    assert planned.lint == [] and planned.pyflakes == [] and planned.pytest == ["."] and planned.node == list(check.NODE_CHECKS)
 
 
 def test_only_python_leaves_out_biome_and_node(repo) -> None:
     steps = check.commands(check.plan(["apps/ui/src/main.ts", "apps/hub/src/hub/api.py"], repo), only="python")
 
-    assert [label for label, _ in steps] == ["pytest"]
+    assert [label for label, _ in steps] == ["ruff", "pytest"]
+
+
+def test_only_the_changed_python_files_get_the_name_check(repo) -> None:
+    planned = check.plan(["apps/hub/src/hub/api.py", "apps/hub/src/hub/deleted.py", "apps/ui/src/main.ts"], repo)
+
+    assert planned.pyflakes == ["apps/hub/src/hub/api.py"]
+    assert check.plan(["apps/ui/src/main.ts"], repo).pyflakes is None
+
+
+def test_the_root_settings_name_check_the_whole_repo(repo) -> None:
+    assert check.plan(["pyproject.toml"], repo).pyflakes == []
+
+
+def test_ruff_gets_the_paths_after_a_double_dash() -> None:
+    command = dict(check.commands(check.Plan(pyflakes=["--fix", "a.py"])))["ruff"]
+
+    assert command[command.index("--") + 1 :] == ["--fix", "a.py"]
+
+
+def test_only_node_leaves_out_the_name_check(repo) -> None:
+    steps = check.commands(check.plan(["apps/hub/src/hub/api.py"], repo), only="node")
+
+    assert "ruff" not in [label for label, _ in steps]
 
 
 def test_running_everything_lints_and_tests_the_whole_repo(repo) -> None:
     steps = dict(check.commands(check.plan([], repo, everything=True)))
 
     assert steps["Biome"][-1] == "."
+    assert steps["ruff"][-1] == "."
     assert steps["pytest"][-2:] == ["-c", str(check.ROOT / "pyproject.toml")]  # 경로를 주지 않으면 testpaths 전부
 
 
