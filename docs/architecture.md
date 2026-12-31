@@ -55,7 +55,7 @@ flowchart TD
 ## 의존 규칙
 
 - **로컬 기능은 서버 쪽을 모른다**: recorder·aggregation·goals·chromium·supervision·desktop·notifier·reports는 `cloud`·`goalsync`를 import·의존하지 않는다
-  (`packages/cloud/tests/test_isolation.py`). hub만 예외이고 `apps/hub/src/hub/cloud_adapter.py` 한 파일(import는 함수 안)에서만 쓴다.
+  (`packages/cloud/tests/test_isolation.py`). hub만 예외이고 `apps/hub/src/hub/cloud_adapter/` 폴더에서만 쓴다(`cloud` import는 그 폴더의 `__init__.py` 함수 안 한 곳, 역할별 파일은 모듈을 받아서 쓴다).
 - 앱끼리 엔트리포인트를 import하지 않는다. 함께 쓰는 값은 `common`(경로 `paths`, 포트 `ports`)에 둔다 — 가벼운 값 하나 때문에 무거운 앱이 딸려 오지 않게.
 - 범용 계약만 `common`에 두고, 한 앱에서만 쓰는 것은 그 앱에 둔다.
 - 화면은 hub만 상대한다(서버·DB를 모른다). 화면 안의 층 규칙은 [ui.md](ui.md).

@@ -8,8 +8,13 @@ import pytest
 
 from hub.__main__ import _Handler
 from hub.external_links import LINK_OPENED, LINK_UNKNOWN
-from hub.account_service import (
-    AccountService,
+from hub.account_service import AccountService
+from hub.cloud_ports import (
+    AccountPort,
+    CloudPorts,
+    DevicePort,
+    MailPort,
+    SyncPort,
     AccountUnavailable,
     Identity,
     LoginInProgress,
@@ -21,6 +26,26 @@ from hub.account_service import (
 
 UI_ORIGIN = "http://127.0.0.1:5173"
 SECRET_TOKEN = "super-secret-token-value"
+
+class _RoleView:
+    """가짜 포트를 한 역할의 메서드만 보이게 감싼다 — 경로가 다른 역할의 포트를 부르면(account.devices().mail_subscription …) 실제 어댑터처럼 AttributeError."""
+
+    def __init__(self, fake, port: type) -> None:
+        self._fake = fake
+        self._names = {name for name in vars(port) if not name.startswith("_")}
+
+    def __getattr__(self, name: str):
+        if name not in self._names:
+            raise AttributeError(name)
+        return getattr(self._fake, name)
+
+
+def every_role(port) -> CloudPorts:
+    """가짜 하나가 네 역할을 맡되, 칸마다 그 역할의 메서드만 보인다."""
+    return CloudPorts(
+        account=_RoleView(port, AccountPort), sync=_RoleView(port, SyncPort), devices=_RoleView(port, DevicePort), mail=_RoleView(port, MailPort)
+    )
+
 
 
 class FakePort:
@@ -65,7 +90,7 @@ class FakePort:
 
 def make_service(port: FakePort | None = None) -> tuple[AccountService, FakePort]:
     port = port or FakePort()
-    return AccountService(lambda: port), port
+    return AccountService(lambda: every_role(port)), port
 
 
 def test_signed_out_snapshot_lists_the_providers() -> None:
@@ -268,7 +293,7 @@ def test_the_port_is_created_lazily_and_only_once() -> None:
 
     def factory() -> FakePort:
         created.append(1)
-        return FakePort()
+        return every_role(FakePort())
 
     service = AccountService(factory)
     assert created == []
@@ -288,7 +313,7 @@ def account_server():
     port = FakePort()
     opened: list[str] = []
     previous = (_Handler.account, _Handler.link_opener, _Handler.allowed_origins)
-    _Handler.account = AccountService(lambda: port)
+    _Handler.account = AccountService(lambda: every_role(port))
     _Handler.link_opener = staticmethod(
         lambda name, **_: (opened.append(name), LINK_OPENED if name == "privacy" else LINK_UNKNOWN)[1]
     )

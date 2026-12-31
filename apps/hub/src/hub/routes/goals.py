@@ -26,10 +26,7 @@ from goals import (
     period_target_minutes,
 )
 
-from hub.account_service import (
-    AccountUnavailable,
-    SyncProblem,
-)
+from hub.cloud_ports import AccountUnavailable, SyncProblem
 from hub.goals_service import (
     browsers_with_sites,
     goal_fields,

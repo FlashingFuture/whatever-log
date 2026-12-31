@@ -260,8 +260,8 @@ PC 이름 같은 칸이 나중에 몰래 추가되지 않게 한다.
 
 - 서버와 통신하는 코드는 `packages/cloud`에만 있다. recorder·집계·목표·크롬 스냅샷은 `cloud`를 import하거나
   의존하지 않는다.
-- 화면의 로그인 버튼 때문에 hub만 예외이고, hub가 `cloud`를 아는 곳은 어댑터 파일
-  `apps/hub/src/hub/cloud_adapter.py` 하나뿐이며 import는 함수 안에서만 한다. `cloud`를 불러오지 못하면
+- 화면의 로그인 버튼 때문에 hub만 예외이고, hub가 `cloud`를 아는 곳은 어댑터
+  `apps/hub/src/hub/cloud_adapter/` 폴더뿐이며 import는 그 폴더의 `__init__.py` 함수 안 한 곳에서만 한다. `cloud`를 불러오지 못하면
   계정 기능만 "사용할 수 없음"이 되고 hub의 나머지는 그대로 뜬다.
 - 로그인 토큰은 hub와 화면을 지나가지 않는다. 화면이 받는 로그인 상태에는 이메일만 있다.
 - 자세한 내용은 `docs/account-and-sync.md`, 화면의 상태 관리는 `docs/ui.md`를 본다.

@@ -6,7 +6,7 @@ from urllib.parse import parse_qs
 from common import api_error
 from goals import META_SYNC_ENABLED, GoalStore, SchemaVersionError
 
-from hub.account_service import SyncProblem
+from hub.cloud_ports import SyncProblem
 from hub.http_base import HandlerBase
 
 # 확인한 로그인(email·session) 칸의 길이.
