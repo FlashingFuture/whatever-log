@@ -6,8 +6,8 @@
 서버를 부르는 쪽은 셋이다: 동기화 로직(`goalsync`), 동기화 에이전트(`apps/sync`), hub(화면의 로그인 버튼과 확인 창이 hub의
 API를 거치기 때문이다). 아래 설명은 hub에 대한 것이고, 나머지 둘은 서버 통신이 목적이라 자유롭게 `cloud`를 쓴다.
 예외로 보는 이유: 화면의 로그인 버튼이 hub의 계정 API를 거치기 때문이다. 그래도 hub의 기록·집계·목표는 로그인과
-무관해야 하므로, hub가 `cloud`를 아는 곳을 어댑터 파일 하나(`hub/cloud_adapter.py`)로 제한하고, 그 import가
-함수 안에만 있게 하며(맨 위에서 import하면 `cloud`가 깨졌을 때 hub 전체가 뜨지 않는다), `cloud` 없이도 hub가
+무관해야 하므로, hub가 `cloud`를 아는 곳을 어댑터 폴더(`hub/cloud_adapter/`)로 제한하고, `cloud` import는 그 폴더의
+`__init__.py` 한 곳의 함수 안에만 있게 하며(역할별 파일은 모듈을 받아서 쓴다)(맨 위에서 import하면 `cloud`가 깨졌을 때 hub 전체가 뜨지 않는다), `cloud` 없이도 hub가
 뜨고 계정 기능만 "사용할 수 없음"이 되는지 실제로 확인한다.
 """
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 ALLOWED_CONSUMERS: frozenset[str] = frozenset({"hub", "goalsync", "sync"})
 # 로컬 기능이 import하거나 의존하면 안 되는 이름들: 서버와 통신하는 코드는 이 둘에만 있다(goalsync는 cloud 위에 있다).
 SERVER_FACING = ("cloud", "goalsync")
-HUB_CLOUD_ADAPTER = ROOT / "apps" / "hub" / "src" / "hub" / "cloud_adapter.py"
+HUB_CLOUD_ADAPTER = ROOT / "apps" / "hub" / "src" / "hub" / "cloud_adapter" / "__init__.py"
 # 로컬 기능의 대표 모듈 — 로그인(cloud) 없이 import되어야 한다.
 LOCAL_MODULES = [
     "recorder.__main__",

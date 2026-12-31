@@ -82,7 +82,7 @@ hub가 화면에 답하는 JSON의 모양(과 목표·알림·보고서 설정�
 로그인(Google)과 서버 통신은 `packages/cloud`에만 있고, 서버는 `apps/server`(Cloudflare Workers + D1)입니다
 (`docs/account-and-sync.md`, `docs/server.md`). **기록·집계·목표는 로그인 없이 항상 동작해야 합니다** —
 recorder·aggregation·goals·chromium·supervision·desktop은 `cloud`를 import하거나 의존하지 않습니다(테스트가 검사).
-예외는 hub 하나이고, hub가 `cloud`를 아는 곳은 `apps/hub/src/hub/cloud_adapter.py` 한 파일(import는 함수 안)뿐입니다.
+예외는 hub 하나이고, hub가 `cloud`를 아는 곳은 `apps/hub/src/hub/cloud_adapter/` 폴더뿐입니다(`cloud` import는 그 폴더 `__init__.py`의 함수 안 한 곳 — 역할별 파일은 모듈을 받아서 쓰고, 서버 쪽 기능은 역할별 포트 `hub/cloud_ports.py` 뒤에 있습니다).
 목표 동기화는 `packages/goalsync`(계획·적용·주기 동기화)와 별개 프로세스인 `apps/sync`(에이전트)에 있고, 둘 다 서버를 부르는 쪽이라 `cloud`처럼 로컬 기능이 import·의존하지 못합니다(`goalsync`도 같은 격리 테스트 대상). 목표와 서버의 연결 칸은 `goals.db` 스키마 3입니다(`docs/account-and-sync.md`).
 서버로 나가는 값은 `docs/data-handling.md`가 기준이고, 프로세스·사이트 이름과 기록은 서버로 보내지 않습니다.
 목표의 알림 규칙(`docs/goals.md`)도 규칙의 원본은 `packages/goals`(`alerts.py`)이고 이 PC의 `goals.db`에만 저장됩니다. **알림은 `apps/notifier`가 이 PC 안에서 판단하고 띄웁니다 — 서버를 부르지 않으며 `cloud`를 import하지 않습니다**(로컬 기능이라 격리 테스트 대상). 보고서 메일은 서버가 구독을 저장하고 보냅니다(`docs/server.md`) — `goals.db`의 보고서 일정은 서버 구독 전의 옛 값이라 신청 폼의 처음 값으로만 쓰고 신청하면 지웁니다.

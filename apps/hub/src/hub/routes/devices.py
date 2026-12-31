@@ -7,7 +7,7 @@ from typing import ClassVar
 from common import api_error
 from hubapi import shapes
 
-from hub.account_service import AccountUnavailable, SyncProblem
+from hub.cloud_ports import AccountUnavailable, SyncProblem
 from hub.http_base import Route, exact
 from hub.routes.cloud_base import MAX_EMAIL_LENGTH, MAX_SESSION_KEY_LENGTH, CloudRoutesBase, optional_text
 
@@ -35,7 +35,7 @@ class DeviceRoutes(CloudRoutesBase):
     def _get_devices(self) -> None:
         """GET /api/devices — 동기화하는 기기들(서버에서 받는다 — 종류·이름·마지막 동기화·다시 나타남·줄 수). 이 PC의 기기에는 `is_this_device`가 켜진다."""
         try:
-            result = self.account.list_devices(self.goals_db_path, self.sync_db_path)
+            result = self.account.devices().list_devices(self.goals_db_path, self.sync_db_path)
         except AccountUnavailable:
             self._send_account_unavailable()
             return
@@ -70,7 +70,7 @@ class DeviceRoutes(CloudRoutesBase):
             )
             return
         try:
-            device = self.account.rename_device(
+            device = self.account.devices().rename_device(
                 self.goals_db_path, self.sync_db_path, device_id, body["name"], body["email"], body["session"]
             )
         except AccountUnavailable:
@@ -93,7 +93,7 @@ class DeviceRoutes(CloudRoutesBase):
         if login is None:
             return
         try:
-            self.account.delete_device(self.goals_db_path, self.sync_db_path, device_id, *login)
+            self.account.devices().delete_device(self.goals_db_path, self.sync_db_path, device_id, *login)
         except AccountUnavailable:
             self._send_account_unavailable()
             return

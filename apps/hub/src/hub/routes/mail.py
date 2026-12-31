@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from hubapi import shapes
 
-from hub.account_service import AccountUnavailable, MailProblem, SyncProblem
+from hub.cloud_ports import AccountUnavailable, MailProblem, SyncProblem
 from hub.request_checks import BadRequest, check_write_origin, read_json_object
 from hub.http_base import Route, exact
 from hub.mail_service import status_request, subscription_request
@@ -41,12 +41,12 @@ class MailRoutes(CloudRoutesBase):
 
     def _get_mail_subscription(self) -> None:
         """GET /api/mail/subscription — 보고서 메일 구독(목표는 이 PC의 id·이름)과 매일 구독 가능 여부."""
-        self._mail_request(lambda _: self.account.mail_subscription(self.goals_db_path), write=False)
+        self._mail_request(lambda _: self.account.mail().mail_subscription(self.goals_db_path), write=False)
 
     def _put_mail_subscription(self) -> None:
         """PUT /api/mail/subscription — 신청·변경. 다른 목표를 구독 중이면 409 subscription_exists(replace로 옮긴다)."""
         self._mail_request(
-            lambda request: self.account.put_mail_subscription(self.goals_db_path, request),
+            lambda request: self.account.mail().put_mail_subscription(self.goals_db_path, request),
             write=True,
             parse=subscription_request,
         )
@@ -54,7 +54,7 @@ class MailRoutes(CloudRoutesBase):
     def _set_mail_status(self) -> None:
         """POST /api/mail/subscription/status {"status": "active" | "paused"} — 켜고 끈다."""
         self._mail_request(
-            lambda request: self.account.set_mail_status(self.goals_db_path, request),
+            lambda request: self.account.mail().set_mail_status(self.goals_db_path, request),
             write=True,
             parse=status_request,
         )
@@ -67,14 +67,14 @@ class MailRoutes(CloudRoutesBase):
             return
 
         def run(_):
-            self.account.delete_mail_subscription(self.goals_db_path, *login)
+            self.account.mail().delete_mail_subscription(self.goals_db_path, *login)
             return None
 
         self._mail_request(run, write=True)
 
     def _send_test_mail(self) -> None:
         """POST /api/mail/test — 로그인한 계정의 주소로 시험 메일을 보낸다."""
-        self._mail_request(lambda _: self.account.send_test_mail(self.goals_db_path), write=True)
+        self._mail_request(lambda _: self.account.mail().send_test_mail(self.goals_db_path), write=True)
 
     ROUTES: ClassVar[tuple[Route, ...]] = (
         Route("GET", exact("/api/mail/subscription"), lambda h, m, q: h._get_mail_subscription(), answers=shapes.MailSubscriptionState),

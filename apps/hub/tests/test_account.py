@@ -8,8 +8,9 @@ import pytest
 
 from hub.__main__ import _Handler
 from hub.external_links import LINK_OPENED, LINK_UNKNOWN
-from hub.account_service import (
-    AccountService,
+from hub.account_service import AccountService
+from hub.cloud_ports import (
+    CloudPorts,
     AccountUnavailable,
     Identity,
     LoginInProgress,
@@ -21,6 +22,11 @@ from hub.account_service import (
 
 UI_ORIGIN = "http://127.0.0.1:5173"
 SECRET_TOKEN = "super-secret-token-value"
+
+def every_role(port) -> CloudPorts:
+    """가짜 포트 하나가 네 역할을 모두 맡는다(역할별 Protocol을 모두 만족한다)."""
+    return CloudPorts(account=port, sync=port, devices=port, mail=port)
+
 
 
 class FakePort:
@@ -65,7 +71,7 @@ class FakePort:
 
 def make_service(port: FakePort | None = None) -> tuple[AccountService, FakePort]:
     port = port or FakePort()
-    return AccountService(lambda: port), port
+    return AccountService(lambda: every_role(port)), port
 
 
 def test_signed_out_snapshot_lists_the_providers() -> None:
@@ -268,7 +274,7 @@ def test_the_port_is_created_lazily_and_only_once() -> None:
 
     def factory() -> FakePort:
         created.append(1)
-        return FakePort()
+        return every_role(FakePort())
 
     service = AccountService(factory)
     assert created == []
@@ -288,7 +294,7 @@ def account_server():
     port = FakePort()
     opened: list[str] = []
     previous = (_Handler.account, _Handler.link_opener, _Handler.allowed_origins)
-    _Handler.account = AccountService(lambda: port)
+    _Handler.account = AccountService(lambda: every_role(port))
     _Handler.link_opener = staticmethod(
         lambda name, **_: (opened.append(name), LINK_OPENED if name == "privacy" else LINK_UNKNOWN)[1]
     )

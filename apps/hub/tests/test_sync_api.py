@@ -15,11 +15,17 @@ from goals.store.reports import ReportStore
 from goals.store.sync import SyncStore
 
 from hub.__main__ import _Handler
-from hub.account_service import AccountService, AccountUnavailable, SyncProblem
-from hub.cloud_adapter import create_cloud_port
+from hub.account_service import AccountService
+from hub.cloud_ports import CloudPorts, AccountUnavailable, SyncProblem
+from hub.cloud_adapter import create_cloud_ports
 
 UI_ORIGIN = "http://127.0.0.1:5173"
 EMAIL = "a@example.com"
+
+def every_role(port) -> CloudPorts:
+    """가짜 포트 하나가 네 역할을 모두 맡는다(역할별 Protocol을 모두 만족한다)."""
+    return CloudPorts(account=port, sync=port, devices=port, mail=port)
+
 
 
 class MemoryKeyring(keyring.backend.KeyringBackend):
@@ -196,7 +202,7 @@ def sync_server(tmp_path, monkeypatch):
     goals_db = tmp_path / "goals.db"
     saved = (_Handler.account, _Handler.goals_db_path, _Handler.allowed_origins, _Handler.sync_db_path)
     _Handler.sync_db_path = tmp_path / "sync.db"
-    _Handler.account = AccountService(create_cloud_port)
+    _Handler.account = AccountService(create_cloud_ports)
     _Handler.goals_db_path = goals_db
     _Handler.allowed_origins = frozenset({UI_ORIGIN})
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
@@ -421,12 +427,12 @@ def test_a_second_apply_while_one_is_running_is_409() -> None:
             release.wait(5)
             return {}
 
-    service = AccountService(lambda: SlowPort())
+    service = AccountService(lambda: every_role(SlowPort()))
     first = threading.Thread(target=lambda: service.sync_apply(None, [], None, None))
     first.start()
     assert entered.wait(2)
 
-    from hub.account_service import SyncBusy
+    from hub.cloud_ports import SyncBusy
 
     with pytest.raises(SyncBusy):
         service.sync_apply(None, [], None, None)
@@ -1185,7 +1191,7 @@ def test_a_login_that_is_still_exchanging_blocks_the_deletion_instead_of_racing_
     """서버에서 코드를 교환하는 중인 로그인이 삭제 뒤에 끝나면 서버가 계정을 다시 만든다. 끝났음을 확인하지 못하면 삭제하지 않는다."""
     import threading as _threading
 
-    from hub.account_service import SyncBusy
+    from hub.cloud_ports import SyncBusy
 
     exchanging = _threading.Event()
     release = _threading.Event()
@@ -1206,7 +1212,7 @@ def test_a_login_that_is_still_exchanging_blocks_the_deletion_instead_of_racing_
             deleted.append(True)
             return {}
 
-    service = AccountService(lambda: Port())
+    service = AccountService(lambda: every_role(Port()))
     monkeypatch.setattr(AccountService, "LOGIN_WRAP_UP_SECONDS", 0.3)
     service.start_login("google")
     assert exchanging.wait(5)
@@ -1241,7 +1247,7 @@ def test_the_login_state_is_reset_before_the_deletion_guard_is_released(monkeypa
         def delete_account(self, goals_db, email, session):
             return {}
 
-    service = AccountService(lambda: Port())
+    service = AccountService(lambda: every_role(Port()))
     service.delete_account(None, None, "key")
 
     service.start_login("google")  # 삭제가 끝난 직후에 시작한 새 로그인
@@ -1310,7 +1316,7 @@ def test_a_new_login_is_refused_while_a_cancelled_one_is_still_finishing() -> No
     """취소했지만 끝나지 않은 로그인 스레드를 놓치면, 삭제가 그것을 기다리지 못해 삭제 뒤에 계정이 다시 만들어진다."""
     import threading as _threading
 
-    from hub.account_service import SyncBusy
+    from hub.cloud_ports import SyncBusy
 
     release = _threading.Event()
 
@@ -1327,7 +1333,7 @@ def test_a_new_login_is_refused_while_a_cancelled_one_is_still_finishing() -> No
         def delete_account(self, goals_db, email, session):
             return {}
 
-    service = AccountService(lambda: Port())
+    service = AccountService(lambda: every_role(Port()))
     service.start_login("google")
     service.cancel_login()
     with service._lock:  # 삭제가 시간 초과로 물러나 상태를 idle로 되돌린 뒤의 모습
@@ -1497,7 +1503,7 @@ def test_the_cache_expires_and_never_crosses_logins(sync_server, monkeypatch) ->
     FakeApi.days = [_day("r-1", "2026-11-09", 5)]
     call(port, "GET", TOTALS)
 
-    import hub.cloud_adapter as adapter
+    import hub.cloud_adapter.sync as adapter
 
     clock = {"now": adapter._now() + adapter.TOTALS_CACHE_SECONDS + 1}
     monkeypatch.setattr(adapter, "_now", lambda: clock["now"])  # 모듈 전용 시계만 바꾼다(표준 time은 그대로)
@@ -1555,7 +1561,7 @@ def test_the_totals_never_contain_tokens_or_process_names(sync_server) -> None:
 def test_the_cloud_missing_means_local_not_an_error(sync_server, monkeypatch) -> None:
     """cloud를 불러오지 못하는 설치에서도 홈은 이 PC의 값을 보여 줘야 한다."""
     port, _, _ = sync_server
-    monkeypatch.setattr(_Handler.account, "_get_port", lambda: (_ for _ in ()).throw(AccountUnavailable()))
+    monkeypatch.setattr(_Handler.account, "_get_ports", lambda: (_ for _ in ()).throw(AccountUnavailable()))
 
     assert call(port, "GET", TOTALS) == (200, {"state": "local", "goals": []})
 

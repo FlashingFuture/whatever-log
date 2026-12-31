@@ -35,10 +35,8 @@ from common.updates import UpdateChecker, default_checker
 from supervision.lock import AlreadyRunningError, acquire_lock
 from supervision.log_setup import configure_logging
 
-from hub.account_service import (
-    AccountService,
-)
-from hub.cloud_adapter import create_cloud_port
+from hub.account_service import AccountService
+from hub.cloud_adapter import create_cloud_ports
 from hub.external_links import open_link
 from hub.http_base import (
     DEFAULT_ALLOWED_ORIGINS,
@@ -181,7 +179,7 @@ class _Handler(*AREAS):
     icon_store: IconStore = IconStore(DEFAULT_ICON_CACHE_DIR)
     site_icon_store: SiteIconStore = SiteIconStore()
     # 로그인 상태·진행. `cloud`는 처음 계정 API가 불릴 때에야 불러온다(없거나 깨져도 hub의 나머지는 그대로 뜬다).
-    account: AccountService = AccountService(create_cloud_port)
+    account: AccountService = AccountService(create_cloud_ports)
     # 화면이 요청한 바깥 링크를 시스템 브라우저로 여는 함수(테스트가 바꾼다).
     link_opener = staticmethod(open_link)
     # 기록된 프로그램을 띄우는 함수(테스트가 바꾼다).

@@ -6,8 +6,9 @@ import keyring.backend
 import keyring.errors
 import pytest
 
-from hub.account_service import AccountService, LoginProblem, LogoutProblem
-from hub.cloud_adapter import create_cloud_port
+from hub.account_service import AccountService
+from hub.cloud_ports import LoginProblem, LogoutProblem
+from hub.cloud_adapter import create_cloud_ports
 
 FUTURE = datetime.now(UTC) + timedelta(days=30)
 
@@ -45,13 +46,13 @@ def backend():
 
 
 def test_providers_come_from_cloud(backend) -> None:
-    port = create_cloud_port()
+    port = create_cloud_ports().account
 
     assert [(item.id, item.label) for item in port.providers()] == [("google", "Google")]
 
 
 def test_signed_out_until_a_session_is_stored(backend) -> None:
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     assert port.current() is None
 
     backend.set_password("whatever.log", "session", '{"token": "t", "expires_at": null, "email": "a@example.com"}')
@@ -67,7 +68,7 @@ def test_sign_in_stores_the_session_in_the_credential_manager_only(backend, monk
         return cloud.Session("secret-token", FUTURE, "a@example.com")
 
     monkeypatch.setattr(cloud, "sign_in", fake_sign_in)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
 
     port.sign_in("google", cancelled=lambda: False)
 
@@ -77,7 +78,7 @@ def test_sign_in_stores_the_session_in_the_credential_manager_only(backend, monk
 
 
 def test_cancel_and_failure_are_mapped_to_login_problems(backend, monkeypatch) -> None:
-    port = create_cloud_port()
+    port = create_cloud_ports().account
 
     def cancelled(provider_id, config, **options):
         raise cloud.LoginCancelled
@@ -103,7 +104,7 @@ def test_an_unusable_credential_manager_is_a_clear_login_failure(monkeypatch) ->
     keyring.set_keyring(fail.Keyring())
     try:
         monkeypatch.setattr(cloud, "sign_in", lambda provider_id, config, **options: cloud.Session("t", FUTURE, "a@example.com"))
-        port = create_cloud_port()
+        port = create_cloud_ports().account
 
         with pytest.raises(LoginProblem, match="자격 증명 관리자"):
             port.sign_in("google", cancelled=lambda: False)
@@ -114,7 +115,7 @@ def test_an_unusable_credential_manager_is_a_clear_login_failure(monkeypatch) ->
 def test_sign_out_revokes_on_the_server_then_clears_locally(backend, monkeypatch) -> None:
     revoked: list[tuple[str, str]] = []
     monkeypatch.setattr(cloud, "revoke_session", lambda url, token: revoked.append((url, token)) or True)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": "a@example.com"}')
 
     assert port.sign_out() is True
@@ -125,7 +126,7 @@ def test_sign_out_revokes_on_the_server_then_clears_locally(backend, monkeypatch
 
 def test_sign_out_still_clears_locally_when_the_server_cannot_be_reached(backend, monkeypatch) -> None:
     monkeypatch.setattr(cloud, "revoke_session", lambda url, token: False)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": null}')
 
     assert port.sign_out() is False
@@ -136,13 +137,13 @@ def test_sign_out_when_not_signed_in_does_not_call_the_server(backend, monkeypat
     calls: list = []
     monkeypatch.setattr(cloud, "revoke_session", lambda url, token: calls.append(token) or True)
 
-    assert create_cloud_port().sign_out() is False
+    assert create_cloud_ports().account.sign_out() is False
     assert calls == []
 
 
 def test_a_local_delete_failure_is_reported_not_hidden(backend, monkeypatch) -> None:
     monkeypatch.setattr(cloud, "revoke_session", lambda url, token: True)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": null}')
     backend.fail_delete = True
 
@@ -152,7 +153,7 @@ def test_a_local_delete_failure_is_reported_not_hidden(backend, monkeypatch) -> 
 
 def test_the_service_over_the_real_adapter_never_exposes_the_token(backend, monkeypatch) -> None:
     monkeypatch.setattr(cloud, "sign_in", lambda provider_id, config, **options: cloud.Session("secret-token", FUTURE, "a@example.com"))
-    service = AccountService(create_cloud_port)
+    service = AccountService(create_cloud_ports)
 
     service.start_login("google")
     service.wait_for_login(5)
@@ -164,7 +165,7 @@ def test_the_service_over_the_real_adapter_never_exposes_the_token(backend, monk
 
 def test_sign_out_clears_locally_even_when_the_server_address_setting_is_broken(backend, monkeypatch) -> None:
     monkeypatch.setenv("WHATEVER_LOG_SERVER_URL", "ftp://broken")
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": "a@example.com"}')
 
     assert port.sign_out() is False  # 서버 폐기는 못 했지만
@@ -176,7 +177,7 @@ def test_sign_out_still_clears_locally_when_the_revoke_call_itself_blows_up(back
         raise RuntimeError("unexpected")
 
     monkeypatch.setattr(cloud, "revoke_session", boom)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": null}')
 
     assert port.sign_out() is False and backend.items == {}
@@ -185,7 +186,7 @@ def test_sign_out_still_clears_locally_when_the_revoke_call_itself_blows_up(back
 def test_the_server_token_is_not_revoked_when_the_local_delete_failed(backend, monkeypatch) -> None:
     calls: list = []
     monkeypatch.setattr(cloud, "revoke_session", lambda url, token: calls.append(token) or True)
-    port = create_cloud_port()
+    port = create_cloud_ports().account
     backend.set_password("whatever.log", "session", '{"token": "tok-1", "expires_at": null, "email": null}')
     backend.fail_delete = True
 
@@ -209,7 +210,7 @@ def test_a_login_that_finishes_after_a_sign_out_is_not_saved_and_its_token_is_re
         return cloud.Session("late-token", FUTURE, "a@example.com")
 
     monkeypatch.setattr(cloud, "sign_in", slow_sign_in)
-    service = AccountService(create_cloud_port)
+    service = AccountService(create_cloud_ports)
     service.start_login("google")
     assert exchanging.wait(5)
 
@@ -239,7 +240,7 @@ def test_a_login_cancelled_during_the_exchange_ends_as_a_cancel_even_if_revoking
         return cloud.Session("late-token", FUTURE, "a@example.com")
 
     monkeypatch.setattr(cloud, "sign_in", slow_sign_in)
-    service = AccountService(create_cloud_port)
+    service = AccountService(create_cloud_ports)
     service.start_login("google")
     assert exchanging.wait(5)
     service.cancel_login()

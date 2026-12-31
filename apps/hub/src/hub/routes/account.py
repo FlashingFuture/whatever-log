@@ -7,7 +7,7 @@ from common import api_error
 from goals import GoalStore, SchemaVersionError
 from hubapi import shapes
 
-from hub.account_service import AccountUnavailable, LoginInProgress, LogoutProblem, SyncBusy, SyncProblem, UnknownProvider
+from hub.cloud_ports import AccountUnavailable, LoginInProgress, LogoutProblem, SyncBusy, SyncProblem, UnknownProvider
 from hub.http_base import Route, exact, logger
 from hub.routes.cloud_base import MAX_EMAIL_LENGTH, MAX_SESSION_KEY_LENGTH, CloudRoutesBase, optional_text
 
