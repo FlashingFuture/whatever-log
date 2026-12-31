@@ -31,7 +31,7 @@ HUB_CLOUD_ADAPTER = ROOT / "apps" / "hub" / "src" / "hub" / "cloud_adapter" / "_
 LOCAL_MODULES = [
     "recorder.__main__",
     "recorder.storage",
-    "aggregation.range",
+    "aggregation",
     "goals",
     "chromium.snapshot",
     "hub.__main__",
@@ -116,7 +116,7 @@ def test_local_modules_import_even_when_cloud_cannot_be_imported() -> None:
 
     assert result.returncode == 0, result.stderr
     imported = result.stdout.strip().split(",")
-    assert {"recorder.storage", "aggregation.range", "goals"} <= set(imported)
+    assert {"recorder.storage", "aggregation", "goals"} <= set(imported)
 
 
 def _cloud_import_nodes(tree: ast.AST) -> list[ast.stmt]:

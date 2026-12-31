@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 from urllib.parse import parse_qs
 
-from aggregation.range import (
+from aggregation import (
     active_seconds_by_target,
 )
 from chromium.browsers import BROWSERS

@@ -7,7 +7,7 @@ import re
 import sqlite3
 from typing import ClassVar
 
-from aggregation.range import active_seconds_by_target
+from aggregation import active_seconds_by_target
 from common import api_error
 from goals import (
     GoalNotFoundError,

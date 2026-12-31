@@ -5,7 +5,7 @@ from recorder.storage import open_db, save_tick
 
 import pytest
 
-from aggregation.range import (
+from aggregation import (
     active_seconds_by_target,
     process_usage_by_bucket,
     site_usage_by_range,

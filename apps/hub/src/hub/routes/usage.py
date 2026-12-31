@@ -7,7 +7,7 @@ import sqlite3
 from typing import ClassVar
 from urllib.parse import parse_qs, unquote
 
-from aggregation.range import (
+from aggregation import (
     is_missing_site_schema,
     process_usage_by_bucket,
     site_usage_by_range,

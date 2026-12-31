@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 
-from aggregation.range import active_seconds_by_target
+from aggregation import active_seconds_by_target
 from common.app_links import goal_url
 from goals import DueAlert, GoalStore, compute_progress, due_alerts, local_midnight
 
