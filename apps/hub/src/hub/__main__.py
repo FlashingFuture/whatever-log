@@ -64,6 +64,7 @@ from hub.routes.launch import LaunchRoutes
 from hub.routes.mail import MailRoutes
 from hub.routes.reports import ReportRoutes
 from hub.routes.sync import SyncRoutes
+from hub.routes.tasks import TaskRoutes
 from hub.routes.ui import UiRoutes
 from hub.routes.usage import UsageRoutes
 from hub.site_icons import WORK_DIR_PREFIX, SiteIconStore
@@ -136,6 +137,7 @@ AREAS: tuple[type[HandlerBase], ...] = (
     LaunchRoutes,
     GoalRoutes,
     AlertRoutes,
+    TaskRoutes,
     ReportRoutes,
     AccountRoutes,
     SyncRoutes,
@@ -206,7 +208,7 @@ class _Handler(*AREAS):
             return
         self.send_response(204)
         self._send_allowed_origin()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
@@ -223,6 +225,10 @@ class _Handler(*AREAS):
     def do_PUT(self) -> None:
         """PUT 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
         self._dispatch("PUT")
+
+    def do_PATCH(self) -> None:
+        """PATCH 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""
+        self._dispatch("PATCH")
 
     def do_DELETE(self) -> None:
         """DELETE 요청을 경로 표(_ROUTES)에 따라 처리 함수로 넘긴다."""

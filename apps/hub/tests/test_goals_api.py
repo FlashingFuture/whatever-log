@@ -379,7 +379,7 @@ def test_preflight_is_answered_only_for_the_ui_origin(goals_server) -> None:
     with urllib.request.urlopen(ok, timeout=3) as response:
         assert response.status == 204
         assert response.headers["Access-Control-Allow-Origin"] == UI_ORIGIN
-        for method in ("POST", "PUT", "DELETE"):
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
             assert method in response.headers["Access-Control-Allow-Methods"]
         assert "Content-Type" in response.headers["Access-Control-Allow-Headers"]
 

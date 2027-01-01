@@ -24,9 +24,11 @@ from common import api_error
 
 from hub.request_checks import BadRequest
 
-# 목표 입력의 모든 칸은 이 일곱 개뿐이다 — 모르는 칸이 있으면 오타나 다른 API의 본문일 수 있어 거부한다.
+# 목표 입력의 모든 칸은 이 일곱 개와 선택 칸 link_minutes뿐이다 — 모르는 칸이 있으면 오타나 다른 API의 본문일 수 있어 거부한다.
 # start_date·end_date는 목표의 기간이다(둘 다 비우면 기간 없음).
 GOAL_FIELDS = ("name", "daily_target_minutes", "weekdays", "processes", "sites", "start_date", "end_date")
+# 연결마다의 하루 분(`[{kind, name, minutes}]`). 보내지 않으면 만들 때는 없음, 고칠 때는 그대로 둔다(goals.GoalStore.update).
+LINK_MINUTES_FIELD = "link_minutes"
 # 알림 규칙·보고서 일정 입력의 칸(docs/goals.md). 모르는 칸은 거부한다.
 ALERT_FIELDS = ("target_process", "deadline", "min_minutes", "weekdays", "enabled")
 SCHEDULE_FIELDS = ("enabled", "frequency", "weekday", "day_of_month", "send_time")
@@ -34,11 +36,17 @@ SCHEDULE_FIELDS = ("enabled", "frequency", "weekday", "day_of_month", "send_time
 
 def goal_fields(body: dict[str, Any]) -> dict[str, Any]:
     """본문에서 목표 입력 칸(기간 두 칸 포함)을 꺼낸다. 모르는 칸이 있으면 BadRequest. 빠진 칸은 None으로 두어
-    goals.validate_goal이 "형식이 틀렸다"고 칸별로 알리게 한다."""
-    unknown = sorted(set(body) - set(GOAL_FIELDS))
+    goals.validate_goal이 "형식이 틀렸다"고 칸별로 알리게 한다. 선택 칸 link_minutes는 보냈을 때만 담는다."""
+    unknown = sorted(set(body) - {*GOAL_FIELDS, LINK_MINUTES_FIELD})
     if unknown:
         raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(unknown)}")
-    return {field: body.get(field) for field in GOAL_FIELDS}
+    fields = {field: body.get(field) for field in GOAL_FIELDS}
+    if LINK_MINUTES_FIELD in body:
+        # 저장소는 None을 "그대로 둠"으로 읽는다 — 보낸 null이 검사 없이 통과하지 않게 여기서 막는다(그대로 두려면 칸을 빼고 보낸다)
+        if body[LINK_MINUTES_FIELD] is None:
+            raise BadRequest(400, api_error.INVALID_REQUEST, "link_minutes는 목록이어야 해요(그대로 두려면 칸을 빼고 보내 주세요).")
+        fields[LINK_MINUTES_FIELD] = body[LINK_MINUTES_FIELD]
+    return fields
 
 
 def take_base_revision(body: dict[str, Any]) -> int:
@@ -137,6 +145,7 @@ def goal_json(goal: Goal) -> dict[str, Any]:
         "sites": [{"browser": site.browser, "domain": site.domain} for site in goal.sites],
         "start_date": None if goal.start_date is None else goal.start_date.isoformat(),
         "end_date": None if goal.end_date is None else goal.end_date.isoformat(),
+        "link_minutes": [{"kind": item.kind, "name": item.name, "minutes": item.minutes} for item in goal.link_minutes],
         "created_at": goal.created_at,
         "updated_at": goal.updated_at,
         "revision": goal.revision,

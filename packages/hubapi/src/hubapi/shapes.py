@@ -135,6 +135,25 @@ class TrackedSites(TypedDict):
     sites: list[SiteLink]
 
 
+type LinkKind = Literal["process", "site"]
+"""연결의 종류: 프로세스, 사이트(이름은 `브라우저/도메인`)."""
+
+
+class LinkMinutes(TypedDict):
+    """연결 하나에 정한 하루 분. 그날 그 대상의 시간이 이만큼 되면 그 연결 줄(할 일)이 저절로 완료된다."""
+
+    kind: LinkKind
+    name: str
+    """프로세스 이름이나 사이트의 `브라우저/도메인`."""
+    minutes: int
+
+
+class LinkMinutesInput(TypedDict):
+    kind: str
+    name: str
+    minutes: int | str
+
+
 class Goal(TypedDict):
     """사용자의 목표 하나. 규칙의 원본은 packages/goals다."""
 
@@ -150,6 +169,8 @@ class Goal(TypedDict):
     start_date: str | None
     """기간(이 PC의 로컬 날짜 `YYYY-MM-DD`, 양끝 포함). 둘 다 null이면 기간 없음(무기한)."""
     end_date: str | None
+    link_minutes: list[LinkMinutes]
+    """연결마다 정한 하루 분(정한 연결만, 종류·이름 순). 정하지 않은 연결 줄은 손으로 체크한다."""
     created_at: str
     updated_at: str
     revision: int
@@ -172,6 +193,8 @@ class GoalInput(TypedDict):
     start_date: str | None
     """기간. 둘 다 null이면 기간 없음. 하나만 보내면 서버가 칸별로 알려 준다."""
     end_date: str | None
+    link_minutes: NotRequired[list[LinkMinutesInput]]
+    """연결마다의 하루 분(정할 연결만). 보내지 않으면 만들 때는 없음, 고칠 때는 지금 값을 그대로 둔다 — 빈 목록이면 모두 지운다."""
 
 
 class ProcessTime(TypedDict):
@@ -239,6 +262,116 @@ class GoalTotals(TypedDict):
 
     state: Literal["local", "synced", "unavailable"]
     goals: list[GoalTotal]
+
+
+# --- 할 일 ---
+
+
+class Task(TypedDict):
+    """그날 할 일 하나(사용자가 글로 적은 것). goal_id가 null이면 목표 없는 "기타" 할 일이다."""
+
+    id: int
+    goal_id: int | None
+    day: str
+    """할 일의 날(이 PC의 로컬 날짜 `YYYY-MM-DD`)."""
+    title: str
+    done: bool
+    done_at: str | None
+    moved_to_day: str | None
+    """다른 날로 옮겼으면 옮겨 간 날. 옮긴 줄은 그날 하려던 기록이라 체크·고치기·옮기기를 하지 않는다(옮겨 간 날에서 한다)."""
+    local_only: bool
+    """공유하지 않는 할 일(이 PC에만 두는 목표의 할 일)."""
+    created_at: str
+    updated_at: str
+    revision: int
+    """이 PC 안의 판 번호. 제목을 고칠 때 읽은 판을 함께 보낸다(아니면 409). 완료 체크는 판을 받지 않는다."""
+
+
+class TaskLine(TypedDict):
+    """그날 목록의 한 줄. 연결 줄(kind가 process·site — 목표에 연결한 대상마다 저절로 있다)이나 그날 할 일(kind가 task)이다.
+    판단(완료·까닭)은 서버(packages/goals의 tasks)가 한다."""
+
+    kind: Literal["process", "site", "task"]
+    name: str
+    """연결 줄이면 프로세스 이름이나 사이트의 `브라우저/도메인`, 할 일이면 제목."""
+    done: bool
+    done_reason: Literal["auto", "manual"] | None
+    """완료의 까닭: auto(하루 분에 닿음 — 손 체크를 보지 않는다) / manual(손 체크). 완료가 아니면 null."""
+    active_seconds: float | None
+    """연결 줄의 그날 활성 시간(이 PC). 할 일 줄은 null."""
+    daily_minutes: int | None
+    """연결 줄에 정한 하루 분(없으면 null — 손으로 체크한다)."""
+    task: Task | None
+    """할 일 줄의 저장된 값(연결 줄은 null)."""
+
+
+class GoalDayTasks(TypedDict):
+    """목표 하나(또는 기타)의 그날 줄 목록. 연결 줄(연결 순서)이 위, 그날 할 일(만든 순서)이 아래."""
+
+    goal_id: int | None
+    """기타면 null."""
+    applied: bool
+    """그날 이 목표가 적용되는가(쉬는 요일·기간 밖이면 false — 연결 줄 없이 할 일만 있다). 기타는 늘 false."""
+    items: list[TaskLine]
+    done: int
+    """완료한 줄 수(옮긴 줄은 세지 않는다)."""
+    total: int
+    """전체 줄 수(옮긴 줄은 세지 않는다) — 화면의 "할 일 3/5"."""
+
+
+class GoalTasks(GoalDayTasks):
+    """목표 하나의 그날 줄 목록(`GET /api/goals/<id>/tasks?day=`)."""
+
+    day: str
+
+
+class DayTasks(TypedDict):
+    """모든 목표와 기타의 그날 줄 목록(`GET /api/tasks?day=` — 목표 전체·홈 카드·보고서 화면). goals는 그날 적용되거나 그날 할 일이 있는
+    지금 목표들(만든 순서)이고, 기타는 늘 있다."""
+
+    day: str
+    goals: list[GoalDayTasks]
+    other: GoalDayTasks
+
+
+class TaskInput(TypedDict):
+    """그날 할 일 만들기(`POST /api/tasks`). 날은 오늘부터 앞으로 30일까지."""
+
+    goal_id: int | None
+    day: str
+    title: str
+
+
+class TaskTitleInput(TypedDict):
+    """할 일 고치기(`PATCH /api/tasks/<id>`) — 제목. 본문은 이것, TaskDoneInput, TaskGoalInput 중 하나다."""
+
+    title: str
+    base_revision: int
+
+
+class TaskDoneInput(TypedDict):
+    done: bool
+
+
+class TaskGoalInput(TypedDict):
+    """기타 할 일을 목표에 연결한다(같은 날, 같은 할 일)."""
+
+    goal_id: int
+
+
+class TaskMoveInput(TypedDict):
+    """다른 날로 옮기기(`POST /api/tasks/<id>/move`) — 오늘로 가져오기·날짜 다시 정하기. 옮겨 간 새 할 일을 답한다."""
+
+    day: str
+
+
+class LinkCheckInput(TypedDict):
+    """하루 분을 정하지 않은 연결 줄의 손 체크(`PUT /api/goals/<id>/link-checks`). 켜고 끄기라 같은 요청을 두 번 보내도 같다."""
+
+    day: str
+    kind: LinkKind
+    name: str
+    checked: bool
 
 
 # --- 계정 ---

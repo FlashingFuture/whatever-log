@@ -10,11 +10,12 @@
 | --- | --- |
 | `supervisor.py` | hub를 자식으로 띄우고 죽으면 다시 띄운다(자동 시작 대상) |
 | `__main__.py` | 영역 목록(`AREAS`)과 그것을 모은 핸들러(`_Handler` — 설정 기본값), 전체 경로 표(`_ROUTES` = 영역 표의 합), 공통 입구(`_dispatch`), 접근 로그, 서버 시작 |
-| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도), `alerts`(알림 규칙·옛 메일 일정), `reports`(하루·구간 보고서), `account`(로그인·로그아웃·계정 삭제), `sync`(목표 동기화), `devices`(기기), `mail`(보고서 메일) — 계정 서비스를 쓰는 넷은 `cloud_base`(공통 응답·확인한 로그인 검사)를 물려받는다, `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
+| `routes/*.py` | 영역마다 처리 함수와 경로 표(`HandlerBase`를 물려받는 클래스와 그 `ROUTES`): `usage`(사용량·아이콘·기록된 대상), `launch`(실행·사이트 열기), `goals`(목표·달성도), `alerts`(알림 규칙·옛 메일 일정), `tasks`(할 일·연결 줄의 손 체크), `reports`(하루·구간 보고서), `account`(로그인·로그아웃·계정 삭제), `sync`(목표 동기화), `devices`(기기), `mail`(보고서 메일) — 계정 서비스를 쓰는 넷은 `cloud_base`(공통 응답·확인한 로그인 검사)를 물려받는다, `app`(새 버전·바깥 링크·브라우저에서 열기), `ui`(화면 파일) |
 | `http_base.py` | 경로 표의 줄(`Route` — 메서드·경로·처리 함수·답하는 모양), 응답 도우미(`_send_json`·`_send_error`·`_send_empty`), 쓰기 요청 검사(`_check_write`), 여러 영역이 읽는 기록 DB, 허용 출처 |
-| `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to) |
+| `query_params.py` | 쿼리의 구간 읽기(사용량의 start·end·edges, 서버 합계의 from·to, 할 일의 day) |
 | `request_checks.py` | 요청 자체의 검사 — Host·출처(`check_write_origin`)·본문 형식(`read_json_object`·`reject_body`). 모든 영역의 쓰기가 거친다 |
 | `goals_service.py` | 목표·알림 규칙·옛 메일 일정의 본문 해석과 응답 모양 |
+| `tasks_service.py` | 할 일의 본문 해석(`PATCH` 본문이 어느 고치기인지)과 그날 줄 목록의 응답 모양 |
 | `cloud_ports.py` | 서버 쪽 기능의 포트(역할마다 하나: `AccountPort`·`SyncPort`·`DevicePort`·`MailPort`, 묶음 `CloudPorts`)와 결과·실패의 모양. 새 역할은 포트 하나와 `CloudPorts`의 칸 하나 |
 | `account_service.py` | 로그인 진행 상태와 잠금이 필요한 동작(로그인·로그아웃·계정 삭제·동기화 적용). 메일·기기는 포트를 그대로 넘긴다(`account.mail()`·`account.devices()`). 동기화는 적용(`sync_apply`)에 잠금이 있어 세 동작 모두 서비스가 맡는다 — 포트를 넘기면 잠금 없는 적용이 열린다 |
 | `cloud_adapter/` | 포트의 구현: 함께 쓰는 로그인 세션(`session.py`)과 역할마다 파일 하나(`account`·`sync`·`devices`·`mail`) |
@@ -40,6 +41,7 @@
 | 기록된 대상 | `GET /api/processes`(목표에 연결할 수 있는 이름), `GET /api/tracked-sites` |
 | 실행 | `GET /api/processes/launchable`, `POST /api/processes/<이름>/launch`, `POST /api/processes/<이름>/launch-visibility` |
 | 목표 | `GET·POST /api/goals`, `PUT·DELETE /api/goals/<id>`, `GET /api/goals/progress?start&end`, `GET /api/goals/all-devices?from&to` |
+| 할 일 | `GET /api/tasks?day=`(모든 목표와 기타), `GET /api/goals/<id>/tasks?day=`, `POST /api/tasks`, `PATCH·DELETE /api/tasks/<id>`, `POST /api/tasks/<id>/move`, `PUT /api/goals/<id>/link-checks` |
 | 알림 | `GET /api/alerts`(모든 규칙·꺼진 것 포함, 에이전트가 도는지 — 목표 설정 화면), `GET /api/alerts/today`, `GET·POST /api/goals/<id>/alerts`, `PUT·DELETE /api/goals/<id>/alerts/<id>`, `GET·PUT·DELETE /api/goals/<id>/report-schedule` |
 | 하루 보고서 | `GET·PUT /api/daily-report/settings`(보고서 설정 화면), `GET /api/daily-reports/<날짜>`, `PUT /api/daily-reports/<날짜>/reflection`, `GET /api/period-reports?start&end`(목표 화면 주·월) |
 | 계정 | `GET /api/account`, `POST·DELETE /api/account/login`, `POST /api/account/logout`, `POST /api/account/delete` |
@@ -50,6 +52,14 @@
 
 - **목표·알림 규칙 수정(`PUT`)은 읽은 판(`base_revision`, 응답의 `revision`)을 함께 보낸다.** 없거나 1 이상의 정수가 아니면 400, 지금 판과 다르면(그사이 다른 창·탭·동기화가 고침)
   409 `conflict`이고 아무것도 바꾸지 않는다(`docs/goals.md` "동시에 고치기"). 만들기(`POST`)에는 싣지 않는다.
+
+- **목표의 연결별 하루 분**(`link_minutes`)은 목표 만들기·수정 본문의 선택 칸이다. 수정에서 보내지 않으면 지금 값을 그대로 둔다(하루 분을 모르는 화면이 지우지 않게). `null`은 400이다(그대로 두려면 칸을 뺀다).
+
+- **할 일**(`routes/tasks.py`): 그날 줄 목록은 `goals.day_items`로 만들고, 연결 줄의 시간은 그날 0시~24시(오늘이면 지금까지)의 이 PC 기록으로 잰다 — 아직 오지 않은 날이나
+  연결이 없으면 기록 DB를 열지 않는다. `GET /api/tasks`의 목표는 그날 적용되거나 그날 할 일이 있는 지금 목표들이고, 기타는 늘 있다.
+  `PATCH /api/tasks/<id>`의 본문은 `{title, base_revision}`·`{done}`·`{goal_id}` 중 하나다(섞으면 400). 제목은 읽은 판이 다르면 409, 완료·연결 줄 체크는 켜고 끄기라 판이 없다.
+  옮기기는 옮겨 간 새 할 일을 201로 답한다. 없는 할 일·목표는 404, 입력 오류(날 범위·30개·옮긴 줄 고치기·하루 분을 정한 연결 체크)는 칸별 400이다.
+  할 일의 "오늘"은 연결 줄을 재는 시계(`local_now`)와 같은 시계로 정한다.
 
 - **`GET /api/daily-reports/<날짜>`는 없으면 작성한다**(지난 60일 ~ 어제, 오늘 00:05 뒤 — `packages/reports`, 알림 에이전트와 먼저 쓴 쪽이 남는다). 그래서 GET이지만
   `goals.db`에 쓸 수 있다 — 다른 페이지가 `<img>`로 불러도 응답은 읽지 못하고, 쓰는 것은 그 사용자가 열었을 때와 같은 보고서다. 상태는 `ready`·`none`(들어갈 목표가
