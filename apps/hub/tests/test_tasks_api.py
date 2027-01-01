@@ -155,10 +155,32 @@ def test_a_future_day_does_not_read_the_records(server, monkeypatch) -> None:
     assert _call(server, "GET", f"/api/goals/{server['study']}/tasks?day={TODAY}")[0] == 503  # 오늘은 기록을 읽어야 한다
 
 
-@pytest.mark.parametrize("query", ["", "?day=2030-1-2", "?day=2030-02-30", f"?day={TODAY}&day={TODAY}", f"?day={TODAY}&x=1"])
+@pytest.mark.parametrize(
+    "query",
+    ["", "?day=", "?day=2030-1-2", "?day=2030-02-30", f"?day={TODAY}&day={TODAY}", f"?day={TODAY}&day=", f"?day={TODAY}&x=1", f"?day={TODAY}&x="],
+)
 def test_the_day_must_be_one_valid_date(server, query) -> None:
     assert _call(server, "GET", f"/api/tasks{query}")[0] == 400
     assert _call(server, "GET", f"/api/goals/{server['study']}/tasks{query}")[0] == 400
+
+
+def test_far_days_answer_without_a_server_error(server) -> None:
+    status, payload = _call(server, "GET", "/api/tasks?day=9999-12-31")  # 다음 날을 셀 수 없는 날
+    assert status == 200 and payload["day"] == "9999-12-31"
+    assert _call(server, "GET", f"/api/goals/{server['study']}/tasks?day=9999-12-31")[0] == 200
+    assert _call(server, "GET", f"/api/goals/{server['study']}/tasks?day=0001-01-01")[0] in (200, 400)  # 시간대로 못 바꾸는 날은 400
+
+
+def test_a_deleted_goals_links_on_a_recorded_day_are_not_measured(server, monkeypatch) -> None:
+    with GoalStore(server["tmp"] / "goals.db", now=lambda: NOW + timedelta(days=1)) as store:
+        store.delete(server["study"])  # 내일 지웠다 — 오늘의 기록(스냅샷)에는 남는다
+    _call(server, "POST", "/api/tasks", {"goal_id": None, "day": TODAY, "title": "장보기"})
+    monkeypatch.setattr(_Handler, "db_path", server["tmp"] / "missing" / "recorder.db")
+
+    status, payload = _call(server, "GET", f"/api/tasks?day={TODAY}")
+
+    assert status == 200 and payload["goals"] == []
+    assert [item["name"] for item in payload["other"]["items"]] == ["장보기"]
 
 
 def test_an_unknown_goal_has_no_day_list(server) -> None:
@@ -294,6 +316,11 @@ def test_goal_updates_set_or_keep_the_link_minutes(server) -> None:
     # 목표 수정은 실제 시계로 오늘을 정하므로 시험의 오늘(고정 시계)에는 남긴 설정이 있다 — 아직 남기지 않은 날은 지금 설정을 따른다
     assert [item["daily_minutes"] for item in _goal_day(server, day=TOMORROW)["items"][:2]] == [None, 30]
 
+    status, payload = _call(
+        server, "PUT", f"/api/goals/{server['study']}", {**body, "link_minutes": None, "base_revision": changed["revision"]}
+    )
+    assert status == 400 and payload["error"]["code"] == "invalid_request"  # null은 "그대로 둠"이 아니다 — 칸을 빼야 한다
+
     wrong = [{"kind": "process", "name": "notepad.exe", "minutes": 5}]
     status, payload = _call(
         server, "PUT", f"/api/goals/{server['study']}", {**body, "link_minutes": wrong, "base_revision": changed["revision"]}
@@ -306,7 +333,13 @@ def test_goal_updates_set_or_keep_the_link_minutes(server) -> None:
 
 def test_create_fields_need_exactly_three_fields_and_a_goal_number_or_null() -> None:
     assert task_create_fields({"goal_id": None, "day": TODAY, "title": "a"}) == {"goal_id": None, "day": TODAY, "title": "a"}
-    for body in ({"goal_id": True, "day": TODAY, "title": "a"}, {"goal_id": "1", "day": TODAY, "title": "a"}, {"day": TODAY, "title": "a"}):
+    too_big = 2**63
+    for body in (
+        {"goal_id": True, "day": TODAY, "title": "a"},
+        {"goal_id": "1", "day": TODAY, "title": "a"},
+        {"goal_id": too_big, "day": TODAY, "title": "a"},
+        {"day": TODAY, "title": "a"},
+    ):
         with pytest.raises(BadRequest):
             task_create_fields(body)
 
@@ -315,5 +348,7 @@ def test_change_and_link_check_bodies_are_read_strictly() -> None:
     assert callable(task_change({"done": False}))
     with pytest.raises(BadRequest):
         task_change({"done": 1})
+    with pytest.raises(BadRequest):
+        task_change({"goal_id": 2**63})
     with pytest.raises(BadRequest):
         link_check_fields({"day": TODAY, "kind": "site", "name": SITE, "checked": 1})

@@ -52,17 +52,25 @@ class TaskRoutes(HandlerBase):
 
     def _read_day(self, raw_query: str) -> date | None:
         try:
-            return one_day(parse_qs(raw_query))
+            # 빈 값(`day=…&day=`, `x=`)도 남겨 한 칸만 받는 검사가 보게 한다
+            return one_day(parse_qs(raw_query, keep_blank_values=True))
         except ValueError as exc:
             self._send_error(400, api_error.INVALID_REQUEST, str(exc))
             return None
 
     def _day_seconds(self, day: date, applied: list[Goal]) -> Seconds | None:
-        """그날 적용된 목표들의 연결 대상별 활성 시간. 연결이 없거나 아직 오지 않은 날이면 기록 DB를 열지 않는다. 기록 DB를 못 읽으면 503을 보내고 None."""
-        start = local_midnight(day)
-        end = min(local_midnight(day + timedelta(days=1)), self.local_now())
-        if start >= end or not any(goal.links() for goal in applied):
+        """그날 적용된 목표들의 연결 대상별 활성 시간. 연결이 없거나 아직 오지 않은 날이면 기록 DB를 열지 않는다.
+        기록 DB를 못 읽으면 503, 이 PC의 시간대로 바꿀 수 없는 먼 날이면 400을 보내고 None."""
+        now = self.local_now()
+        if day > now.date() or not any(goal.links() for goal in applied):
             return {}, {}
+        try:
+            start = local_midnight(day)
+            end = min(local_midnight(day + timedelta(days=1)), now)
+        except (OverflowError, OSError, ValueError):
+            # Windows는 1970년 이전도 OSError다. 처리하지 않으면 500이 된다.
+            self._send_error(400, api_error.INVALID_REQUEST, "day가 이 PC의 시간대로 바꿀 수 있는 날짜 범위를 벗어났어요.")
+            return None
         try:
             conn = sqlite3.connect(f"{self.db_path.resolve().as_uri()}?mode=ro", uri=True)
             try:
@@ -81,7 +89,9 @@ class TaskRoutes(HandlerBase):
         try:
             with self._open_goals() as store:
                 current = store.list_goals()
-                applied = goals_for_day(store, day, current)
+                # 지운 목표의 그날 설정은 응답에 없으니 재지도 않는다(기록 DB를 못 읽어도 기타 할 일은 보인다)
+                current_ids = {goal.id for goal in current}
+                applied = [goal for goal in goals_for_day(store, day, current) if goal.id in current_ids]
                 tasks = store.tasks.on_day(day)
                 checks = store.tasks.link_checks(day)
         except (sqlite3.Error, SchemaVersionError) as error:

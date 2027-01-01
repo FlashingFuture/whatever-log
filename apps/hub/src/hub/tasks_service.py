@@ -16,6 +16,8 @@ from hub.request_checks import BadRequest
 
 _TASK_FIELDS = {"goal_id", "day", "title"}
 _LINK_CHECK_FIELDS = {"day", "kind", "name", "checked"}
+# SQLite 정수의 상한 — 넘는 번호는 저장소에 넘기면 OverflowError(500)가 난다
+_MAX_ID = 2**63 - 1
 
 
 def _bad(message: str) -> BadRequest:
@@ -23,7 +25,7 @@ def _bad(message: str) -> BadRequest:
 
 
 def _goal_id(value: Any) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= _MAX_ID:
         raise _bad("goal_id는 목표 번호(양의 정수)여야 해요.")
     return value
 

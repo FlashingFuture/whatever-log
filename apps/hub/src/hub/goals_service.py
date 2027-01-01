@@ -42,6 +42,9 @@ def goal_fields(body: dict[str, Any]) -> dict[str, Any]:
         raise BadRequest(400, api_error.INVALID_REQUEST, f"알 수 없는 칸이 있어요: {', '.join(unknown)}")
     fields = {field: body.get(field) for field in GOAL_FIELDS}
     if LINK_MINUTES_FIELD in body:
+        # 저장소는 None을 "그대로 둠"으로 읽는다 — 보낸 null이 검사 없이 통과하지 않게 여기서 막는다(그대로 두려면 칸을 빼고 보낸다)
+        if body[LINK_MINUTES_FIELD] is None:
+            raise BadRequest(400, api_error.INVALID_REQUEST, "link_minutes는 목록이어야 해요(그대로 두려면 칸을 빼고 보내 주세요).")
         fields[LINK_MINUTES_FIELD] = body[LINK_MINUTES_FIELD]
     return fields
 
